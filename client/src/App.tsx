@@ -5,10 +5,13 @@ import { AdminAccountsPage } from './pages/AdminAccountsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
+import { MentorStudentDirectoryPage } from './pages/MentorStudentDirectoryPage';
+import { MentorTeamsPage } from './pages/MentorTeamsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
+import { StudentTeamPage } from './pages/StudentTeamPage';
 import { WorkspacePlaceholderPage } from './pages/WorkspacePlaceholderPage';
 import { LoadingState } from './components/ui';
 
@@ -42,7 +45,7 @@ export function App() {
           >
             <Route index element={<Navigate to="home" replace />} />
             <Route path="home" element={<StudentDashboardPage />} />
-            <Route path="project" element={<WorkspacePlaceholderPage title="Team & Project" description="Team roster, mentor invitations, and project proposals." />} />
+            <Route path="project" element={<StudentTeamPage />} />
             <Route path="work" element={<WorkspacePlaceholderPage title="Tasks & Evidence" description="Certified project tasks, Kanban board, and evidence deliverables." />} />
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Academic calendar, meetings, journals, and attendance." />} />
             <Route path="progress" element={<WorkspacePlaceholderPage title="Progress & Reports" description="Provisional 40/40/20 evaluation and student reports." />} />
@@ -60,8 +63,8 @@ export function App() {
           >
             <Route index element={<Navigate to="home" replace />} />
             <Route path="home" element={<WorkspacePlaceholderPage title="Mentor Home" description="Supervision overview, pending reviews, and team attention indicators." />} />
-            <Route path="students" element={<WorkspacePlaceholderPage title="Student Directory" description="Discover eligible students and initiate consent-based team formation." />} />
-            <Route path="teams" element={<WorkspacePlaceholderPage title="Teams & Proposals" description="Supervised teams, formation proposals, and invitations." />} />
+            <Route path="students" element={<MentorStudentDirectoryPage />} />
+            <Route path="teams" element={<MentorTeamsPage />} />
             <Route path="reviews" element={<WorkspacePlaceholderPage title="Review Inbox" description="Pending proposals, tasks, evidence, milestones, and final reviews." />} />
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Meetings, attendance recording, and academic calendar." />} />
             <Route path="evaluation" element={<WorkspacePlaceholderPage title="Evaluation & Reports" description="Provisional progress analytics and mentor-scoped exports." />} />
