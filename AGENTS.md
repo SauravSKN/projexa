@@ -1,0 +1,43 @@
+# AGENTS.md — PROJEXA Repository Instructions
+
+## 1. Product & Scope Rules
+
+- PROJEXA is a faculty-supervised academic project management and provisional progress-evaluation platform.
+- **No AI features:** Do not add AI grading, LLM integrations, or AI services. Title similarity is deterministic text matching only.
+- **Strictly Three Roles:** `student`, `mentor`, `admin`. Do not introduce `hod` or additional roles in database enums, contracts, middleware, or UI.
+- **Admin-Only Account Provisioning:** Only `admin` can create, activate, or deactivate accounts. There is no public self-registration.
+- **Provisional Evaluation:** The 40/40/20 (tasks/evidence/attendance) model is provisional, never redistributes weights on `N/A`, and must never be presented as an official grade.
+- **Single Application Shell:** Use one unified Warm Studio shell (`client/src/layouts/AppShell.tsx`). Never reintroduce V1/V2 shell splits or UI-switching flags.
+
+## 2. Technology Stack
+
+- **Frontend:** React 18, TypeScript, Vite 6, React Router 7, Tailwind CSS 3, CVA, Lucide icons, Plus Jakarta Sans Variable & DM Sans Variable
+- **Backend:** Node.js 24+, Express 4, REST JSON (`/api/v1`), Helmet, express-rate-limit
+- **Database & Auth:** PostgreSQL (`pg`), reviewed additive SQL migrations in `supabase/migrations/`, Supabase Auth & Storage (local PGlite + scrypt adapter in non-production dev/tests)
+- **Shared Packages:** `packages/contracts`, `packages/api-client`
+
+## 3. Security & Testing Requirements
+
+- Keep secrets, `DATABASE_URL`, `SUPABASE_SECRET_KEY`, and `.local-dev/` out of version control.
+- Enforce authorization server-side from database state; enforce exact `Origin` and `application/json` on mutating requests.
+- Keep audit events append-only.
+- Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` before committing changes.
+
+## 4. Permanent Coding-Agent Working Instructions
+
+1. Read `AGENTS.md` and relevant project documentation before implementation.
+2. Understand existing code before modifying it.
+3. Reuse working reference code wherever appropriate.
+4. Implement only the requested phase and approved features.
+5. Do not invent new product requirements.
+6. Maintain exactly three user roles (`student`, `mentor`, `admin`).
+7. Keep frontend, backend, database and API contracts synchronized.
+8. Preserve existing working functionality.
+9. Test changes and relevant regressions.
+10. Update documentation when business logic or architecture changes.
+11. Never expose secrets or credentials.
+12. Never silently skip incomplete functionality.
+13. Report important assumptions and blockers.
+14. Stop after completing the requested phase.
+15. Do not automatically proceed to the next phase.
+

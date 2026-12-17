@@ -1,0 +1,15 @@
+# PROJEXA Rebuild Development Roadmap
+
+| Phase | Scope | Status |
+| :--- | :--- | :--- |
+| **Phase 00 / 00.1** | Existing project audit, repository verification, and finalized 3-role product decisions | Completed |
+| **Phase 01** | Project foundation, 3-role DB/API/contracts, unified Warm Studio shell, reliable local dev runner, docs & baseline tests | **Completed (Current)** |
+| **Phase 02** | Admin Account Provisioning UI, Academic Sessions CRUD, Student CSV Import, and Audit Log Viewer | Pending |
+| **Phase 03** | Student Profiles, Profile Correction Requests, and Mentor Student Directory | Pending |
+| **Phase 04** | Mentor-Led Consent-Based Team Formation, Invitations, Leadership, and Responsibilities | Pending |
+| **Phase 05** | Project Proposals, Immutable Versions, Reviews, Modifications, and Private Documents | Pending |
+| **Phase 06** | Tasks, Mentor Certification, Kanban Board, Dependencies, and Versioned Evidence | Pending |
+| **Phase 07** | Milestones, Meetings, Collaborative Journals, Calendar, and Attendance | Pending |
+| **Phase 08** | Provisional 40/40/20 Progress Evaluation, Operational Analytics, and Reports (PDF/XLSX/CSV) | Pending |
+| **Phase 09** | Final Submission, Viva, Mentor Sign-Off, Admin Closure & Archival, Notifications | Pending |
+| **Phase 10** | Hardening, Hosted Supabase Verification, E2E Regression & Release Readiness | Pending |

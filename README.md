@@ -1,0 +1,41 @@
+# PROJEXA
+
+Faculty-supervised academic project management and provisional progress-evaluation platform.
+
+## Runtime Requirements
+
+- **Node.js:** `>= 24.0.0` (LTS)
+- **npm:** `>= 10.0.0`
+- **Database:** PostgreSQL 15+ / Supabase (production); embedded single-instance PGlite (local development and tests)
+
+## Quick Start (Local Development)
+
+```powershell
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
+
+`npm run dev` runs [scripts/dev.mjs](scripts/dev.mjs), which:
+1. Checks that ports `5000` (API) and `5173` (Web) are free.
+2. Initializes a single PGlite database in `.local-dev/pgdata` (git-ignored) and runs SQL migrations.
+3. Seeds deterministic development accounts (1 Admin, 2 Mentors, 4 Students) and writes credentials to `.local-dev/dev-credentials.json`.
+4. Starts the Express API at `http://127.0.0.1:5000/api/v1` and Vite SPA at `http://localhost:5173`.
+
+## Verification Commands
+
+```powershell
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+## Role Model
+
+PROJEXA supports **exactly three roles**:
+- `student`
+- `mentor`
+- `admin` (sole authority for account provisioning and institutional administration)
+
+There is no public registration and no AI functionality.

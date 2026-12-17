@@ -1,0 +1,94 @@
+import express from 'express';
+import helmet from 'helmet';
+import { accountAccess } from './middleware/accountAccess.js';
+import { createAccountRepository } from './modules/accounts/accountRepository.js';
+import { accountRoutes } from './modules/accounts/accountRoutes.js';
+import { createAccountService } from './modules/accounts/accountService.js';
+import { ApiError, ROLES } from './modules/accounts/validation.js';
+
+export function createApp({ pool, identity, config }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.trustProxy);
+
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+        objectSrc: ["'none'"],
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+  }));
+
+  app.use(express.json({ limit: '100kb', strict: true }));
+
+  // CSRF & content-type guard on mutating requests
+  app.use('/api/v1', (req, _res, next) => {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+    const origin = req.get('origin');
+    if (origin && origin !== config.webOrigin) {
+      return next(new ApiError(403, 'ORIGIN_MISMATCH', 'Request origin is not permitted.'));
+    }
+    if (!req.is('application/json') && req.headers['content-length'] && req.headers['content-length'] !== '0') {
+      return next(new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send application/json payloads.'));
+    }
+    return next();
+  });
+
+  app.get('/api/v1/health', async (_req, res, next) => {
+    try {
+      const dbRes = await pool.query(`
+        select enumlabel as role
+        from pg_enum e
+        join pg_type t on t.oid = e.enumtypid
+        join pg_namespace n on n.oid = t.typnamespace
+        where n.nspname = 'projexa' and t.typname = 'account_role'
+        order by e.enumsortorder
+      `);
+      return res.json({
+        success: true,
+        data: {
+          status: 'ok',
+          database: 'connected',
+          roles: dbRes.rows.map((r) => r.role),
+          configuredRoles: ROLES,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  const repo = createAccountRepository(pool);
+  const accountService = createAccountService(repo, identity);
+  const access = accountAccess(accountService, config.cookieName);
+
+  app.use('/api/v1', accountRoutes(accountService, access, config));
+
+  app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
+
+  app.use((err, _req, res, _next) => {
+    if (err instanceof ApiError) {
+      return res.status(err.status).json({
+        success: false,
+        error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) },
+      });
+    }
+    if (err?.code === '23505') {
+      return res.status(409).json({
+        success: false,
+        error: { code: 'CONFLICT', message: 'A record with that unique value already exists.' },
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'An unexpected server error occurred.' },
+    });
+  });
+
+  return app;
+}

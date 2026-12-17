@@ -1,0 +1,165 @@
+const PROFILE_SELECT = `
+  select
+    p.id,
+    p.email,
+    p.full_name as "fullName",
+    p.role,
+    p.status,
+    p.must_change_password as "mustChangePassword",
+    p.temporary_until as "temporaryUntil",
+    p.created_at as "createdAt",
+    sa.enrollment,
+    sa.department,
+    sa.academic_session_id as "academicSessionId",
+    s.label as "academicSession",
+    sa.batch
+  from projexa.profiles p
+  left join projexa.student_academics sa on sa.profile_id = p.id
+  left join projexa.academic_sessions s on s.id = sa.academic_session_id
+`;
+
+function mapStore(db) {
+  return {
+    async lockBy(column, value) {
+      const col = column === 'email' ? 'p.email' : 'p.id';
+      const normalized = column === 'email' ? String(value).toLowerCase() : value;
+      const res = await db.query(`${PROFILE_SELECT} where ${col} = $1 for update of p`, [normalized]);
+      return res.rows[0] ?? null;
+    },
+    async createSession(profileId, tokenDigest, expiresAt) {
+      await db.query(
+        `insert into projexa.web_sessions(token_digest, profile_id, expires_at) values($1, $2, $3)`,
+        [tokenDigest, profileId, expiresAt],
+      );
+    },
+    async removeSession(tokenDigest) {
+      await db.query(`delete from projexa.web_sessions where token_digest = $1`, [tokenDigest]);
+    },
+    async revokeSessions(profileId) {
+      await db.query(`delete from projexa.web_sessions where profile_id = $1`, [profileId]);
+    },
+    async passwordChanged(profileId) {
+      await db.query(
+        `update projexa.profiles set must_change_password = false, temporary_until = null, updated_at = now() where id = $1`,
+        [profileId],
+      );
+    },
+    async createProfile(input) {
+      const res = await db.query(
+        `insert into projexa.profiles(id, email, full_name, role, status, must_change_password, temporary_until)
+         values($1, $2, $3, $4, 'active', true, $5)
+         returning id`,
+        [input.id, input.email, input.fullName, input.role, input.temporaryUntil],
+      );
+      if (input.role === 'student') {
+        await db.query(
+          `insert into projexa.student_academics(profile_id, enrollment, department, academic_session_id, batch)
+           values($1, $2, $3, $4, $5)`,
+          [input.id, input.enrollment, input.department, input.academicSessionId, input.batch],
+        );
+      }
+      const created = await db.query(`${PROFILE_SELECT} where p.id = $1`, [res.rows[0].id]);
+      return created.rows[0];
+    },
+    async updateStatus(profileId, status) {
+      await db.query(`update projexa.profiles set status = $2, updated_at = now() where id = $1`, [profileId, status]);
+    },
+    async audit(actorId, targetId, action, reason = null, metadata = {}) {
+      await db.query(
+        `insert into projexa.audit_events(actor_id, target_id, action, reason, metadata)
+         values($1, $2, $3, $4, $5::jsonb)`,
+        [actorId, targetId, action, reason, JSON.stringify(metadata)],
+      );
+    },
+  };
+}
+
+export function createAccountRepository(pool) {
+  return {
+    async transaction(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        const result = await fn(mapStore(client));
+        await client.query('commit');
+        return result;
+      } catch (err) {
+        await client.query('rollback');
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    async session(tokenDigest) {
+      const res = await pool.query(
+        `select
+          p.id,
+          p.email,
+          p.full_name as "fullName",
+          p.role,
+          p.status,
+          p.must_change_password as "mustChangePassword",
+          p.temporary_until as "temporaryUntil",
+          p.created_at as "createdAt",
+          sa.enrollment,
+          sa.department,
+          sa.academic_session_id as "academicSessionId",
+          s.label as "academicSession",
+          sa.batch
+         from projexa.web_sessions ws
+         join projexa.profiles p on p.id = ws.profile_id
+         left join projexa.student_academics sa on sa.profile_id = p.id
+         left join projexa.academic_sessions s on s.id = sa.academic_session_id
+         where ws.token_digest = $1 and ws.expires_at > now()`,
+        [tokenDigest],
+      );
+      return res.rows[0] ?? null;
+    },
+    async removeSession(tokenDigest) {
+      await pool.query(`delete from projexa.web_sessions where token_digest = $1`, [tokenDigest]);
+    },
+    async listUsers({ search = '', role = '', status = '', page = 1, pageSize = 20 } = {}) {
+      const offset = (Math.max(1, page) - 1) * pageSize;
+      const like = search ? `%${search.trim().toLowerCase()}%` : '';
+      const where = `
+        where ($1 = '' or lower(p.full_name) like $1 or lower(p.email) like $1 or lower(coalesce(sa.enrollment, '')) like $1)
+          and ($2 = '' or p.role::text = $2)
+          and ($3 = '' or p.status::text = $3)
+      `;
+      const [rowsRes, countRes] = await Promise.all([
+        pool.query(
+          `${PROFILE_SELECT} ${where} order by p.created_at desc, p.id desc limit $4 offset $5`,
+          [like, role, status, pageSize, offset],
+        ),
+        pool.query(
+          `select count(*)::int as total from projexa.profiles p left join projexa.student_academics sa on sa.profile_id = p.id ${where}`,
+          [like, role, status],
+        ),
+      ]);
+      return {
+        users: rowsRes.rows.map(({ temporaryUntil: _tu, ...u }) => u),
+        total: countRes.rows[0]?.total ?? 0,
+        page: Math.max(1, page),
+        pageSize,
+      };
+    },
+    async listAudit(limit = 100) {
+      const res = await pool.query(
+        `select
+          e.id,
+          e.action,
+          e.reason,
+          e.created_at as "createdAt",
+          a.full_name as "actorName",
+          t.full_name as "targetName"
+         from projexa.audit_events e
+         left join projexa.profiles a on a.id = e.actor_id
+         left join projexa.profiles t on t.id = e.target_id
+         order by e.created_at desc, e.id desc
+         limit $1`,
+        [limit],
+      );
+      return res.rows;
+    },
+  };
+}

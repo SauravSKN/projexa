@@ -1,0 +1,21 @@
+# PROJEXA Project Context
+
+## Product Overview
+
+PROJEXA manages the complete lifecycle of faculty-supervised academic projects from account provisioning and team formation through proposals, task certification, evidence verification, meetings, attendance, provisional progress evaluation, reporting, and final closure.
+
+## Finalized Three-Role Model
+
+| Role | Identifier | Core Responsibilities |
+| :--- | :--- | :--- |
+| **Student** | `student` | Maintain profile, respond to mentor team invitations, draft/submit shared project proposals, propose tasks, work in Kanban, upload evidence, contribute to meeting journals, track provisional progress, submit final deliverables. |
+| **Mentor** | `mentor` | Browse Student Directory, initiate consent-based team formation & appoint leaders/responsibilities, review proposals/modifications, certify tasks, verify evidence, schedule meetings & record attendance, review final submissions & sign off. |
+| **Admin** | `admin` | Provision and manage all Student and Mentor accounts, configure academic sessions & policies, import student rosters, oversee institutional teams/projects/closures, access audit logs, and exercise reasoned overrides. |
+
+## Core Business Rules
+
+- **No public registration:** Only Admin creates accounts with 24-hour temporary passwords requiring change on first login.
+- **Institutional timezone:** `Asia/Kolkata` for calendar dates; `timestamptz` for all instants.
+- **Consent-based team formation:** Mentors propose teams and invite eligible students; students accept/decline; mentors finalize teams of 2–4 accepted students. Direct student allocation is retired.
+- **Immutable academic history:** Submitted proposal versions, evidence versions, reviews, attendance corrections, calculation snapshots, and audit events are append-only.
+- **Provisional 40/40/20 evaluation:** 40% certified task points, 40% verified evidence, 20% eligible attendance. Zero denominators render `N/A` without weight redistribution.

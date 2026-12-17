@@ -1,0 +1,39 @@
+{
+  "name": "projexa",
+  "version": "2.0.0",
+  "private": true,
+  "description": "PROJEXA — Academic Project Management & Progress Evaluation Platform",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "start": "npm --prefix server start",
+    "lint": "eslint client/src server/src packages scripts",
+    "typecheck": "npm --prefix client run typecheck",
+    "test": "npm --prefix server test",
+    "test:server": "npm --prefix server test",
+    "build": "npm --prefix client run build",
+    "build:client": "npm --prefix client run build"
+  },
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=10.0.0"
+  },
+  "license": "UNLICENSED",
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@4.40.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "eslint": "^9.24.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.0.0",
+    "rollup": "npm:@rollup/wasm-node@^4.40.0",
+    "typescript-eslint": "^8.29.0"
+  }
+}
