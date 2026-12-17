@@ -228,6 +228,11 @@ export function StudentDashboardPage() {
                 Schedule
               </Button>
             </Link>
+            <Link to="/student/profile">
+              <Button variant="secondary" size="sm">
+                My Profile
+              </Button>
+            </Link>
           </div>
         </div>
       </Card>

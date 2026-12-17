@@ -6,6 +6,7 @@ import { createApp } from '../server/src/app.js';
 import { ensureDevSeed } from '../server/src/devSeed.js';
 import { loadConfig } from '../server/src/infrastructure/config.js';
 import { applyMigrations, createPglitePool } from '../server/src/infrastructure/db.js';
+import { createLocalStorage } from '../server/src/infrastructure/storage.js';
 import { createLocalIdentity } from '../server/src/infrastructure/supabase.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -45,8 +46,9 @@ async function main() {
   const seedResult = await ensureDevSeed(pool, credentialsFile);
 
   const outboxFile = path.resolve(rootDir, '.local-dev/recovery-outbox.json');
+  const storage = createLocalStorage(path.resolve(rootDir, '.local-dev/storage'));
   const identity = createLocalIdentity(pool, { outboxFile, webOrigin: config.webOrigin });
-  const app = createApp({ pool, identity, config });
+  const app = createApp({ pool, identity, config, storage });
 
   const server = await new Promise((resolve) => {
     const s = app.listen(config.port, config.host, () => resolve(s));

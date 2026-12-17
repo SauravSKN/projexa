@@ -1,7 +1,8 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { asyncRoute, limitRequests } from '../../middleware/accountAccess.js';
 import { SESSION_AGE_MS } from './accountService.js';
 import { createImportService } from './importService.js';
+import { AVATAR_MAX_BYTES, AVATAR_MIME_TYPES, createStudentProfileService } from './studentProfileService.js';
 import {
   accountInput,
   ApiError,
@@ -17,9 +18,10 @@ import {
 
 const ok = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
-export function accountRoutes(service, access, config, pool) {
+export function accountRoutes(service, access, config, pool, storage = null) {
   const router = Router();
   const imports = createImportService(pool, service);
+  const studentProfiles = createStudentProfileService(pool, storage);
   const sensitive = limitRequests(15 * 60 * 1000, 20);
   const recovery = limitRequests(60 * 60 * 1000, 10);
   const admin = [access.session, access.passwordReady, access.administrator];
@@ -78,6 +80,39 @@ export function accountRoutes(service, access, config, pool) {
   }));
 
   router.get('/me', access.session, access.passwordReady, (req, res) => ok(res, req.user));
+
+  router.get('/me/profile', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    const data = await studentProfiles.getMyProfile(req.user);
+    return ok(res, data);
+  }));
+
+  router.patch('/me/profile', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    const data = await studentProfiles.updateMyProfile(req.user, req.body);
+    return ok(res, data);
+  }));
+
+  router.put(
+    '/me/profile/avatar',
+    access.session,
+    access.passwordReady,
+    express.raw({ limit: AVATAR_MAX_BYTES + 1024, type: AVATAR_MIME_TYPES, inflate: false }),
+    asyncRoute(async (req, res) => {
+      const data = await studentProfiles.uploadAvatar(req.user, req.body, req.get('content-type'));
+      return ok(res, data);
+    }),
+  );
+
+  router.delete('/me/profile/avatar', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    const data = await studentProfiles.removeAvatar(req.user);
+    return ok(res, data);
+  }));
+
+  router.get('/me/profile/avatar', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    const { buffer, mimeType } = await studentProfiles.getMyAvatar(req.user);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).send(buffer);
+  }));
 
   router.get('/admin/sessions', ...admin, asyncRoute(async (req, res) => {
     const data = await service.listSessions(req.user);

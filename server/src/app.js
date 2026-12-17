@@ -8,7 +8,7 @@ import { ApiError, ROLES } from './modules/accounts/validation.js';
 import { studentDashboardRoutes } from './modules/studentDashboard/dashboardRoutes.js';
 import { createStudentDashboardService } from './modules/studentDashboard/dashboardService.js';
 
-export function createApp({ pool, identity, config }) {
+export function createApp({ pool, identity, config, storage = null }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
@@ -33,6 +33,9 @@ export function createApp({ pool, identity, config }) {
     const origin = req.get('origin');
     if (origin && origin !== config.webOrigin) {
       return next(new ApiError(403, 'ORIGIN_MISMATCH', 'Request origin is not permitted.'));
+    }
+    if (req.path === '/me/profile/avatar' && req.method === 'PUT') {
+      return next();
     }
     if (!req.is('application/json') && req.headers['content-length'] && req.headers['content-length'] !== '0') {
       return next(new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send application/json payloads.'));
@@ -69,7 +72,7 @@ export function createApp({ pool, identity, config }) {
   const accountService = createAccountService(repo, identity);
   const access = accountAccess(accountService, config.cookieName);
 
-  app.use('/api/v1', accountRoutes(accountService, access, config, pool));
+  app.use('/api/v1', accountRoutes(accountService, access, config, pool, storage));
 
   const studentDashboardService = createStudentDashboardService(pool);
   app.use('/api/v1', studentDashboardRoutes(studentDashboardService, access));

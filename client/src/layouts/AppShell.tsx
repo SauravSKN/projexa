@@ -13,6 +13,7 @@ import {
   PanelLeftOpen,
   Settings,
   ShieldCheck,
+  UserRound,
   UsersRound,
   X,
   type LucideIcon,
@@ -36,6 +37,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Tasks & Evidence', to: '/student/work', icon: ClipboardList },
     { label: 'Schedule', to: '/student/schedule', icon: CalendarDays },
     { label: 'Progress & Reports', to: '/student/progress', icon: ChartNoAxesCombined },
+    { label: 'Profile', to: '/student/profile', icon: UserRound },
   ],
   mentor: [
     { label: 'Home', to: '/mentor/home', icon: Home },

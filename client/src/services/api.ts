@@ -5,11 +5,13 @@ import type {
   HealthResponse,
   ImportResult,
   ImportRow,
+  MeProfileResponse,
   NewAccountInput,
   Profile,
   ProvisionedAccount,
   StudentDashboardResponse,
   UpdateStudentAcademicsInput,
+  UpdateStudentProfileInput,
   UserPage,
 } from '../../../packages/contracts';
 
@@ -56,4 +58,27 @@ export const api = {
   adminAudit: (signal?: AbortSignal) => request<AuditEvent[]>('/admin/audit', { signal }),
 
   studentDashboard: (signal?: AbortSignal) => request<StudentDashboardResponse>('/student/dashboard', { signal }),
+  getMyProfile: (signal?: AbortSignal) => request<MeProfileResponse>('/me/profile', { signal }),
+  updateMyProfile: (body: UpdateStudentProfileInput) =>
+    request<MeProfileResponse>('/me/profile', { method: 'PATCH', body }),
+  removeProfileAvatar: () => request<MeProfileResponse>('/me/profile/avatar', { method: 'DELETE' }),
+  uploadProfileAvatar: async (file: File): Promise<MeProfileResponse> => {
+    const res = await fetch('/api/v1/me/profile/avatar', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    });
+    const json = (await res.json().catch(() => null)) as
+      | { success: true; data: MeProfileResponse }
+      | { success: false; error: { code: string; message: string } }
+      | null;
+    if (json && !json.success) {
+      throw new ApiError(res.status, json.error.code, json.error.message);
+    }
+    if (!res.ok || !json?.success) {
+      throw new ApiError(res.status, 'API_ERROR', 'Unable to upload profile photograph.');
+    }
+    return json.data;
+  },
 };

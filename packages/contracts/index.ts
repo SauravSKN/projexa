@@ -272,6 +272,38 @@ export interface StudentDashboardResponse {
   };
 }
 
+export type LeadershipPreference = 'prefer_leader' | 'prefer_member' | 'either';
+
+export interface StudentProfileDetails {
+  technicalSkills: string[];
+  programmingLanguages: string[];
+  softSkills: string[];
+  experience: string;
+  interests: string;
+  leadershipPreference: LeadershipPreference | null;
+  githubUrl: string;
+  portfolioUrl: string;
+  hasAvatar: boolean;
+  avatarUrl: string | null;
+  updatedAt: string | null;
+}
+
+export interface UpdateStudentProfileInput {
+  technicalSkills?: string[];
+  programmingLanguages?: string[];
+  softSkills?: string[];
+  experience?: string;
+  interests?: string;
+  leadershipPreference?: LeadershipPreference | null;
+  githubUrl?: string;
+  portfolioUrl?: string;
+}
+
+export interface MeProfileResponse {
+  profile: Profile;
+  studentProfile: StudentProfileDetails | null;
+}
+
 export type ApiEnvelope<T> =
   | { success: true; data: T }
   | { success: false; error: { code: string; message: string; details?: unknown } };

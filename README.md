@@ -22,6 +22,12 @@ npm run dev
 3. Seeds deterministic development accounts (1 Admin, 2 Mentors, 4 Students) and writes credentials to `.local-dev/dev-credentials.json` (and local password-recovery links to `.local-dev/recovery-outbox.json`).
 4. Starts the Express API at `http://127.0.0.1:5000/api/v1` and Vite SPA at `http://localhost:5173`.
 
+If port `5000` is already occupied on your machine, start on alternate ports (verified):
+
+```powershell
+$env:PORT='5050'; $env:CLIENT_PORT='5175'; $env:WEB_ORIGIN='http://localhost:5175'; node scripts/dev.mjs
+```
+
 ## Verification Commands
 
 ```powershell
