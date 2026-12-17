@@ -16,7 +16,17 @@ const publicProfile = ({ temporaryUntil: _tu, ...profile }) => profile;
 const sessionView = (profile) => {
   const safe = publicProfile(profile);
   return safe.mustChangePassword
-    ? { ...safe, enrollment: null, department: null, academicSession: null, academicSessionId: null, batch: null }
+    ? {
+        ...safe,
+        enrollment: null,
+        rollNumber: null,
+        department: null,
+        academicSession: null,
+        academicSessionId: null,
+        academicYear: null,
+        semester: null,
+        batch: null,
+      }
     : safe;
 };
 
@@ -124,7 +134,9 @@ export function createAccountService(store, identity) {
           fullName: input.fullName,
           role: input.role,
           enrollment: input.enrollment,
+          rollNumber: input.rollNumber,
           department: input.department,
+          semester: input.semester,
           batch: input.batch,
           academicSessionId: input.academicSessionId,
           temporaryUntil,
@@ -138,6 +150,20 @@ export function createAccountService(store, identity) {
       }
 
       return { user: created, temporaryPassword, temporaryUntil };
+    },
+
+    async updateStudentAcademics(actor, targetId, input) {
+      requireAdmin(actor);
+      return store.transaction(async (tx) => {
+        const target = await tx.lockBy('id', targetId);
+        if (!target) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
+        if (target.role !== 'student') {
+          throw new ApiError(400, 'VALIDATION_ERROR', 'Official academic records apply only to student accounts.');
+        }
+        const updated = await tx.updateStudentAcademics(targetId, input);
+        await tx.audit(actor.id, targetId, 'ACADEMICS_UPDATED');
+        return publicProfile(updated);
+      });
     },
 
     async updateStatus(actor, targetId, nextStatus, reason) {
@@ -158,6 +184,11 @@ export function createAccountService(store, identity) {
     async listUsers(actor, filters) {
       requireAdmin(actor);
       return store.listUsers(filters);
+    },
+
+    async listSessions(actor) {
+      requireAdmin(actor);
+      return store.listSessions();
     },
 
     async listAudit(actor) {

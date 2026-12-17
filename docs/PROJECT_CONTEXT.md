@@ -15,6 +15,7 @@ PROJEXA manages the complete lifecycle of faculty-supervised academic projects f
 ## Core Business Rules
 
 - **No public registration:** Only Admin creates accounts with 24-hour temporary passwords requiring change on first login.
+- **Official academic records:** Admin alone manages Student enrollment numbers, roll numbers, department, academic session, semester, and batch; students cannot modify these fields.
 - **Institutional timezone:** `Asia/Kolkata` for calendar dates; `timestamptz` for all instants.
 - **Consent-based team formation:** Mentors propose teams and invite eligible students; students accept/decline; mentors finalize teams of 2–4 accepted students. Direct student allocation is retired.
 - **Immutable academic history:** Submitted proposal versions, evidence versions, reviews, attendance corrections, calculation snapshots, and audit events are append-only.

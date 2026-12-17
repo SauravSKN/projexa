@@ -19,8 +19,8 @@ export function field(value, label, min, max) {
 }
 
 export function optionalText(value, label, max = 200) {
-  if (value === undefined || value === null || value === '') return '';
-  return field(value, label, 1, max);
+  if (value === undefined || value === null || String(value).trim() === '') return '';
+  return field(String(value), label, 1, max);
 }
 
 export function uuidParam(value, label = 'Identifier') {
@@ -54,17 +54,39 @@ export function accountInput(body) {
       'Choose Student or Mentor.',
     );
   }
-  const department = role === 'student'
-    ? field(body.department, 'Department', 2, 100)
-    : optionalText(body.department, 'Department', 100) || null;
+  const department =
+    role === 'student'
+      ? field(body.department, 'Department', 2, 100)
+      : optionalText(body.department, 'Department', 100) || null;
+
+  const rollRaw = role === 'student' ? optionalText(body.rollNumber, 'Roll number', 40) : '';
+  const semRaw = role === 'student' ? optionalText(body.semester, 'Semester', 24) : '';
+  const batchRaw = role === 'student' ? optionalText(body.batch, 'Batch', 32) : '';
 
   return {
     role,
     email: emailAddress(body.email),
     fullName: field(body.fullName, 'Full name', 2, 100),
-    enrollment: role === 'student' ? field(body.enrollment, 'Enrollment', 2, 40).toUpperCase() : null,
+    enrollment: role === 'student' ? field(body.enrollment, 'Enrollment number', 2, 40).toUpperCase() : null,
+    rollNumber: rollRaw ? rollRaw.toUpperCase() : null,
     department,
-    batch: role === 'student' && body.batch ? field(body.batch, 'Batch', 1, 32).toUpperCase() : null,
-    academicSessionId: role === 'student' && body.academicSessionId ? uuidParam(body.academicSessionId, 'Academic session') : null,
+    semester: semRaw || null,
+    batch: batchRaw ? batchRaw.toUpperCase() : null,
+    academicSessionId:
+      role === 'student' && body.academicSessionId ? uuidParam(body.academicSessionId, 'Academic session') : null,
+  };
+}
+
+export function studentAcademicsInput(body) {
+  const rollRaw = optionalText(body?.rollNumber, 'Roll number', 40);
+  const semRaw = optionalText(body?.semester, 'Semester', 24);
+  const batchRaw = optionalText(body?.batch, 'Batch', 32);
+  return {
+    enrollment: field(body?.enrollment, 'Enrollment number', 2, 40).toUpperCase(),
+    rollNumber: rollRaw ? rollRaw.toUpperCase() : null,
+    department: field(body?.department, 'Department', 2, 100),
+    semester: semRaw || null,
+    batch: batchRaw ? batchRaw.toUpperCase() : null,
+    academicSessionId: body?.academicSessionId ? uuidParam(body.academicSessionId, 'Academic session') : null,
   };
 }

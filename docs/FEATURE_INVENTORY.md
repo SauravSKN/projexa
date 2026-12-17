@@ -7,9 +7,15 @@
 - **Admin Account Provisioning API:** `/admin/users` (list/create/status toggle) and `/admin/audit` restricted strictly to `admin`.
 - **Unified Three-Role Frontend Shell:** `AppShell`, `LoginPage`, `ChangePasswordPage`, `NotFoundPage`, loading/error/empty states, and route placeholders for Student, Mentor, and Admin.
 
+## Phase 02 (Implemented)
+
+- **Complete Auth Flows:** Password visibility toggle on `LoginPage`, `ForgotPasswordPage`, `ResetPasswordPage` (single-use expiring tokens, session revocation, generic non-enumerating responses), and dev-only `.local-dev/recovery-outbox.json`.
+- **Admin Account Management UI (`AdminAccountsPage`):** Search/filter users by role, status, and academic session; create Student/Mentor accounts with one-time temporary password modal; view account details; edit official Student academic records (`enrollment`, `rollNumber`, `department`, `semester`, `batch`, `academicSessionId`); activate/deactivate accounts with audit reasons.
+- **Bulk Student Registration:** CSV template download (`/admin/student-import/template`), row-level validation preview (`/admin/student-import/preview`), and idempotent commit (`/admin/student-import/commit`) with duplicate and session/batch checks.
+
 ## Planned Modules (Subsequent Phases)
 
-- **Accounts & Academic Sessions UI:** Admin user provisioning UI, academic session lifecycle, CSV student import, and audit viewer.
+- **Academic Sessions UI & Audit Viewer:** Admin academic session CRUD and audit log viewer.
 - **Student Profiles & Mentor Directory:** Student self-editable skills/experience/avatar, profile correction requests, searchable Mentor Student Directory.
 - **Consent-Based Team Formation:** Mentor team proposals, student invitation acceptance/decline, team finalization (2–4 members), leadership & responsibilities.
 - **Projects, Tasks & Evidence:** Shared proposals & immutable versions, task proposals & mentor certification, Kanban board, versioned private evidence & reviews.

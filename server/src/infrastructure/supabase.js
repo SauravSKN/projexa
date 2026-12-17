@@ -1,4 +1,6 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { ApiError } from '../modules/accounts/validation.js';
 
@@ -70,8 +72,9 @@ export function createIdentity(config) {
 /**
  * Local scrypt identity adapter for non-production development & automated testing.
  */
-export function createLocalIdentity(pool) {
+export function createLocalIdentity(pool, { outboxFile = null, webOrigin = 'http://localhost:5173' } = {}) {
   const recoveryTokens = new Map();
+  let lastToken = null;
 
   return {
     async login(email, password) {
@@ -120,8 +123,24 @@ export function createLocalIdentity(pool) {
       const res = await pool.query(`select id from projexa.profiles where email = $1 and status = 'active'`, [email.toLowerCase()]);
       if (!res.rows[0]) return null;
       const token = randomBytes(24).toString('base64url');
+      lastToken = token;
       recoveryTokens.set(token, { userId: res.rows[0].id, expiresAt: Date.now() + 60 * 60 * 1000 });
+      if (outboxFile) {
+        await fs.mkdir(path.dirname(outboxFile), { recursive: true });
+        await fs.writeFile(
+          outboxFile,
+          JSON.stringify({
+            email: email.toLowerCase(),
+            resetUrl: `${webOrigin}/reset-password#token_hash=${token}&type=recovery`,
+            createdAt: new Date().toISOString(),
+          }, null, 2),
+          'utf8',
+        );
+      }
       return token;
+    },
+    getLastRecoveryTokenForTest() {
+      return lastToken;
     },
     async verifyRecovery(token) {
       const entry = recoveryTokens.get(token);

@@ -19,7 +19,7 @@ npm run dev
 `npm run dev` runs [scripts/dev.mjs](scripts/dev.mjs), which:
 1. Checks that ports `5000` (API) and `5173` (Web) are free.
 2. Initializes a single PGlite database in `.local-dev/pgdata` (git-ignored) and runs SQL migrations.
-3. Seeds deterministic development accounts (1 Admin, 2 Mentors, 4 Students) and writes credentials to `.local-dev/dev-credentials.json`.
+3. Seeds deterministic development accounts (1 Admin, 2 Mentors, 4 Students) and writes credentials to `.local-dev/dev-credentials.json` (and local password-recovery links to `.local-dev/recovery-outbox.json`).
 4. Starts the Express API at `http://127.0.0.1:5000/api/v1` and Vite SPA at `http://localhost:5173`.
 
 ## Verification Commands

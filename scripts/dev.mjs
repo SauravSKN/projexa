@@ -44,7 +44,8 @@ async function main() {
   await applyMigrations(pool);
   const seedResult = await ensureDevSeed(pool, credentialsFile);
 
-  const identity = createLocalIdentity(pool);
+  const outboxFile = path.resolve(rootDir, '.local-dev/recovery-outbox.json');
+  const identity = createLocalIdentity(pool, { outboxFile, webOrigin: config.webOrigin });
   const app = createApp({ pool, identity, config });
 
   const server = await new Promise((resolve) => {
@@ -58,7 +59,7 @@ async function main() {
     {
       cwd: path.resolve(rootDir, 'client'),
       stdio: 'inherit',
-      env: { ...process.env },
+      env: { ...process.env, CLIENT_PORT: String(clientPort), API_PROXY_TARGET: `http://${config.host}:${config.port}` },
     },
   );
 

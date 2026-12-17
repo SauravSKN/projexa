@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { asyncRoute, limitRequests } from '../../middleware/accountAccess.js';
 import { SESSION_AGE_MS } from './accountService.js';
+import { createImportService } from './importService.js';
 import {
   accountInput,
   ApiError,
@@ -10,15 +11,17 @@ import {
   passwordValue,
   ROLES,
   STATUSES,
+  studentAcademicsInput,
   uuidParam,
 } from './validation.js';
 
 const ok = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
-export function accountRoutes(service, access, config) {
+export function accountRoutes(service, access, config, pool) {
   const router = Router();
-  const sensitive = limitRequests(15 * 60 * 1000, 15);
-  const recovery = limitRequests(60 * 60 * 1000, 8);
+  const imports = createImportService(pool, service);
+  const sensitive = limitRequests(15 * 60 * 1000, 20);
+  const recovery = limitRequests(60 * 60 * 1000, 10);
   const admin = [access.session, access.passwordReady, access.administrator];
 
   const cookieOptions = (maxAge) => ({
@@ -76,6 +79,11 @@ export function accountRoutes(service, access, config) {
 
   router.get('/me', access.session, access.passwordReady, (req, res) => ok(res, req.user));
 
+  router.get('/admin/sessions', ...admin, asyncRoute(async (req, res) => {
+    const data = await service.listSessions(req.user);
+    return ok(res, data);
+  }));
+
   router.get('/admin/users', ...admin, asyncRoute(async (req, res) => {
     const role = optionalText(req.query.role, 'Role', 20);
     if (role && !ROLES.includes(role)) {
@@ -85,18 +93,30 @@ export function accountRoutes(service, access, config) {
     if (status && !STATUSES.includes(status)) {
       throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid status filter.');
     }
+    const sessionId = optionalText(req.query.sessionId, 'Academic session', 64);
     const data = await service.listUsers(req.user, {
       search: optionalText(req.query.search, 'Search', 100),
       role,
       status,
+      sessionId: sessionId ? uuidParam(sessionId, 'Academic session') : '',
+      department: optionalText(req.query.department, 'Department', 100),
       page: Number(req.query.page) || 1,
     });
     return ok(res, data);
   }));
 
-  router.post('/admin/users', ...admin, limitRequests(15 * 60 * 1000, 40), asyncRoute(async (req, res) => {
+  router.post('/admin/users', ...admin, limitRequests(15 * 60 * 1000, 60), asyncRoute(async (req, res) => {
     const created = await service.createUser(req.user, accountInput(req.body));
     return ok(res, created, 201);
+  }));
+
+  router.patch('/admin/users/:id/academics', ...admin, asyncRoute(async (req, res) => {
+    const updated = await service.updateStudentAcademics(
+      req.user,
+      uuidParam(req.params.id, 'User ID'),
+      studentAcademicsInput(req.body),
+    );
+    return ok(res, updated);
   }));
 
   router.patch('/admin/users/:id/status', ...admin, asyncRoute(async (req, res) => {
@@ -108,9 +128,25 @@ export function accountRoutes(service, access, config) {
       req.user,
       uuidParam(req.params.id, 'User ID'),
       status,
-      field(req.body?.reason, 'Reason', 5, 300),
+      field(req.body?.reason, 'Reason', 3, 300),
     );
     return ok(res, updated);
+  }));
+
+  router.get('/admin/student-import/template', ...admin, (_req, res) => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="projexa-student-import.csv"');
+    return res.status(200).send(imports.templateCsv());
+  });
+
+  router.post('/admin/student-import/preview', ...admin, asyncRoute(async (req, res) => {
+    const rows = await imports.preview(req.user, req.body);
+    return ok(res, rows);
+  }));
+
+  router.post('/admin/student-import/commit', ...admin, limitRequests(15 * 60 * 1000, 20), asyncRoute(async (req, res) => {
+    const result = await imports.commit(req.user, req.body);
+    return ok(res, result);
   }));
 
   router.get('/admin/audit', ...admin, asyncRoute(async (req, res) => {

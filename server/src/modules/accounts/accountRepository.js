@@ -9,9 +9,12 @@ const PROFILE_SELECT = `
     p.temporary_until as "temporaryUntil",
     p.created_at as "createdAt",
     sa.enrollment,
+    sa.roll_number as "rollNumber",
     sa.department,
     sa.academic_session_id as "academicSessionId",
     s.label as "academicSession",
+    s.academic_year as "academicYear",
+    coalesce(sa.semester, s.semester) as "semester",
     sa.batch
   from projexa.profiles p
   left join projexa.student_academics sa on sa.profile_id = p.id
@@ -53,13 +56,48 @@ function mapStore(db) {
       );
       if (input.role === 'student') {
         await db.query(
-          `insert into projexa.student_academics(profile_id, enrollment, department, academic_session_id, batch)
-           values($1, $2, $3, $4, $5)`,
-          [input.id, input.enrollment, input.department, input.academicSessionId, input.batch],
+          `insert into projexa.student_academics(
+             profile_id, enrollment, roll_number, department, academic_session_id, semester, batch
+           ) values($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            input.id,
+            input.enrollment,
+            input.rollNumber ?? null,
+            input.department,
+            input.academicSessionId ?? null,
+            input.semester ?? null,
+            input.batch ?? null,
+          ],
         );
       }
       const created = await db.query(`${PROFILE_SELECT} where p.id = $1`, [res.rows[0].id]);
       return created.rows[0];
+    },
+    async updateStudentAcademics(profileId, input) {
+      await db.query(
+        `insert into projexa.student_academics(
+           profile_id, enrollment, roll_number, department, academic_session_id, semester, batch
+         ) values($1, $2, $3, $4, $5, $6, $7)
+         on conflict (profile_id) do update set
+           enrollment = excluded.enrollment,
+           roll_number = excluded.roll_number,
+           department = excluded.department,
+           academic_session_id = excluded.academic_session_id,
+           semester = excluded.semester,
+           batch = excluded.batch,
+           updated_at = now()`,
+        [
+          profileId,
+          input.enrollment,
+          input.rollNumber ?? null,
+          input.department,
+          input.academicSessionId ?? null,
+          input.semester ?? null,
+          input.batch ?? null,
+        ],
+      );
+      const updated = await db.query(`${PROFILE_SELECT} where p.id = $1`, [profileId]);
+      return updated.rows[0];
     },
     async updateStatus(profileId, status) {
       await db.query(`update projexa.profiles set status = $2, updated_at = now() where id = $1`, [profileId, status]);
@@ -102,9 +140,12 @@ export function createAccountRepository(pool) {
           p.temporary_until as "temporaryUntil",
           p.created_at as "createdAt",
           sa.enrollment,
+          sa.roll_number as "rollNumber",
           sa.department,
           sa.academic_session_id as "academicSessionId",
           s.label as "academicSession",
+          s.academic_year as "academicYear",
+          coalesce(sa.semester, s.semester) as "semester",
           sa.batch
          from projexa.web_sessions ws
          join projexa.profiles p on p.id = ws.profile_id
@@ -118,30 +159,52 @@ export function createAccountRepository(pool) {
     async removeSession(tokenDigest) {
       await pool.query(`delete from projexa.web_sessions where token_digest = $1`, [tokenDigest]);
     },
-    async listUsers({ search = '', role = '', status = '', page = 1, pageSize = 20 } = {}) {
+    async listUsers({ search = '', role = '', status = '', sessionId = '', department = '', page = 1, pageSize = 20 } = {}) {
       const offset = (Math.max(1, page) - 1) * pageSize;
       const like = search ? `%${search.trim().toLowerCase()}%` : '';
+      const dept = department ? department.trim().toLowerCase() : '';
       const where = `
-        where ($1 = '' or lower(p.full_name) like $1 or lower(p.email) like $1 or lower(coalesce(sa.enrollment, '')) like $1)
+        where ($1 = '' or lower(p.full_name) like $1 or lower(p.email) like $1 or lower(coalesce(sa.enrollment, '')) like $1 or lower(coalesce(sa.roll_number, '')) like $1)
           and ($2 = '' or p.role::text = $2)
           and ($3 = '' or p.status::text = $3)
+          and ($4 = '' or sa.academic_session_id::text = $4)
+          and ($5 = '' or lower(coalesce(sa.department, '')) = $5)
       `;
       const [rowsRes, countRes] = await Promise.all([
         pool.query(
-          `${PROFILE_SELECT} ${where} order by p.created_at desc, p.id desc limit $4 offset $5`,
-          [like, role, status, pageSize, offset],
+          `${PROFILE_SELECT} ${where} order by p.created_at desc, p.id desc limit $6 offset $7`,
+          [like, role, status, sessionId, dept, pageSize, offset],
         ),
         pool.query(
           `select count(*)::int as total from projexa.profiles p left join projexa.student_academics sa on sa.profile_id = p.id ${where}`,
-          [like, role, status],
+          [like, role, status, sessionId, dept],
         ),
       ]);
+      const total = countRes.rows[0]?.total ?? 0;
       return {
         users: rowsRes.rows.map(({ temporaryUntil: _tu, ...u }) => u),
-        total: countRes.rows[0]?.total ?? 0,
+        total,
         page: Math.max(1, page),
         pageSize,
+        hasNext: offset + rowsRes.rows.length < total,
       };
+    },
+    async listSessions() {
+      const res = await pool.query(
+        `select
+          id,
+          code,
+          label,
+          academic_year as "academicYear",
+          semester,
+          department,
+          eligible_batches as "eligibleBatches",
+          state,
+          (state = 'active' and projexa.institution_date() between starts_on and ends_on) as open
+         from projexa.academic_sessions
+         order by starts_on desc, code`,
+      );
+      return res.rows;
     },
     async listAudit(limit = 100) {
       const res = await pool.query(

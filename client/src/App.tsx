@@ -1,9 +1,12 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireRole, SessionProvider, homePathFor, useSession } from './features/auth/session';
 import { AppShell } from './layouts/AppShell';
+import { AdminAccountsPage } from './pages/AdminAccountsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { WorkspacePlaceholderPage } from './pages/WorkspacePlaceholderPage';
 import { LoadingState } from './components/ui';
 
@@ -22,6 +25,8 @@ export function App() {
         <Routes>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/change-password" element={<ChangePasswordPage />} />
 
           {/* Student routes */}
@@ -70,7 +75,7 @@ export function App() {
           >
             <Route index element={<Navigate to="home" replace />} />
             <Route path="home" element={<WorkspacePlaceholderPage title="Admin Overview" description="Institution-wide academic health, sessions, and governance metrics." />} />
-            <Route path="accounts" element={<WorkspacePlaceholderPage title="Accounts" description="Create and manage Student and Mentor accounts." />} />
+            <Route path="accounts" element={<AdminAccountsPage />} />
             <Route path="sessions" element={<WorkspacePlaceholderPage title="Academic Sessions" description="Configure academic sessions, eligible batches, and CSV imports." />} />
             <Route path="projects" element={<WorkspacePlaceholderPage title="Teams & Projects" description="Institution-wide registry, membership requests, and closures." />} />
             <Route path="reports" element={<WorkspacePlaceholderPage title="Policies & Reports" description="Evaluation policies and institutional reports." />} />

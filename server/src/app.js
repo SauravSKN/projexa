@@ -67,7 +67,7 @@ export function createApp({ pool, identity, config }) {
   const accountService = createAccountService(repo, identity);
   const access = accountAccess(accountService, config.cookieName);
 
-  app.use('/api/v1', accountRoutes(accountService, access, config));
+  app.use('/api/v1', accountRoutes(accountService, access, config, pool));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 

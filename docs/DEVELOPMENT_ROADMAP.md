@@ -3,8 +3,8 @@
 | Phase | Scope | Status |
 | :--- | :--- | :--- |
 | **Phase 00 / 00.1** | Existing project audit, repository verification, and finalized 3-role product decisions | Completed |
-| **Phase 01** | Project foundation, 3-role DB/API/contracts, unified Warm Studio shell, reliable local dev runner, docs & baseline tests | **Completed (Current)** |
-| **Phase 02** | Admin Account Provisioning UI, Academic Sessions CRUD, Student CSV Import, and Audit Log Viewer | Pending |
+| **Phase 01** | Project foundation, 3-role DB/API/contracts, unified Warm Studio shell, reliable local dev runner, docs & baseline tests | Completed (`87d1c9e`) |
+| **Phase 02** | Authentication flows (forgot/reset/first-login password change) and Admin Account Management UI (individual & bulk CSV registration, academic edits, status control) | **Completed (Current)** |
 | **Phase 03** | Student Profiles, Profile Correction Requests, and Mentor Student Directory | Pending |
 | **Phase 04** | Mentor-Led Consent-Based Team Formation, Invitations, Leadership, and Responsibilities | Pending |
 | **Phase 05** | Project Proposals, Immutable Versions, Reviews, Modifications, and Private Documents | Pending |

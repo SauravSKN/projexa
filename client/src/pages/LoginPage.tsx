@@ -1,16 +1,19 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
-import { Button, Card, Field, Input, Notice } from '../components/ui';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Button, Card, Field, Input, Notice, PasswordInput } from '../components/ui';
 import { homePathFor, useSession } from '../features/auth/session';
 import { api, messageFor } from '../services/api';
 
 export function LoginPage() {
   const { current, setUser } = useSession();
+  const location = useLocation();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const resetSuccess = Boolean((location.state as { reset?: boolean } | null)?.reset);
 
   if (current.state === 'ready') {
     if (current.user.mustChangePassword) {
@@ -24,7 +27,7 @@ export function LoginPage() {
     setBusy(true);
     setError('');
     try {
-      const user = await api.login(email, password);
+      const user = await api.login(email.trim(), password);
       setUser(user);
       navigate(user.mustChangePassword ? '/change-password' : homePathFor(user.role), { replace: true });
     } catch (err) {
@@ -45,6 +48,7 @@ export function LoginPage() {
           </div>
         </div>
 
+        {resetSuccess && <Notice tone="success">Password updated. Sign in with your new password.</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
 
         <form onSubmit={onSubmit} className="space-y-4">
@@ -61,15 +65,20 @@ export function LoginPage() {
           </Field>
 
           <Field label="Password" htmlFor="login-password">
-            <Input
+            <PasswordInput
               id="login-password"
-              type="password"
               autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </Field>
+
+          <div className="flex justify-end">
+            <Link to="/forgot-password" className="text-xs font-medium text-[var(--accent-primary)] hover:underline">
+              Forgot password?
+            </Link>
+          </div>
 
           <Button type="submit" className="w-full" disabled={busy}>
             {busy ? 'Signing in...' : 'Sign in'}

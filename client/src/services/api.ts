@@ -1,5 +1,16 @@
 import { ApiError, createApi } from '../../../packages/api-client';
-import type { HealthResponse, Profile } from '../../../packages/contracts';
+import type {
+  AcademicSessionOption,
+  AuditEvent,
+  HealthResponse,
+  ImportResult,
+  ImportRow,
+  NewAccountInput,
+  Profile,
+  ProvisionedAccount,
+  UpdateStudentAcademicsInput,
+  UserPage,
+} from '../../../packages/contracts';
 
 const request = createApi('/api/v1');
 
@@ -22,4 +33,24 @@ export const api = {
       method: 'POST',
       body: { currentPassword, password },
     }),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/auth/password/forgot', { method: 'POST', body: { email } }),
+  resetPassword: (token: string, password: string) =>
+    request<{ reset: boolean }>('/auth/password/reset', { method: 'POST', body: { token, password } }),
+
+  adminSessions: (signal?: AbortSignal) => request<AcademicSessionOption[]>('/admin/sessions', { signal }),
+  adminUsers: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<UserPage>(`/admin/users?${params.toString()}`, { signal }),
+  adminCreateUser: (body: NewAccountInput) =>
+    request<ProvisionedAccount>('/admin/users', { method: 'POST', body }),
+  adminUpdateAcademics: (id: string, body: UpdateStudentAcademicsInput) =>
+    request<Profile>(`/admin/users/${id}/academics`, { method: 'PATCH', body }),
+  adminUpdateStatus: (id: string, status: 'active' | 'disabled', reason: string) =>
+    request<Profile>(`/admin/users/${id}/status`, { method: 'PATCH', body: { status, reason } }),
+  adminImportTemplateUrl: '/api/v1/admin/student-import/template',
+  adminImportPreview: (csv: string) =>
+    request<ImportRow[]>('/admin/student-import/preview', { method: 'POST', body: { csv } }),
+  adminImportCommit: (csv: string) =>
+    request<ImportResult>('/admin/student-import/commit', { method: 'POST', body: { csv } }),
+  adminAudit: (signal?: AbortSignal) => request<AuditEvent[]>('/admin/audit', { signal }),
 };
