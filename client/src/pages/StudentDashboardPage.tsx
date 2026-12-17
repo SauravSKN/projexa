@@ -245,8 +245,14 @@ export function StudentDashboardPage() {
               <UsersRound size={17} aria-hidden className="text-[var(--accent-primary)]" />
               Team Overview
             </h2>
-            <Badge tone={team.data ? 'success' : 'neutral'}>
-              {!team.available ? 'Module pending' : team.data ? team.data.state : 'No team'}
+            <Badge tone={!team.available ? 'neutral' : team.data?.isIncomplete ? 'danger' : team.data ? 'success' : 'neutral'}>
+              {!team.available
+                ? 'Module pending'
+                : team.data?.isIncomplete
+                  ? 'Incomplete (< 2)'
+                  : team.data
+                    ? team.data.state
+                    : 'No team'}
             </Badge>
           </div>
 

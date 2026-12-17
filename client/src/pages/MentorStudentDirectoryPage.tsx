@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, ExternalLink, UserPlus, UsersRound } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import type { DirectoryListResponse, DirectoryStudentItem } from '../../../packages/contracts';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { DirectoryListResponse, DirectoryStudentItem, MentorTeamDetail } from '../../../packages/contracts';
 import {
   Avatar,
   Badge,
@@ -38,10 +38,17 @@ const LEADERSHIP_LABELS: Record<string, string> = {
 
 export function MentorStudentDirectoryPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const targetTeamId = searchParams.get('teamId') ?? '';
+
   const [search, setSearch] = useState('');
   const [availability, setAvailability] = useState('');
   const [department, setDepartment] = useState('');
   const [skill, setSkill] = useState('');
+  const [language, setLanguage] = useState('');
+  const [semester, setSemester] = useState('');
+  const [batch, setBatch] = useState('');
+  const [leadership, setLeadership] = useState('');
   const [sessionId, setSessionId] = useState('');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
@@ -49,6 +56,10 @@ export function MentorStudentDirectoryPage() {
   const [data, setData] = useState<DirectoryListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [targetTeam, setTargetTeam] = useState<MentorTeamDetail | null>(null);
+  const [inviteFeedback, setInviteFeedback] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [invitingStudentId, setInvitingStudentId] = useState<string | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [inspecting, setInspecting] = useState<DirectoryStudentItem | null>(null);
@@ -67,6 +78,10 @@ export function MentorStudentDirectoryPage() {
       availability,
       department,
       skill,
+      language,
+      semester,
+      batch,
+      leadership,
       sessionId,
       page: String(page),
     });
@@ -93,7 +108,46 @@ export function MentorStudentDirectoryPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [search, availability, department, skill, sessionId, page, revision, targetSessionId]);
+  }, [search, availability, department, skill, language, semester, batch, leadership, sessionId, page, revision, targetSessionId]);
+
+  useEffect(() => {
+    if (!targetTeamId) {
+      setTargetTeam(null);
+      return;
+    }
+    let active = true;
+    api
+      .mentorTeams()
+      .then((teams) => {
+        if (!active) return;
+        const found = teams.find((t) => t.id === targetTeamId) ?? null;
+        setTargetTeam(found);
+      })
+      .catch(() => {
+        if (active) setTargetTeam(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [targetTeamId, revision]);
+
+  async function handleInviteToExistingTeam(student: DirectoryStudentItem) {
+    if (!targetTeamId) return;
+    setInvitingStudentId(student.id);
+    setInviteFeedback(null);
+    try {
+      await api.mentorInviteStudent(targetTeamId, student.id);
+      setInviteFeedback({
+        tone: 'success',
+        text: `Invitation sent to ${student.fullName} for ${targetTeam?.name ?? 'the team'}.`,
+      });
+      setRevision((r) => r + 1);
+    } catch (err) {
+      setInviteFeedback({ tone: 'error', text: messageFor(err) });
+    } finally {
+      setInvitingStudentId(null);
+    }
+  }
 
   function toggleSelect(student: DirectoryStudentItem) {
     if (student.availability !== 'available') return;
@@ -148,7 +202,7 @@ export function MentorStudentDirectoryPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {selectedIds.length > 0 && (
+          {!targetTeamId && selectedIds.length > 0 && (
             <Button onClick={() => { setCreateError(''); setCreateOpen(true); }}>
               <UserPlus size={16} aria-hidden />
               Form Draft Team ({selectedIds.length})
@@ -156,6 +210,60 @@ export function MentorStudentDirectoryPage() {
           )}
         </div>
       </div>
+
+      {targetTeamId && (
+        <Notice tone="info">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-semibold">
+                Adding student to {targetTeam ? targetTeam.name : 'existing team'}
+              </p>
+              <p>
+                {targetTeam
+                  ? `${targetTeam.sessionLabel} · ${targetTeam.readiness.availableSlots} open slot${
+                      targetTeam.readiness.availableSlots === 1 ? '' : 's'
+                    } remaining (${targetTeam.members.length}/4 active).`
+                  : 'Select an eligible available student to send a team invitation.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={() => navigate('/mentor/teams')}>
+                Back to My Teams
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  searchParams.delete('teamId');
+                  setSearchParams(searchParams, { replace: true });
+                }}
+              >
+                Exit Add Mode
+              </Button>
+            </div>
+          </div>
+        </Notice>
+      )}
+
+      {inviteFeedback && <Notice tone={inviteFeedback.tone}>{inviteFeedback.text}</Notice>}
+
+      {/* Directory Statistics */}
+      {data?.stats && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {[
+            ['Total Students', data.stats.total],
+            ['Available', data.stats.available],
+            ['Pending Invites', data.stats.pendingInvite],
+            ['Accepted Draft', data.stats.acceptedDraft],
+            ['On Active Team', data.stats.onTeam],
+          ].map(([label, val]) => (
+            <Card key={String(label)} className="px-3.5 py-2.5">
+              <p className="text-xs text-[var(--text-muted)]">{label}</p>
+              <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--text-ink)]">{val}</p>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {/* Compact Filter Toolbar */}
       <Card className="space-y-3">
@@ -235,7 +343,69 @@ export function MentorStudentDirectoryPage() {
                 </option>
               ))}
             </Select>
-            {(search || availability || department || skill || sessionId) && (
+            <Select
+              aria-label="Filter by leadership willingness"
+              value={leadership}
+              onChange={(e) => {
+                setLeadership(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 w-auto text-xs"
+            >
+              <option value="">All leadership</option>
+              <option value="yes">Leadership: Yes</option>
+              <option value="maybe">Leadership: Maybe</option>
+              <option value="no">Leadership: No</option>
+            </Select>
+            <Select
+              aria-label="Filter by programming language"
+              value={language}
+              onChange={(e) => {
+                setLanguage(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 w-auto text-xs"
+            >
+              <option value="">All languages</option>
+              {data?.facets.languages.map((lg) => (
+                <option key={lg} value={lg}>
+                  {lg}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Filter by semester"
+              value={semester}
+              onChange={(e) => {
+                setSemester(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 w-auto text-xs"
+            >
+              <option value="">All semesters</option>
+              {data?.facets.semesters.map((sem) => (
+                <option key={sem} value={sem}>
+                  Sem {sem}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Filter by batch"
+              value={batch}
+              onChange={(e) => {
+                setBatch(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 w-auto text-xs"
+            >
+              <option value="">All batches</option>
+              {data?.facets.batches.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </Select>
+            {(search || availability || department || skill || language || semester || batch || leadership || sessionId) && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -244,6 +414,10 @@ export function MentorStudentDirectoryPage() {
                   setAvailability('');
                   setDepartment('');
                   setSkill('');
+                  setLanguage('');
+                  setSemester('');
+                  setBatch('');
+                  setLeadership('');
                   setSessionId('');
                   setPage(1);
                 }}
@@ -311,6 +485,13 @@ export function MentorStudentDirectoryPage() {
                         .filter(Boolean)
                         .join(' · ') || 'Academic info pending'}
                     </p>
+                    {student.currentTeam && (
+                      <p className="text-xs font-medium text-[var(--text-ink)]">
+                        Team: {student.currentTeam.groupNumber ? `${student.currentTeam.groupNumber} · ` : ''}
+                        {student.currentTeam.name} ({student.currentTeam.mentorName})
+                        {student.currentTeam.isLeader ? ' · Leader' : ''}
+                      </p>
+                    )}
 
                     <div className="flex flex-wrap gap-1.5">
                       {[...student.technicalSkills, ...student.programmingLanguages].slice(0, 5).map((tag) => (
@@ -334,15 +515,35 @@ export function MentorStudentDirectoryPage() {
                     <Button variant="secondary" size="sm" onClick={() => void handleInspect(student)}>
                       View Profile
                     </Button>
-                    <Button
-                      variant={selected ? 'primary' : 'secondary'}
-                      size="sm"
-                      disabled={!canSelect || (!selected && selectedIds.length >= 4)}
-                      onClick={() => toggleSelect(student)}
-                    >
-                      {selected && <Check size={14} aria-hidden />}
-                      {selected ? 'Selected' : canSelect ? 'Select' : 'Unavailable'}
-                    </Button>
+                    {targetTeamId ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={
+                          !canSelect ||
+                          invitingStudentId === student.id ||
+                          (targetTeam ? targetTeam.readiness.availableSlots <= 0 : false)
+                        }
+                        onClick={() => void handleInviteToExistingTeam(student)}
+                      >
+                        <UserPlus size={14} aria-hidden />
+                        {invitingStudentId === student.id
+                          ? 'Inviting...'
+                          : canSelect
+                            ? 'Invite to Team'
+                            : 'Unavailable'}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant={selected ? 'primary' : 'secondary'}
+                        size="sm"
+                        disabled={!canSelect || (!selected && selectedIds.length >= 4)}
+                        onClick={() => toggleSelect(student)}
+                      >
+                        {selected && <Check size={14} aria-hidden />}
+                        {selected ? 'Selected' : canSelect ? 'Select' : 'Unavailable'}
+                      </Button>
+                    )}
                   </div>
                 </Card>
               );

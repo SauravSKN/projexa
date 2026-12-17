@@ -221,6 +221,7 @@ export interface StudentDashboardResponse {
       name: string;
       groupNumber: string | null;
       state: string;
+      isIncomplete: boolean;
       mentorName: string | null;
       leaderName: string | null;
       myResponsibilities: string[];
@@ -276,6 +277,12 @@ export interface StudentDashboardResponse {
 
 export type LeadershipPreference = 'prefer_leader' | 'prefer_member' | 'either';
 
+export interface ProfileCompletionSummary {
+  percentage: number;
+  completedSections: string[];
+  missingSections: string[];
+}
+
 export interface StudentProfileDetails {
   technicalSkills: string[];
   programmingLanguages: string[];
@@ -283,11 +290,13 @@ export interface StudentProfileDetails {
   experience: string;
   interests: string;
   leadershipPreference: LeadershipPreference | null;
+  preferredResponsibilities: string[];
   githubUrl: string;
   portfolioUrl: string;
   hasAvatar: boolean;
   avatarUrl: string | null;
   updatedAt: string | null;
+  completion?: ProfileCompletionSummary;
 }
 
 export interface UpdateStudentProfileInput {
@@ -297,6 +306,7 @@ export interface UpdateStudentProfileInput {
   experience?: string;
   interests?: string;
   leadershipPreference?: LeadershipPreference | null;
+  preferredResponsibilities?: string[];
   githubUrl?: string;
   portfolioUrl?: string;
 }
@@ -347,6 +357,14 @@ export interface DirectoryStudentItem {
   avatarUrl: string | null;
   profileCompleted: boolean;
   availability: DirectoryAvailability;
+  currentTeam: {
+    id: string;
+    name: string;
+    groupNumber: string | null;
+    state: string;
+    mentorName: string;
+    isLeader: boolean;
+  } | null;
 }
 
 export interface DirectoryListResponse {
@@ -355,9 +373,19 @@ export interface DirectoryListResponse {
   page: number;
   hasNext: boolean;
   sessions: AcademicSessionOption[];
+  stats: {
+    total: number;
+    available: number;
+    pendingInvite: number;
+    acceptedDraft: number;
+    onTeam: number;
+  };
   facets: {
     departments: string[];
     skills: string[];
+    languages: string[];
+    semesters: string[];
+    batches: string[];
   };
 }
 
@@ -382,7 +410,63 @@ export interface TeamInvitationItem {
   createdAt: string;
   decidedAt: string | null;
   expiresAt: string;
+  lastRemindedAt?: string | null;
   existingMembers?: Array<{ fullName: string; state: string }>;
+}
+
+export interface MembershipHistoryItem {
+  id: string;
+  studentId: string;
+  fullName: string;
+  enrollment: string | null;
+  rollNumber: string | null;
+  joinedAt: string;
+  endedAt: string;
+  endedReason: string | null;
+  removedByName: string | null;
+  wasLeader: boolean;
+  responsibilities: string[];
+}
+
+export interface TeamRequestItem {
+  id: string;
+  teamId: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  requestType: 'responsibility_change' | 'leave_team';
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  currentResponsibilities: string[];
+  requestedResponsibilities: string[];
+  reason: string;
+  decisionReason: string | null;
+  decidedByName: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface TeamActivityItem {
+  id: string;
+  kind: string;
+  summary: string;
+  actorName: string | null;
+  createdAt: string;
+}
+
+export interface TeammateProfileDetail {
+  id: string;
+  fullName: string;
+  technicalSkills: string[];
+  programmingLanguages: string[];
+  softSkills: string[];
+  experience: string;
+  interests: string;
+  githubUrl: string;
+  portfolioUrl: string;
+  hasAvatar: boolean;
+  avatarUrl: string | null;
+  isLeader: boolean;
+  assignedResponsibilities: string[];
 }
 
 export interface TeamMemberItem {
@@ -406,6 +490,7 @@ export interface MentorTeamDetail {
   sessionId: string;
   sessionLabel: string;
   department: string;
+  mentorName?: string;
   state: 'forming' | 'approved' | 'rejected';
   groupNumber: string | null;
   leaderId: string | null;
@@ -413,10 +498,14 @@ export interface MentorTeamDetail {
   finalizedAt: string | null;
   invitations: TeamInvitationItem[];
   members: TeamMemberItem[];
+  membershipHistory: MembershipHistoryItem[];
+  requests: TeamRequestItem[];
   readiness: {
     acceptedCount: number;
     minSize: number;
     maxSize: number;
+    availableSlots: number;
+    isIncomplete: boolean;
     hasLeader: boolean;
     canFinalize: boolean;
     blockers: string[];
@@ -425,6 +514,7 @@ export interface MentorTeamDetail {
 
 export interface StudentTeamWorkspaceResponse {
   invitations: TeamInvitationItem[];
+  generalPreferredResponsibilities: string[];
   activeTeam: {
     id: string;
     name: string;
@@ -433,19 +523,28 @@ export interface StudentTeamWorkspaceResponse {
     state: 'forming' | 'approved' | 'rejected';
     groupNumber: string | null;
     mentorName: string;
+    mentorEmail: string | null;
     leaderId: string | null;
+    isIncomplete: boolean;
     myPreferences: {
       leadershipWillingness: LeadershipWillingness | null;
       preferredResponsibilities: string[];
     };
     myResponsibilities: string[];
     members: TeamMemberItem[];
+    requests: TeamRequestItem[];
+    activity: TeamActivityItem[];
   } | null;
 }
+
+export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates';
+export type NotificationPriority = 'normal' | 'important' | 'urgent';
 
 export interface NotificationItem {
   id: string;
   eventType: string;
+  category: NotificationCategory;
+  priority: NotificationPriority;
   title: string;
   message: string;
   entityType: string | null;
@@ -453,6 +552,93 @@ export interface NotificationItem {
   href: string;
   readAt: string | null;
   createdAt: string;
+}
+
+export interface AdminTeamOverviewItem {
+  id: string;
+  name: string;
+  groupNumber: string | null;
+  state: 'forming' | 'approved' | 'rejected';
+  department: string;
+  sessionId: string;
+  sessionLabel: string;
+  mentorId: string;
+  mentorName: string;
+  leaderName: string | null;
+  activeMemberCount: number;
+  maxSize: number;
+  isIncomplete: boolean;
+  createdAt: string;
+  finalizedAt: string | null;
+  members: Array<{
+    studentId: string;
+    fullName: string;
+    enrollment: string | null;
+    rollNumber: string | null;
+    batch: string | null;
+    isLeader: boolean;
+    assignedResponsibilities: string[];
+  }>;
+}
+
+export interface AdminUnassignedStudentItem {
+  id: string;
+  fullName: string;
+  email: string;
+  enrollment: string | null;
+  rollNumber: string | null;
+  department: string | null;
+  semester: string | null;
+  batch: string | null;
+  sessionLabel: string | null;
+  allocationStatus: 'no_team' | 'pending_invite' | 'accepted_draft' | 'removed_previously' | 'on_team';
+}
+
+export interface AdminTeamStats {
+  registeredStudents: number;
+  totalTeams: number;
+  draftTeams: number;
+  validFinalizedTeams: number;
+  incompleteFinalizedTeams: number;
+  assignedStudents: number;
+  unassignedStudents: number;
+  pendingInvitations: number;
+}
+
+export interface AdminTeamsMonitoringResponse {
+  stats: AdminTeamStats;
+  teams: AdminTeamOverviewItem[];
+  unassignedStudents: AdminUnassignedStudentItem[];
+  incompleteTeams: AdminTeamOverviewItem[];
+  facets: {
+    mentors: Array<{ id: string; fullName: string }>;
+    departments: string[];
+    sessions: AcademicSessionOption[];
+    batches: string[];
+  };
+}
+
+export interface AdminAuditLogItem {
+  id: number;
+  action: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: string | null;
+  targetId: string | null;
+  targetName: string | null;
+  teamId: string | null;
+  teamName: string | null;
+  groupNumber: string | null;
+  reason: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminAuditHistoryResponse {
+  items: AdminAuditLogItem[];
+  total: number;
+  page: number;
+  hasNext: boolean;
 }
 
 export interface NotificationsResponse {

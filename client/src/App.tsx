@@ -3,6 +3,7 @@ import { RequireRole, SessionProvider, homePathFor, useSession } from './feature
 import { NotificationProvider } from './features/notifications/NotificationContext';
 import { AppShell } from './layouts/AppShell';
 import { AdminAccountsPage } from './pages/AdminAccountsPage';
+import { AdminTeamsPage } from './pages/AdminTeamsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
@@ -49,6 +50,7 @@ export function App() {
             <Route index element={<Navigate to="home" replace />} />
             <Route path="home" element={<StudentDashboardPage />} />
             <Route path="project" element={<StudentTeamPage />} />
+            <Route path="team" element={<StudentTeamPage />} />
             <Route path="work" element={<WorkspacePlaceholderPage title="Tasks & Evidence" description="Certified project tasks, Kanban board, and evidence deliverables." />} />
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Academic calendar, meetings, journals, and attendance." />} />
             <Route path="progress" element={<WorkspacePlaceholderPage title="Progress & Reports" description="Provisional 40/40/20 evaluation and student reports." />} />
@@ -88,9 +90,10 @@ export function App() {
             <Route path="home" element={<WorkspacePlaceholderPage title="Admin Overview" description="Institution-wide academic health, sessions, and governance metrics." />} />
             <Route path="accounts" element={<AdminAccountsPage />} />
             <Route path="sessions" element={<WorkspacePlaceholderPage title="Academic Sessions" description="Configure academic sessions, eligible batches, and CSV imports." />} />
-            <Route path="projects" element={<WorkspacePlaceholderPage title="Teams & Projects" description="Institution-wide registry, membership requests, and closures." />} />
+            <Route path="projects" element={<AdminTeamsPage defaultTab="teams" />} />
+            <Route path="teams" element={<AdminTeamsPage defaultTab="teams" />} />
             <Route path="reports" element={<WorkspacePlaceholderPage title="Policies & Reports" description="Evaluation policies and institutional reports." />} />
-            <Route path="settings" element={<WorkspacePlaceholderPage title="Audit & Settings" description="Institution settings and append-only audit logs." />} />
+            <Route path="settings" element={<AdminTeamsPage defaultTab="audit" />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>
 

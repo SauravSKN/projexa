@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Camera, ExternalLink, Lock, Trash2 } from 'lucide-react';
-import type { LeadershipPreference, MeProfileResponse } from '../../../packages/contracts';
+import { RESPONSIBILITY_TAGS, type LeadershipPreference, type MeProfileResponse } from '../../../packages/contracts';
 import {
   Avatar,
   Badge,
@@ -45,6 +45,7 @@ export function StudentProfilePage() {
   const [experience, setExperience] = useState('');
   const [interests, setInterests] = useState('');
   const [leadershipPreference, setLeadershipPreference] = useState<LeadershipPreference | ''>('');
+  const [preferredResponsibilities, setPreferredResponsibilities] = useState<string[]>([]);
   const [githubUrl, setGithubUrl] = useState('');
   const [portfolioUrl, setPortfolioUrl] = useState('');
 
@@ -63,6 +64,7 @@ export function StudentProfilePage() {
     setExperience(sp?.experience ?? '');
     setInterests(sp?.interests ?? '');
     setLeadershipPreference(sp?.leadershipPreference ?? '');
+    setPreferredResponsibilities(sp?.preferredResponsibilities ?? []);
     setGithubUrl(sp?.githubUrl ?? '');
     setPortfolioUrl(sp?.portfolioUrl ?? '');
   }, []);
@@ -106,6 +108,7 @@ export function StudentProfilePage() {
         experience,
         interests,
         leadershipPreference: leadershipPreference || null,
+        preferredResponsibilities,
         githubUrl,
         portfolioUrl,
       });
@@ -229,6 +232,34 @@ export function StudentProfilePage() {
           )}
         </div>
       </Card>
+
+      {/* Profile Completion Progress */}
+      {studentProfile?.completion && (
+        <Card className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--text-ink)]">Personal Profile Completion</h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Calculated from your 9 optional personal sections (official academic fields are not counted).
+              </p>
+            </div>
+            <Badge tone={studentProfile.completion.percentage === 100 ? 'success' : 'accent'}>
+              {studentProfile.completion.percentage}% complete
+            </Badge>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-canvas)] border border-[var(--border-warm)]">
+            <div
+              className="h-full bg-[var(--accent-primary)] transition-all"
+              style={{ width: `${studentProfile.completion.percentage}%` }}
+            />
+          </div>
+          {studentProfile.completion.missingSections.length > 0 && (
+            <p className="text-xs text-[var(--text-muted)]">
+              Missing optional sections: {studentProfile.completion.missingSections.join(', ')}.
+            </p>
+          )}
+        </Card>
+      )}
 
       {/* Official Academic Information (Read-only) */}
       <Card className="space-y-4">
@@ -441,6 +472,36 @@ export function StudentProfilePage() {
                 )}
               </div>
             </Field>
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <div>
+              <p className="text-sm font-medium text-[var(--text-ink)]">General Responsibility Preferences</p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Advisory preferences used to prepopulate future team invitations. Changing these does not alter past
+                invitation responses or official mentor assignments.
+              </p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {RESPONSIBILITY_TAGS.map((tag) => (
+                <label
+                  key={tag}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-canvas)] px-3 py-2 text-xs hover:border-[var(--accent-primary)]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={preferredResponsibilities.includes(tag)}
+                    onChange={() =>
+                      setPreferredResponsibilities((prev) =>
+                        prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+                      )
+                    }
+                    className="accent-[var(--accent-primary)]"
+                  />
+                  <span>{tag}</span>
+                </label>
+              ))}
+            </div>
           </div>
 
           <div className="flex flex-wrap justify-end gap-2 pt-2">

@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, Crown, Mail, ShieldCheck, UsersRound, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Crown, ExternalLink, LogOut, Mail, ShieldCheck, UsersRound, XCircle } from 'lucide-react';
 import {
   RESPONSIBILITY_TAGS,
   type LeadershipWillingness,
   type StudentTeamWorkspaceResponse,
   type TeamInvitationItem,
+  type TeammateProfileDetail,
 } from '../../../packages/contracts';
 import {
+  Avatar,
   Badge,
   Button,
   Card,
   EmptyState,
   ErrorState,
+  Field,
+  Input,
   LoadingState,
   Modal,
   Notice,
@@ -47,6 +51,16 @@ export function StudentTeamPage() {
   const [modalError, setModalError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Teammate profile modal
+  const [teammateProfile, setTeammateProfile] = useState<TeammateProfileDetail | null>(null);
+  const [teammateLoading, setTeammateLoading] = useState(false);
+
+  // Responsibility change & leave team request modals
+  const [reqModal, setReqModal] = useState<'responsibility_change' | 'leave_team' | null>(null);
+  const [reqResponsibilities, setReqResponsibilities] = useState<string[]>([]);
+  const [reqReason, setReqReason] = useState('');
+  const [reqError, setReqError] = useState('');
+
   const loadWorkspace = useCallback((signal?: AbortSignal) => {
     setLoading(true);
     setError('');
@@ -72,13 +86,60 @@ export function StudentTeamPage() {
   async function openAcceptModal(inv: TeamInvitationItem) {
     setAcceptingInvite(inv);
     setModalError('');
-    setSelectedResponsibilities([]);
+    setSelectedResponsibilities(data?.generalPreferredResponsibilities ?? []);
     setWillingness('');
     try {
       const profileRes = await api.getMyProfile();
       setWillingness(mapProfilePrefToWillingness(profileRes.studentProfile?.leadershipPreference));
+      if (profileRes.studentProfile?.preferredResponsibilities?.length) {
+        setSelectedResponsibilities(profileRes.studentProfile.preferredResponsibilities);
+      }
     } catch {
       /* ignore prefill failure */
+    }
+  }
+
+  async function openTeammateModal(studentId: string) {
+    setTeammateLoading(true);
+    setError('');
+    try {
+      const detail = await api.studentTeammateProfile(studentId);
+      setTeammateProfile(detail);
+    } catch (err) {
+      setError(messageFor(err));
+    } finally {
+      setTeammateLoading(false);
+    }
+  }
+
+  async function handleSubmitTeamRequest(e: FormEvent) {
+    e.preventDefault();
+    if (!reqModal) return;
+    const trimmed = reqReason.trim();
+    if (trimmed.length < 5) {
+      setReqError('Please provide a reason (at least 5 characters).');
+      return;
+    }
+    setBusy(true);
+    setReqError('');
+    try {
+      await api.studentSubmitTeamRequest({
+        requestType: reqModal,
+        requestedResponsibilities: reqModal === 'responsibility_change' ? reqResponsibilities : undefined,
+        reason: trimmed,
+      });
+      setFlash(
+        reqModal === 'leave_team'
+          ? 'Leave request submitted for mentor review.'
+          : 'Responsibility change request submitted for mentor review.',
+      );
+      setReqModal(null);
+      setReqReason('');
+      setRevision((r) => r + 1);
+    } catch (err) {
+      setReqError(messageFor(err));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -155,16 +216,26 @@ export function StudentTeamPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-[var(--text-ink)]">{activeTeam.name}</h2>
                 {activeTeam.groupNumber && <Badge tone="accent">{activeTeam.groupNumber}</Badge>}
-                <Badge tone={activeTeam.state === 'approved' ? 'success' : 'accent'}>
-                  {activeTeam.state === 'approved' ? 'Finalized Team' : 'Awaiting Mentor Finalization'}
+                <Badge tone={activeTeam.isIncomplete ? 'danger' : activeTeam.state === 'approved' ? 'success' : 'accent'}>
+                  {activeTeam.isIncomplete
+                    ? 'Incomplete (< 2 members)'
+                    : activeTeam.state === 'approved'
+                      ? 'Finalized Team'
+                      : 'Awaiting Mentor Finalization'}
                 </Badge>
               </div>
               <p className="mt-1 text-sm text-[var(--text-muted)]">
-                Mentor: <span className="font-medium text-[var(--text-ink)]">{activeTeam.mentorName}</span> ·{' '}
-                {activeTeam.sessionLabel}
+                Mentor: <span className="font-medium text-[var(--text-ink)]">{activeTeam.mentorName}</span>
+                {activeTeam.mentorEmail ? ` (${activeTeam.mentorEmail})` : ''} · {activeTeam.sessionLabel}
               </p>
             </div>
           </div>
+
+          {activeTeam.isIncomplete && (
+            <Notice tone="error">
+              This team currently has fewer than 2 active members and is incomplete. Your mentor can invite a replacement student.
+            </Notice>
+          )}
 
           {activeTeam.state === 'forming' && (
             <Notice tone="info">
@@ -244,15 +315,109 @@ export function StudentTeamPage() {
                       {m.rollNumber ? ` · ${m.rollNumber}` : ''}
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {m.assignedResponsibilities.map((r) => (
                       <Badge key={r} tone="success">{r}</Badge>
                     ))}
+                    {activeTeam.state === 'approved' && m.studentId !== current.user?.id && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={teammateLoading}
+                        onClick={() => void openTeammateModal(m.studentId)}
+                      >
+                        View Profile
+                      </Button>
+                    )}
                   </div>
                 </div>
               ))}
             </div>
           </div>
+          {/* Student Requests (Responsibility Change & Leave Team) */}
+          {activeTeam.state === 'approved' && (
+            <div className="space-y-3 border-t border-[var(--border-warm)] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[var(--text-ink)]">Team Requests</h3>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setReqResponsibilities(activeTeam.myResponsibilities);
+                      setReqReason('');
+                      setReqError('');
+                      setReqModal('responsibility_change');
+                    }}
+                  >
+                    Request Responsibility Change
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setReqReason('');
+                      setReqError('');
+                      setReqModal('leave_team');
+                    }}
+                  >
+                    <LogOut size={14} aria-hidden />
+                    Request to Leave Team
+                  </Button>
+                </div>
+              </div>
+
+              {activeTeam.requests.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">No team requests submitted.</p>
+              ) : (
+                <div className="divide-y divide-[var(--border-warm)] rounded-lg border border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs">
+                  {activeTeam.requests.map((r) => (
+                    <div key={r.id} className="space-y-1 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--text-ink)]">
+                          {r.requestType === 'leave_team' ? 'Leave Team Request' : 'Responsibility Change Request'}
+                        </span>
+                        <Badge
+                          tone={
+                            r.status === 'approved' ? 'success' : r.status === 'rejected' ? 'danger' : 'accent'
+                          }
+                        >
+                          {r.status}
+                        </Badge>
+                      </div>
+                      <p className="text-[var(--text-muted)]">Reason: {r.reason}</p>
+                      {r.requestType === 'responsibility_change' && (
+                        <p className="text-[var(--text-muted)]">
+                          Requested: {r.requestedResponsibilities.join(', ') || 'None'}
+                        </p>
+                      )}
+                      {r.decisionReason && (
+                        <p className="text-[var(--text-muted)]">Mentor note: {r.decisionReason}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Student-safe Team Activity History */}
+          {activeTeam.activity.length > 0 && (
+            <div className="space-y-2 border-t border-[var(--border-warm)] pt-4">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-ink)]">
+                <Clock size={15} aria-hidden className="text-[var(--accent-primary)]" />
+                Recent Team Activity
+              </h3>
+              <ul className="space-y-1.5 text-xs text-[var(--text-muted)]">
+                {activeTeam.activity.slice(0, 8).map((ev) => (
+                  <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{ev.summary}</span>
+                    <span>{new Date(ev.createdAt).toLocaleDateString()}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Card>
       ) : (
         <EmptyState
@@ -412,6 +577,151 @@ export function StudentTeamPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+      {/* Teammate Profile Modal */}
+      <Modal
+        open={teammateProfile !== null}
+        onClose={() => setTeammateProfile(null)}
+        title={teammateProfile?.fullName ?? 'Teammate Profile'}
+        description={teammateProfile?.isLeader ? 'Appointed Team Leader' : 'Active Team Member'}
+      >
+        {teammateProfile && (
+          <div className="space-y-4 text-sm">
+            <div className="flex items-center gap-3">
+              {teammateProfile.hasAvatar && teammateProfile.avatarUrl ? (
+                <img
+                  src={teammateProfile.avatarUrl}
+                  alt={teammateProfile.fullName}
+                  className="h-12 w-12 rounded-full border border-[var(--border-warm)] object-cover"
+                />
+              ) : (
+                <Avatar name={teammateProfile.fullName} />
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {teammateProfile.assignedResponsibilities.map((r) => (
+                  <Badge key={r} tone="success">{r}</Badge>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                Technical Skills & Languages
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {[...teammateProfile.technicalSkills, ...teammateProfile.programmingLanguages].length > 0 ? (
+                  [...teammateProfile.technicalSkills, ...teammateProfile.programmingLanguages].map((t) => (
+                    <Badge key={t} tone="neutral">{t}</Badge>
+                  ))
+                ) : (
+                  <span className="text-xs text-[var(--text-muted)]">Not provided</span>
+                )}
+              </div>
+            </div>
+            {teammateProfile.experience && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Experience</p>
+                <p className="mt-1 text-xs text-[var(--text-ink)]">{teammateProfile.experience}</p>
+              </div>
+            )}
+            {teammateProfile.interests && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Interests</p>
+                <p className="mt-1 text-xs text-[var(--text-ink)]">{teammateProfile.interests}</p>
+              </div>
+            )}
+            {(teammateProfile.githubUrl || teammateProfile.portfolioUrl) && (
+              <div className="flex flex-wrap gap-3 text-xs">
+                {teammateProfile.githubUrl && (
+                  <a
+                    href={teammateProfile.githubUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline"
+                  >
+                    GitHub <ExternalLink size={12} />
+                  </a>
+                )}
+                {teammateProfile.portfolioUrl && (
+                  <a
+                    href={teammateProfile.portfolioUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline"
+                  >
+                    Portfolio <ExternalLink size={12} />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Student Team Request Modal */}
+      <Modal
+        open={reqModal !== null}
+        onClose={() => {
+          if (!busy) setReqModal(null);
+        }}
+        title={reqModal === 'leave_team' ? 'Request to Leave Team' : 'Request Responsibility Change'}
+        description={
+          reqModal === 'leave_team'
+            ? 'Your mentor must review and approve before your membership ends.'
+            : 'Submit proposed responsibility updates for your mentor to review.'
+        }
+      >
+        {reqModal && (
+          <form onSubmit={handleSubmitTeamRequest} className="space-y-4">
+            {reqError && <Notice tone="error">{reqError}</Notice>}
+
+            {reqModal === 'responsibility_change' && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[var(--text-ink)]">Requested responsibilities</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {RESPONSIBILITY_TAGS.map((tag) => (
+                    <label
+                      key={tag}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-canvas)] px-3 py-2 text-xs hover:border-[var(--accent-primary)]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={reqResponsibilities.includes(tag)}
+                        onChange={() =>
+                          setReqResponsibilities((prev) =>
+                            prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+                          )
+                        }
+                        className="accent-[var(--accent-primary)]"
+                      />
+                      <span>{tag}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <Field label="Reason" htmlFor="student-req-reason">
+              <Input
+                id="student-req-reason"
+                value={reqReason}
+                onChange={(e) => setReqReason(e.target.value)}
+                placeholder="Explain your request clearly (at least 5 characters)"
+                minLength={5}
+                maxLength={500}
+                required
+              />
+            </Field>
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setReqModal(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? 'Submitting...' : 'Submit Request'}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

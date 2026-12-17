@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { RESPONSIBILITY_TAGS } from '../teams/teamService.js';
 import { requireStudent } from './authorization.js';
 import { ApiError } from './validation.js';
 
@@ -49,6 +50,49 @@ function normalizeTagList(input, label) {
     }
   }
   return out;
+}
+
+function normalizePreferredResponsibilities(input) {
+  if (input === undefined) return undefined;
+  if (!Array.isArray(input)) throw invalid('Preferred responsibilities must be provided as a list.');
+  if (input.length > 12) throw invalid('Select at most 12 preferred responsibilities.');
+  const seen = new Set();
+  const out = [];
+  for (const raw of input) {
+    if (typeof raw !== 'string') throw invalid('Each preferred responsibility must be text.');
+    const clean = raw.trim();
+    if (!clean) continue;
+    const match = RESPONSIBILITY_TAGS.find((tag) => tag.toLowerCase() === clean.toLowerCase());
+    if (!match) {
+      throw invalid(`Unsupported responsibility "${clean}". Choose from approved project responsibilities.`);
+    }
+    if (!seen.has(match)) {
+      seen.add(match);
+      out.push(match);
+    }
+  }
+  return out;
+}
+
+export function computeProfileCompletion(sp) {
+  const checks = [
+    ['Profile picture', Boolean(sp?.hasAvatar)],
+    ['Technical skills', Array.isArray(sp?.technicalSkills) && sp.technicalSkills.length > 0],
+    ['Programming languages', Array.isArray(sp?.programmingLanguages) && sp.programmingLanguages.length > 0],
+    ['Soft skills', Array.isArray(sp?.softSkills) && sp.softSkills.length > 0],
+    ['Experience', typeof sp?.experience === 'string' && sp.experience.trim().length > 0],
+    ['Areas of interest', typeof sp?.interests === 'string' && sp.interests.trim().length > 0],
+    ['Leadership preference', sp?.leadershipPreference !== null && sp?.leadershipPreference !== undefined],
+    [
+      'General responsibility preferences',
+      Array.isArray(sp?.preferredResponsibilities) && sp.preferredResponsibilities.length > 0,
+    ],
+    ['Professional links', Boolean(sp?.githubUrl || sp?.portfolioUrl)],
+  ];
+  const completedSections = checks.filter(([, ok]) => ok).map(([label]) => label);
+  const missingSections = checks.filter(([, ok]) => !ok).map(([label]) => label);
+  const percentage = Math.round((completedSections.length / checks.length) * 100);
+  return { percentage, completedSections, missingSections };
 }
 
 function normalizeText(value, label, maxLen) {
@@ -148,6 +192,7 @@ export function createStudentProfileService(pool, storage = null) {
          experience,
          interests,
          leadership_preference as "leadershipPreference",
+         coalesce(preferred_responsibilities, '{}'::text[]) as "preferredResponsibilities",
          github_url as "githubUrl",
          portfolio_url as "portfolioUrl",
          avatar_object_key as "avatarObjectKey",
@@ -158,18 +203,23 @@ export function createStudentProfileService(pool, storage = null) {
     );
     const row = res.rows[0];
     const hasAvatar = Boolean(row?.avatarObjectKey);
-    return {
+    const view = {
       technicalSkills: row?.technicalSkills ?? [],
       programmingLanguages: row?.programmingLanguages ?? [],
       softSkills: row?.softSkills ?? [],
       experience: row?.experience ?? '',
       interests: row?.interests ?? '',
       leadershipPreference: row?.leadershipPreference ?? null,
+      preferredResponsibilities: row?.preferredResponsibilities ?? [],
       githubUrl: row?.githubUrl ?? '',
       portfolioUrl: row?.portfolioUrl ?? '',
       hasAvatar,
       avatarUrl: hasAvatar ? '/api/v1/me/profile/avatar' : null,
       updatedAt: row?.updatedAt ?? null,
+    };
+    return {
+      ...view,
+      completion: computeProfileCompletion(view),
     };
   }
 
@@ -202,6 +252,7 @@ export function createStudentProfileService(pool, storage = null) {
       const tech = normalizeTagList(body.technicalSkills, 'Technical skills');
       const langs = normalizeTagList(body.programmingLanguages, 'Programming languages');
       const soft = normalizeTagList(body.softSkills, 'Soft skills');
+      const preferredResponsibilities = normalizePreferredResponsibilities(body.preferredResponsibilities);
       const experience = normalizeText(body.experience, 'Experience', 1500);
       const interests = normalizeText(body.interests, 'Areas of interest', 1000);
       const githubUrl = normalizeSafeUrl(body.githubUrl, 'GitHub URL');
@@ -236,6 +287,10 @@ export function createStudentProfileService(pool, storage = null) {
             leadershipPreference !== undefined
               ? leadershipPreference
               : (existing?.leadership_preference ?? null),
+          preferredResponsibilities:
+            preferredResponsibilities !== undefined
+              ? preferredResponsibilities
+              : (existing?.preferred_responsibilities ?? []),
           githubUrl: githubUrl !== undefined ? githubUrl : (existing?.github_url ?? ''),
           portfolioUrl: portfolioUrl !== undefined ? portfolioUrl : (existing?.portfolio_url ?? ''),
         };
@@ -243,8 +298,8 @@ export function createStudentProfileService(pool, storage = null) {
         await client.query(
           `insert into projexa.student_profiles (
              student_id, technical_skills, programming_languages, soft_skills,
-             experience, interests, leadership_preference, github_url, portfolio_url, updated_at
-           ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+             experience, interests, leadership_preference, preferred_responsibilities, github_url, portfolio_url, updated_at
+           ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
            on conflict (student_id) do update set
              technical_skills = excluded.technical_skills,
              programming_languages = excluded.programming_languages,
@@ -252,6 +307,7 @@ export function createStudentProfileService(pool, storage = null) {
              experience = excluded.experience,
              interests = excluded.interests,
              leadership_preference = excluded.leadership_preference,
+             preferred_responsibilities = excluded.preferred_responsibilities,
              github_url = excluded.github_url,
              portfolio_url = excluded.portfolio_url,
              updated_at = now()`,
@@ -263,6 +319,7 @@ export function createStudentProfileService(pool, storage = null) {
             merged.experience,
             merged.interests,
             merged.leadershipPreference,
+            merged.preferredResponsibilities,
             merged.githubUrl,
             merged.portfolioUrl,
           ],

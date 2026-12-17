@@ -97,6 +97,7 @@ export function createStudentDashboardService(pool) {
 
         if (teamData) {
           teamData.myResponsibilities = Array.isArray(teamData.myResponsibilities) ? teamData.myResponsibilities : [];
+          teamData.isIncomplete = teamData.state === 'approved' && Number(teamData.memberCount) < 2;
         }
       }
 

@@ -9,8 +9,10 @@ export function notificationRoutes(service, access) {
 
   router.get('/notifications', ...signed, asyncRoute(async (req, res) => {
     const unreadOnly = req.query.unread === 'true' || req.query.unread === '1';
+    const category = typeof req.query.category === 'string' ? req.query.category : '';
     const data = await service.listForUser(req.user, {
       unreadOnly,
+      category,
       page: Number(req.query.page) || 1,
       pageSize: Number(req.query.pageSize) || 20,
     });

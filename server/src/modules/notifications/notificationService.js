@@ -10,6 +10,33 @@ export function assertSafeHref(href) {
   return clean;
 }
 
+export function resolveNotificationMeta(eventType) {
+  const type = String(eventType ?? '');
+  let category = 'team';
+  if (type.startsWith('ACCOUNT_')) category = 'account';
+  else if (type.startsWith('ACADEMIC_')) category = 'academic_updates';
+  else if (type.startsWith('TEAM_REQUEST_')) category = 'student_requests';
+
+  let priority = 'normal';
+  if (['TEAM_MEMBER_REMOVED', 'TEAM_INCOMPLETE', 'ACCOUNT_DEACTIVATED'].includes(type)) {
+    priority = 'urgent';
+  } else if (
+    [
+      'TEAM_INVITATION_SENT',
+      'TEAM_INVITATION_REMINDER',
+      'TEAM_FINALIZED',
+      'TEAM_LEADER_APPOINTED',
+      'TEAM_LEADER_REASSIGNED',
+      'TEAM_REQUEST_SUBMITTED',
+      'TEAM_REQUEST_APPROVED',
+      'TEAM_REQUEST_REJECTED',
+    ].includes(type)
+  ) {
+    priority = 'important';
+  }
+  return { category, priority };
+}
+
 export async function notify(db, {
   recipientId,
   eventType,
@@ -22,15 +49,18 @@ export async function notify(db, {
 }) {
   if (!recipientId || !eventType || !title || !message) return null;
   const safeHref = assertSafeHref(href);
+  const { category, priority } = resolveNotificationMeta(eventType);
   const res = await db.query(
     `insert into projexa.notifications (
-       recipient_id, event_type, title, message, entity_type, entity_id, href, dedup_key
-     ) values ($1, $2, $3, $4, $5, $6, $7, $8)
+       recipient_id, event_type, category, priority, title, message, entity_type, entity_id, href, dedup_key
+     ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      on conflict (recipient_id, dedup_key) do nothing
      returning id`,
     [
       recipientId,
       String(eventType).slice(0, 80),
+      category,
+      priority,
       String(title).trim().slice(0, 140),
       String(message).trim().slice(0, 500),
       entityType,
@@ -50,17 +80,25 @@ export async function notifyMany(db, recipients) {
 
 export function createNotificationService(pool) {
   return {
-    async listForUser(actor, { unreadOnly = false, page = 1, pageSize = 20 } = {}) {
+    async listForUser(actor, { unreadOnly = false, category = '', page = 1, pageSize = 20 } = {}) {
       const safePage = Math.max(1, Number(page) || 1);
       const safeSize = Math.min(50, Math.max(1, Number(pageSize) || 20));
       const offset = (safePage - 1) * safeSize;
-      const where = unreadOnly ? 'where recipient_id = $1 and read_at is null' : 'where recipient_id = $1';
+      const validCategories = ['team', 'student_requests', 'account', 'academic_updates'];
+      const safeCategory = validCategories.includes(category) ? category : '';
+      const where = `
+        where recipient_id = $1
+          ${unreadOnly ? 'and read_at is null' : ''}
+          and ($2 = '' or category = $2)
+      `;
 
       const [itemsRes, countRes, unreadRes] = await Promise.all([
         pool.query(
           `select
              id,
              event_type as "eventType",
+             category,
+             priority,
              title,
              message,
              entity_type as "entityType",
@@ -71,10 +109,10 @@ export function createNotificationService(pool) {
            from projexa.notifications
            ${where}
            order by created_at desc, id desc
-           limit $2 offset $3`,
-          [actor.id, safeSize + 1, offset],
+           limit $3 offset $4`,
+          [actor.id, safeCategory, safeSize + 1, offset],
         ),
-        pool.query(`select count(*)::int as total from projexa.notifications ${where}`, [actor.id]),
+        pool.query(`select count(*)::int as total from projexa.notifications ${where}`, [actor.id, safeCategory]),
         pool.query(`select count(*)::int as unread from projexa.notifications where recipient_id = $1 and read_at is null`, [
           actor.id,
         ]),

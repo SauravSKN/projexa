@@ -1,0 +1,488 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, Eye, History, ShieldCheck, UsersRound } from 'lucide-react';
+import type {
+  AdminAuditHistoryResponse,
+  AdminTeamOverviewItem,
+  AdminTeamsMonitoringResponse,
+} from '../../../packages/contracts';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Modal,
+  SearchField,
+  Select,
+} from '../components/ui';
+import { api, messageFor } from '../services/api';
+
+type AdminTab = 'teams' | 'unassigned' | 'incomplete' | 'audit';
+
+const ALLOCATION_LABELS: Record<string, { label: string; tone: 'neutral' | 'accent' | 'danger' | 'success' }> = {
+  no_team: { label: 'No team', tone: 'neutral' },
+  pending_invite: { label: 'Pending invite', tone: 'accent' },
+  accepted_draft: { label: 'Accepted draft', tone: 'accent' },
+  removed_previously: { label: 'Removed previously', tone: 'danger' },
+  on_team: { label: 'On active team', tone: 'success' },
+};
+
+export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab }) {
+  const [tab, setTab] = useState<AdminTab>(defaultTab);
+
+  // Filters
+  const [search, setSearch] = useState('');
+  const [mentorId, setMentorId] = useState('');
+  const [department, setDepartment] = useState('');
+  const [sessionId, setSessionId] = useState('');
+  const [batch, setBatch] = useState('');
+  const [stateFilter, setStateFilter] = useState('');
+
+  // Monitoring data
+  const [data, setData] = useState<AdminTeamsMonitoringResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [selectedTeam, setSelectedTeam] = useState<AdminTeamOverviewItem | null>(null);
+
+  // Audit history
+  const [auditAction, setAuditAction] = useState('');
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditData, setAuditData] = useState<AdminAuditHistoryResponse | null>(null);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState('');
+
+  const loadMonitoring = useCallback(
+    (signal?: AbortSignal) => {
+      setLoading(true);
+      setError('');
+      const params = new URLSearchParams({
+        search,
+        mentorId,
+        department,
+        sessionId,
+        batch,
+        state: stateFilter,
+      });
+      api
+        .adminTeamsMonitoring(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setLoading(false);
+        });
+    },
+    [search, mentorId, department, sessionId, batch, stateFilter],
+  );
+
+  const loadAudit = useCallback(
+    (signal?: AbortSignal) => {
+      setAuditLoading(true);
+      setAuditError('');
+      const params = new URLSearchParams({
+        action: auditAction,
+        page: String(auditPage),
+      });
+      api
+        .adminAuditHistory(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setAuditData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setAuditError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setAuditLoading(false);
+        });
+    },
+    [auditAction, auditPage],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadMonitoring(controller.signal);
+    return () => controller.abort();
+  }, [loadMonitoring]);
+
+  useEffect(() => {
+    if (tab !== 'audit') return;
+    const controller = new AbortController();
+    loadAudit(controller.signal);
+    return () => controller.abort();
+  }, [tab, loadAudit]);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-[var(--text-ink)]">Institutional Team Oversight</h1>
+        <p className="mt-1 text-sm text-[var(--text-muted)]">
+          Read-only institution-wide monitoring of teams, unassigned students, incomplete teams, and audit history.
+        </p>
+      </div>
+
+      {/* Institutional Statistics */}
+      {data?.stats && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+          {[
+            ['Registered', data.stats.registeredStudents],
+            ['Total Teams', data.stats.totalTeams],
+            ['Draft Teams', data.stats.draftTeams],
+            ['Valid Final', data.stats.validFinalizedTeams],
+            ['Incomplete', data.stats.incompleteFinalizedTeams],
+            ['Assigned', data.stats.assignedStudents],
+            ['Unassigned', data.stats.unassignedStudents],
+            ['Pending Invites', data.stats.pendingInvitations],
+          ].map(([label, val]) => (
+            <Card key={String(label)} className="px-3 py-2.5">
+              <p className="text-[11px] text-[var(--text-muted)]">{label}</p>
+              <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--text-ink)]">{val}</p>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-[var(--border-warm)] pb-2">
+        <Button variant={tab === 'teams' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('teams')}>
+          <UsersRound size={14} aria-hidden />
+          All Teams ({data?.teams.length ?? 0})
+        </Button>
+        <Button
+          variant={tab === 'unassigned' ? 'primary' : 'secondary'}
+          size="sm"
+          onClick={() => setTab('unassigned')}
+        >
+          Unassigned Students ({data?.unassignedStudents.length ?? 0})
+        </Button>
+        <Button
+          variant={tab === 'incomplete' ? 'primary' : 'secondary'}
+          size="sm"
+          onClick={() => setTab('incomplete')}
+        >
+          <AlertTriangle size={14} aria-hidden />
+          Incomplete Teams ({data?.incompleteTeams.length ?? 0})
+        </Button>
+        <Button variant={tab === 'audit' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('audit')}>
+          <History size={14} aria-hidden />
+          Audit History
+        </Button>
+      </div>
+
+      {/* Filters for Teams / Unassigned / Incomplete */}
+      {tab !== 'audit' && (
+        <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="lg:col-span-2">
+            <SearchField
+              aria-label="Search teams by identifier or name"
+              placeholder="Search team ID or name..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <Select aria-label="Filter by mentor" value={mentorId} onChange={(e) => setMentorId(e.target.value)}>
+            <option value="">All mentors</option>
+            {data?.facets.mentors.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.fullName}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="Filter by department" value={department} onChange={(e) => setDepartment(e.target.value)}>
+            <option value="">All departments</option>
+            {data?.facets.departments.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="Filter by session" value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
+            <option value="">All sessions</option>
+            {data?.facets.sessions.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+          <div className="flex gap-2">
+            <Select aria-label="Filter by batch" value={batch} onChange={(e) => setBatch(e.target.value)}>
+              <option value="">All batches</option>
+              {data?.facets.batches.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </Select>
+            <Select aria-label="Filter by status" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
+              <option value="">All status</option>
+              <option value="forming">Forming</option>
+              <option value="approved">Finalized</option>
+            </Select>
+          </div>
+        </Card>
+      )}
+
+      {tab === 'teams' && (
+        error ? (
+          <ErrorState message={error} onRetry={() => loadMonitoring()} />
+        ) : loading && !data ? (
+          <LoadingState label="Loading institutional teams..." />
+        ) : !data || data.teams.length === 0 ? (
+          <EmptyState title="No teams match filters" description="Adjust filters to view teams." />
+        ) : (
+          <Card className="overflow-x-auto p-0">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                <tr>
+                  <th className="px-4 py-3">Team</th>
+                  <th className="px-4 py-3">Mentor</th>
+                  <th className="px-4 py-3">Department & Session</th>
+                  <th className="px-4 py-3">Leader</th>
+                  <th className="px-4 py-3">Members</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-warm)]">
+                {data.teams.map((t) => (
+                  <tr key={t.id}>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-[var(--text-ink)]">
+                        {t.groupNumber ? `${t.groupNumber} · ` : ''}
+                        {t.name}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[var(--text-muted)]">{t.mentorName}</td>
+                    <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                      {t.department} · {t.sessionLabel}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--text-ink)]">{t.leaderName ?? 'Unassigned'}</td>
+                    <td className="px-4 py-3 tabular-nums">
+                      {t.activeMemberCount} / {t.maxSize}
+                    </td>
+                    <td className="px-4 py-3">
+                      {t.isIncomplete ? (
+                        <Badge tone="danger">Incomplete (&lt; 2)</Badge>
+                      ) : t.state === 'approved' ? (
+                        <Badge tone="success">Finalized</Badge>
+                      ) : (
+                        <Badge tone="accent">Forming</Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Button variant="secondary" size="sm" onClick={() => setSelectedTeam(t)}>
+                        <Eye size={14} aria-hidden />
+                        View
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )
+      )}
+
+      {tab === 'unassigned' && (
+        !data || data.unassignedStudents.length === 0 ? (
+          <EmptyState title="No unassigned students" description="All active students in scope are assigned to finalized teams." />
+        ) : (
+          <Card className="overflow-x-auto p-0">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                <tr>
+                  <th className="px-4 py-3">Student</th>
+                  <th className="px-4 py-3">Identifiers</th>
+                  <th className="px-4 py-3">Academic Scope</th>
+                  <th className="px-4 py-3">Allocation Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-warm)]">
+                {data.unassignedStudents.map((s) => {
+                  const meta = ALLOCATION_LABELS[s.allocationStatus] ?? ALLOCATION_LABELS.no_team;
+                  return (
+                    <tr key={s.id}>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-[var(--text-ink)]">{s.fullName}</div>
+                        <div className="text-xs text-[var(--text-muted)]">{s.email}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        {s.enrollment ?? '—'} {s.rollNumber ? `· ${s.rollNumber}` : ''}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        {[s.department, s.semester ? `Sem ${s.semester}` : null, s.batch].filter(Boolean).join(' · ')}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Card>
+        )
+      )}
+
+      {tab === 'incomplete' && (
+        !data || data.incompleteTeams.length === 0 ? (
+          <EmptyState title="No incomplete teams" description="All finalized teams currently have 2–4 active members." />
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {data.incompleteTeams.map((t) => (
+              <Card key={t.id} className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-[var(--text-ink)]">
+                    {t.groupNumber ? `${t.groupNumber} · ` : ''}
+                    {t.name}
+                  </h3>
+                  <Badge tone="danger">Needs {Math.max(0, 2 - t.activeMemberCount)} member(s)</Badge>
+                </div>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Mentor: {t.mentorName} · {t.department} · {t.sessionLabel}
+                </p>
+                <p className="text-xs text-[var(--text-ink)]">
+                  Active: {t.activeMemberCount} / {t.maxSize} · Leader: {t.leaderName ?? 'Missing'}
+                </p>
+              </Card>
+            ))}
+          </div>
+        )
+      )}
+
+      {tab === 'audit' && (
+        <div className="space-y-4">
+          <Card className="flex flex-wrap items-center gap-3">
+            <Select
+              aria-label="Filter by audit action"
+              value={auditAction}
+              onChange={(e) => {
+                setAuditAction(e.target.value);
+                setAuditPage(1);
+              }}
+              className="w-auto"
+            >
+              <option value="">All audit actions</option>
+              <option value="TEAM_CREATED">TEAM_CREATED</option>
+              <option value="TEAM_FINALIZED">TEAM_FINALIZED</option>
+              <option value="TEAM_RENAMED">TEAM_RENAMED</option>
+              <option value="TEAM_LEADER_APPOINTED">TEAM_LEADER_APPOINTED</option>
+              <option value="TEAM_RESPONSIBILITIES_ASSIGNED">TEAM_RESPONSIBILITIES_ASSIGNED</option>
+              <option value="TEAM_MEMBER_REMOVED">TEAM_MEMBER_REMOVED</option>
+              <option value="TEAM_REQUEST_SUBMITTED">TEAM_REQUEST_SUBMITTED</option>
+              <option value="TEAM_REQUEST_APPROVED">TEAM_REQUEST_APPROVED</option>
+              <option value="TEAM_REQUEST_REJECTED">TEAM_REQUEST_REJECTED</option>
+              <option value="INVITATION_REMINDED">INVITATION_REMINDED</option>
+              <option value="INVITATION_CANCELLED">INVITATION_CANCELLED</option>
+              <option value="INVITATION_RESENT">INVITATION_RESENT</option>
+            </Select>
+            <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+              <ShieldCheck size={14} aria-hidden />
+              Append-only audit trail ({auditData?.total ?? 0} records)
+            </span>
+          </Card>
+
+          {auditError ? (
+            <ErrorState message={auditError} onRetry={() => loadAudit()} />
+          ) : auditLoading && !auditData ? (
+            <LoadingState label="Loading audit history..." />
+          ) : !auditData || auditData.items.length === 0 ? (
+            <EmptyState title="No audit events found" description="Try clearing the action filter." />
+          ) : (
+            <>
+              <Card className="divide-y divide-[var(--border-warm)] p-0">
+                {auditData.items.map((ev) => (
+                  <div key={ev.id} className="space-y-1 p-4 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge tone="accent">{ev.action}</Badge>
+                        <span className="font-semibold text-[var(--text-ink)]">
+                          {ev.actorName ?? 'System'} {ev.actorRole ? `(${ev.actorRole})` : ''}
+                        </span>
+                        {ev.teamName && (
+                          <span className="text-[var(--text-muted)]">
+                            · {ev.groupNumber ? `${ev.groupNumber} ` : ''}
+                            {ev.teamName}
+                          </span>
+                        )}
+                        {ev.targetName && <span className="text-[var(--text-muted)]">→ {ev.targetName}</span>}
+                      </div>
+                      <span className="text-[var(--text-muted)]">{new Date(ev.createdAt).toLocaleString()}</span>
+                    </div>
+                    {ev.reason && <p className="text-[var(--text-muted)]">Reason: {ev.reason}</p>}
+                  </div>
+                ))}
+              </Card>
+              {(auditData.hasNext || auditPage > 1) && (
+                <div className="flex justify-end gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={auditPage <= 1}
+                    onClick={() => setAuditPage((p) => p - 1)}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={!auditData.hasNext}
+                    onClick={() => setAuditPage((p) => p + 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Read-only Team Detail Modal */}
+      <Modal
+        open={selectedTeam !== null}
+        onClose={() => setSelectedTeam(null)}
+        title={`${selectedTeam?.groupNumber ? `${selectedTeam.groupNumber} · ` : ''}${selectedTeam?.name ?? 'Team'}`}
+        description={
+          selectedTeam
+            ? `Mentor: ${selectedTeam.mentorName} · ${selectedTeam.department} · ${selectedTeam.sessionLabel}`
+            : ''
+        }
+      >
+        {selectedTeam && (
+          <div className="space-y-3 text-sm">
+            <p className="text-xs text-[var(--text-muted)]">
+              Status: {selectedTeam.isIncomplete ? 'Incomplete (< 2 members)' : selectedTeam.state} · Created{' '}
+              {new Date(selectedTeam.createdAt).toLocaleDateString()}
+            </p>
+            <div className="divide-y divide-[var(--border-warm)] rounded-lg border border-[var(--border-warm)]">
+              {selectedTeam.members.length === 0 ? (
+                <p className="p-3 text-xs text-[var(--text-muted)]">No finalized active members yet.</p>
+              ) : (
+                selectedTeam.members.map((m) => (
+                  <div key={m.studentId} className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
+                    <div>
+                      <span className="font-semibold text-[var(--text-ink)]">{m.fullName}</span>{' '}
+                      {m.isLeader && <Badge tone="accent">Leader</Badge>}
+                      <p className="text-[var(--text-muted)]">
+                        {m.enrollment ?? '—'} {m.rollNumber ? `· ${m.rollNumber}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {m.assignedResponsibilities.map((r) => (
+                        <Badge key={r} tone="success">{r}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

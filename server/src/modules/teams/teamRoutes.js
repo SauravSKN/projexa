@@ -28,6 +28,12 @@ export function teamRoutes(directory, teams, access) {
   router.post('/mentor/teams', ...signed, asyncRoute(async (req, res) => {
     return ok(res, await teams.createDraftTeam(req.user, req.body), 201);
   }));
+  router.patch('/mentor/teams/:id', ...signed, asyncRoute(async (req, res) => {
+    return ok(res, await teams.renameTeam(req.user, req.params.id, req.body));
+  }));
+  router.post('/mentor/teams/:id/requests/:requestId/decide', ...signed, asyncRoute(async (req, res) => {
+    return ok(res, await teams.decideTeamRequest(req.user, req.params.id, req.params.requestId, req.body));
+  }));
   router.post('/mentor/teams/:id/invitations', ...signed, asyncRoute(async (req, res) => {
     return ok(res, await teams.inviteStudent(req.user, req.params.id, req.body?.studentId), 201);
   }));
@@ -36,6 +42,9 @@ export function teamRoutes(directory, teams, access) {
   }));
   router.post('/mentor/teams/:id/leader', ...signed, asyncRoute(async (req, res) => {
     return ok(res, await teams.appointLeader(req.user, req.params.id, req.body));
+  }));
+  router.post('/mentor/teams/:id/members/:studentId/remove', ...signed, asyncRoute(async (req, res) => {
+    return ok(res, await teams.removeMember(req.user, req.params.id, req.params.studentId, req.body));
   }));
   router.put('/mentor/teams/:id/members/:studentId/responsibilities', ...signed, asyncRoute(async (req, res) => {
     return ok(res, await teams.assignResponsibilities(req.user, req.params.id, req.params.studentId, req.body));
@@ -50,6 +59,19 @@ export function teamRoutes(directory, teams, access) {
   }));
   router.post('/student/invitations/:id/respond', ...signed, asyncRoute(async (req, res) => {
     return ok(res, await teams.respondToInvitation(req.user, req.params.id, req.body));
+  }));
+  router.post('/student/team/requests', ...signed, asyncRoute(async (req, res) => {
+    return ok(res, await teams.submitStudentRequest(req.user, req.body), 201);
+  }));
+  router.get('/student/team/members/:studentId/profile', ...signed, asyncRoute(async (req, res) => {
+    return ok(res, await teams.getTeammateProfile(req.user, req.params.studentId));
+  }));
+  router.get('/student/team/members/:studentId/avatar', ...signed, asyncRoute(async (req, res) => {
+    await teams.getTeammateProfile(req.user, req.params.studentId);
+    const { buffer, mimeType } = await directory.getStudentAvatar({ ...req.user, role: 'mentor' }, req.params.studentId);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).send(buffer);
   }));
 
   return router;

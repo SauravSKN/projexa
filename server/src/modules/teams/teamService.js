@@ -1,5 +1,6 @@
 import { requireMentor, requireStudent } from '../accounts/authorization.js';
 import { ApiError, field, uuidParam } from '../accounts/validation.js';
+import { recordAuditEvent } from '../audit/auditHelper.js';
 import { notify, notifyMany } from '../notifications/notificationService.js';
 
 export const RESPONSIBILITY_TAGS = [
@@ -90,12 +91,24 @@ async function verifyStudentAvailable(db, sessionId, studentId, excludeTeamId = 
   }
   const acceptedRes = await db.query(
     `select team_id from projexa.team_invitations
-     where session_id = $1 and student_id = $2 and state = 'accepted'`,
+     where session_id = $1 and student_id = $2 and state = 'accepted' and consumed_at is null`,
     [sessionId, studentId],
   );
   if (acceptedRes.rows.some((r) => r.team_id !== excludeTeamId)) {
     throw conflict('Student has already accepted an invitation to another team in this session.');
   }
+}
+
+async function nextAvailableSlot(db, teamId) {
+  const res = await db.query(
+    `select slot from projexa.team_memberships where team_id = $1 and ended_at is null for update`,
+    [teamId],
+  );
+  const used = new Set(res.rows.map((r) => Number(r.slot)));
+  for (const candidate of [1, 2, 3, 4]) {
+    if (!used.has(candidate)) return candidate;
+  }
+  throw conflict('This team has already reached its maximum capacity of 4 active members.');
 }
 
 async function nextGroupNumber(db, sessionId) {
@@ -117,7 +130,7 @@ async function nextGroupNumber(db, sessionId) {
 }
 
 async function buildMentorTeamView(db, teamRow) {
-  const [invRes, memRes] = await Promise.all([
+  const [invRes, memRes, histRes, reqRes] = await Promise.all([
     db.query(
       `select
          i.id,
@@ -140,7 +153,9 @@ async function buildMentorTeamView(db, teamRow) {
          coalesce(i.assigned_responsibilities, '[]'::jsonb) as "assignedResponsibilities",
          i.created_at::text as "createdAt",
          i.decided_at::text as "decidedAt",
-         i.expires_at::text as "expiresAt"
+         i.consumed_at::text as "consumedAt",
+         i.expires_at::text as "expiresAt",
+         i.last_reminded_at::text as "lastRemindedAt"
        from projexa.team_invitations i
        join projexa.profiles p on p.id = i.student_id
        left join projexa.student_academics sa on sa.profile_id = p.id
@@ -168,16 +183,60 @@ async function buildMentorTeamView(db, teamRow) {
        order by tm.slot asc`,
       [teamRow.id],
     ),
+    db.query(
+      `select
+         tm.id,
+         tm.student_id as "studentId",
+         p.full_name as "fullName",
+         sa.enrollment,
+         sa.roll_number as "rollNumber",
+         tm.joined_at::text as "joinedAt",
+         tm.ended_at::text as "endedAt",
+         tm.ended_reason as "endedReason",
+         rb.full_name as "removedByName",
+         tm.responsibilities
+       from projexa.team_memberships tm
+       join projexa.profiles p on p.id = tm.student_id
+       left join projexa.student_academics sa on sa.profile_id = p.id
+       left join projexa.profiles rb on rb.id = tm.removed_by
+       where tm.team_id = $1 and tm.ended_at is not null
+       order by tm.ended_at desc`,
+      [teamRow.id],
+    ),
+    db.query(
+      `select
+         tr.id,
+         tr.team_id as "teamId",
+         tr.student_id as "studentId",
+         p.full_name as "studentName",
+         p.email as "studentEmail",
+         tr.request_type as "requestType",
+         tr.status,
+         tr.current_responsibilities as "currentResponsibilities",
+         tr.requested_responsibilities as "requestedResponsibilities",
+         tr.reason,
+         tr.decision_reason as "decisionReason",
+         d.full_name as "decidedByName",
+         tr.created_at::text as "createdAt",
+         tr.decided_at::text as "decidedAt"
+       from projexa.team_requests tr
+       join projexa.profiles p on p.id = tr.student_id
+       left join projexa.profiles d on d.id = tr.decided_by
+       where tr.team_id = $1
+       order by case when tr.status = 'pending' then 0 else 1 end, tr.created_at desc`,
+      [teamRow.id],
+    ),
   ]);
 
   const invitations = invRes.rows;
-  const acceptedInvites = invitations.filter((i) => i.state === 'accepted');
+  const activeAcceptedInvites = invitations.filter((i) => i.state === 'accepted' && !i.consumedAt);
+  const allAcceptedInvites = invitations.filter((i) => i.state === 'accepted');
 
-  // If finalized ('approved'), members come from team_memberships; if forming, preview accepted invitations
+  // If finalized ('approved'), members come from active team_memberships; if forming, preview unconsumed accepted invitations
   const members =
     teamRow.state === 'approved'
       ? memRes.rows.map((m) => {
-          const inv = acceptedInvites.find((i) => i.studentId === m.studentId);
+          const inv = allAcceptedInvites.find((i) => i.studentId === m.studentId);
           return {
             membershipId: m.membershipId,
             studentId: m.studentId,
@@ -193,7 +252,7 @@ async function buildMentorTeamView(db, teamRow) {
             assignedResponsibilities: Array.isArray(m.assignedResponsibilities) ? m.assignedResponsibilities : [],
           };
         })
-      : acceptedInvites.map((inv) => ({
+      : activeAcceptedInvites.map((inv) => ({
           membershipId: null,
           studentId: inv.studentId,
           fullName: inv.studentName,
@@ -208,11 +267,10 @@ async function buildMentorTeamView(db, teamRow) {
           assignedResponsibilities: Array.isArray(inv.assignedResponsibilities) ? inv.assignedResponsibilities : [],
         }));
 
-  // For draft teams, check pre-finalization assigned responsibilities stored in workflow or draft?
-  // Note: we can store draft responsibilities on team_memberships only after finalization OR on a jsonb column/invitations!
-  // Let's keep pre-finalization assigned responsibilities in team_invitations.assigned_responsibilities or allow assigning before AND after finalization!
-  const acceptedCount = acceptedInvites.length;
-  const hasLeader = Boolean(teamRow.leaderId && acceptedInvites.some((i) => i.studentId === teamRow.leaderId));
+  const acceptedCount = members.length;
+  const availableSlots = Math.max(0, 4 - acceptedCount);
+  const isIncomplete = teamRow.state === 'approved' && acceptedCount < 2;
+  const hasLeader = Boolean(teamRow.leaderId && members.some((m) => m.studentId === teamRow.leaderId));
   const blockers = [];
   if (teamRow.state !== 'forming') blockers.push('Team is already finalized.');
   if (acceptedCount < 2) blockers.push(`Need at least 2 accepted students (currently ${acceptedCount}).`);
@@ -225,6 +283,7 @@ async function buildMentorTeamView(db, teamRow) {
     sessionId: teamRow.sessionId,
     sessionLabel: teamRow.sessionLabel,
     department: teamRow.department,
+    mentorName: teamRow.mentorName,
     state: teamRow.state,
     groupNumber: teamRow.groupNumber,
     leaderId: teamRow.leaderId,
@@ -232,10 +291,22 @@ async function buildMentorTeamView(db, teamRow) {
     finalizedAt: teamRow.finalizedAt,
     invitations,
     members,
+    membershipHistory: histRes.rows.map((h) => ({
+      ...h,
+      wasLeader: false,
+      responsibilities: Array.isArray(h.responsibilities) ? h.responsibilities : [],
+    })),
+    requests: reqRes.rows.map((r) => ({
+      ...r,
+      currentResponsibilities: Array.isArray(r.currentResponsibilities) ? r.currentResponsibilities : [],
+      requestedResponsibilities: Array.isArray(r.requestedResponsibilities) ? r.requestedResponsibilities : [],
+    })),
     readiness: {
       acceptedCount,
       minSize: 2,
       maxSize: 4,
+      availableSlots,
+      isIncomplete,
       hasLeader,
       canFinalize: blockers.length === 0,
       blockers,
@@ -353,23 +424,42 @@ export function createTeamService(pool) {
         const team = tRes.rows[0];
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
-        if (team.state !== 'forming') throw conflict('Invitations can only be sent for draft teams.');
+        if (!['forming', 'approved'].includes(team.state)) {
+          throw conflict('Invitations cannot be sent for a rejected team.');
+        }
 
         const session = await lockSession(db, team.session_id);
         const student = await verifyStudentEligible(db, session, sId);
         await verifyStudentAvailable(db, session.id, sId, team.id);
 
-        const activeCountRes = await db.query(
-          `select count(*)::int as n from projexa.team_invitations where team_id = $1 and state = 'accepted'`,
-          [team.id],
-        );
-        if ((activeCountRes.rows[0]?.n ?? 0) >= 4) {
-          throw conflict('Team already has 4 accepted students.');
+        if (team.state === 'approved') {
+          const memCountRes = await db.query(
+            `select count(*)::int as n from projexa.team_memberships where team_id = $1 and ended_at is null`,
+            [team.id],
+          );
+          if ((memCountRes.rows[0]?.n ?? 0) >= 4) {
+            throw conflict('Team is already at maximum capacity of 4 active members.');
+          }
+          const alreadyMember = await db.query(
+            `select 1 from projexa.team_memberships where team_id = $1 and student_id = $2 and ended_at is null`,
+            [team.id, sId],
+          );
+          if (alreadyMember.rows.length > 0) {
+            throw conflict('Student is already an active member of this team.');
+          }
+        } else {
+          const activeCountRes = await db.query(
+            `select count(*)::int as n from projexa.team_invitations where team_id = $1 and state = 'accepted' and consumed_at is null`,
+            [team.id],
+          );
+          if ((activeCountRes.rows[0]?.n ?? 0) >= 4) {
+            throw conflict('Team already has 4 accepted students.');
+          }
         }
 
         const existingInvite = await db.query(
           `select id, state from projexa.team_invitations
-           where team_id = $1 and student_id = $2 and state in ('pending', 'accepted')`,
+           where team_id = $1 and student_id = $2 and (state = 'pending' or (state = 'accepted' and consumed_at is null))`,
           [team.id, sId],
         );
         if (existingInvite.rows.length > 0) {
@@ -409,8 +499,8 @@ export function createTeamService(pool) {
       const tId = uuidParam(teamId, 'Team ID');
       const sId = uuidParam(studentId, 'Student ID');
       const operation = body?.operation;
-      if (!['cancel', 'resend'].includes(operation)) {
-        throw invalid('Choose cancel or resend.');
+      if (!['cancel', 'resend', 'remind'].includes(operation)) {
+        throw invalid('Choose cancel, resend, or remind.');
       }
 
       return withTx(async (db) => {
@@ -418,7 +508,9 @@ export function createTeamService(pool) {
         const team = tRes.rows[0];
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
-        if (team.state !== 'forming') throw conflict('Invitations can only be managed while team is forming.');
+        if (!['forming', 'approved'].includes(team.state)) {
+          throw conflict('Invitations cannot be managed on a rejected team.');
+        }
 
         const session = await lockSession(db, team.session_id);
         const invRes = await db.query(
@@ -430,7 +522,41 @@ export function createTeamService(pool) {
         const current = invRes.rows[0];
         if (!current) throw notFound('Invitation not found.');
 
+        if (operation === 'remind') {
+          if (current.state !== 'pending' || new Date(current.expires_at).getTime() <= Date.now()) {
+            throw conflict('Only active pending invitations can be reminded.');
+          }
+          if (current.last_reminded_at) {
+            const elapsedMs = Date.now() - new Date(current.last_reminded_at).getTime();
+            if (elapsedMs < 5 * 60 * 1000) {
+              throw conflict('A reminder was sent recently. Please wait 5 minutes before reminding again.');
+            }
+          }
+          await db.query(`update projexa.team_invitations set last_reminded_at = now() where id = $1`, [current.id]);
+          await recordAuditEvent(db, {
+            actorId: actor.id,
+            actorRole: actor.role,
+            targetId: sId,
+            teamId: team.id,
+            action: 'INVITATION_REMINDED',
+            metadata: { invitationId: current.id },
+          });
+          await notify(db, {
+            recipientId: sId,
+            eventType: 'TEAM_INVITATION_REMINDER',
+            title: 'Team invitation reminder',
+            message: `${actor.fullName} sent a reminder for your pending invitation to ${team.name}.`,
+            entityType: 'invitation',
+            entityId: current.id,
+            href: '/student/team',
+          });
+          return { state: 'pending', reminded: true };
+        }
+
         if (operation === 'cancel') {
+          if (current.consumed_at) {
+            throw conflict('Active members must be removed using Remove Member rather than cancelling an invitation.');
+          }
           if (!['pending', 'accepted'].includes(current.state)) {
             throw conflict('This invitation is already closed.');
           }
@@ -441,6 +567,14 @@ export function createTeamService(pool) {
           if (team.leader_id === sId) {
             await db.query(`update projexa.teams set leader_id = null, updated_at = now() where id = $1`, [team.id]);
           }
+          await recordAuditEvent(db, {
+            actorId: actor.id,
+            actorRole: actor.role,
+            targetId: sId,
+            teamId: team.id,
+            action: 'INVITATION_CANCELLED',
+            metadata: { invitationId: current.id },
+          });
           await notify(db, {
             recipientId: sId,
             eventType: 'TEAM_INVITATION_CANCELLED',
@@ -448,7 +582,7 @@ export function createTeamService(pool) {
             message: `Your invitation to join ${team.name} was cancelled by ${actor.fullName}.`,
             entityType: 'invitation',
             entityId: current.id,
-            href: '/student/project',
+            href: '/student/team',
             dedupKey: `invite-cancel:${current.id}`,
           });
           return { state: 'cancelled' };
@@ -466,6 +600,14 @@ export function createTeamService(pool) {
            returning id`,
           [team.id, session.id, actor.id, student.id],
         );
+        await recordAuditEvent(db, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          targetId: student.id,
+          teamId: team.id,
+          action: 'INVITATION_RESENT',
+          metadata: { invitationId: resendInsert.rows[0].id },
+        });
         await notify(db, {
           recipientId: student.id,
           eventType: 'TEAM_INVITATION_SENT',
@@ -473,7 +615,7 @@ export function createTeamService(pool) {
           message: `${actor.fullName} invited you to join ${team.name}.`,
           entityType: 'invitation',
           entityId: resendInsert.rows[0].id,
-          href: '/student/project',
+          href: '/student/team',
           dedupKey: `invite:${resendInsert.rows[0].id}`,
         });
         return { state: 'pending' };
@@ -515,7 +657,7 @@ export function createTeamService(pool) {
         const session = await lockSession(db, inv.session_id);
         const teamRes = await db.query(`select * from projexa.teams where id = $1 for update`, [inv.team_id]);
         const team = teamRes.rows[0];
-        if (!team || team.state !== 'forming') {
+        if (!team || !['forming', 'approved'].includes(team.state)) {
           throw conflict('This team is no longer accepting invitation responses.');
         }
 
@@ -523,24 +665,88 @@ export function createTeamService(pool) {
           await verifyStudentEligible(db, session, actor.id);
           await verifyStudentAvailable(db, session.id, actor.id, team.id);
 
-          const acceptedCountRes = await db.query(
-            `select count(*)::int as n from projexa.team_invitations where team_id = $1 and state = 'accepted'`,
-            [team.id],
-          );
-          if ((acceptedCountRes.rows[0]?.n ?? 0) >= 4) {
-            throw conflict('This team has already reached its maximum capacity of 4 accepted students.');
-          }
-        }
+          if (team.state === 'forming') {
+            const acceptedCountRes = await db.query(
+              `select count(*)::int as n from projexa.team_invitations
+               where team_id = $1 and state = 'accepted' and consumed_at is null`,
+              [team.id],
+            );
+            if ((acceptedCountRes.rows[0]?.n ?? 0) >= 4) {
+              throw conflict('This team has already reached its maximum capacity of 4 accepted students.');
+            }
+            await db.query(
+              `update projexa.team_invitations
+               set state = 'accepted',
+                   leadership_willingness = $2,
+                   preferred_responsibilities = $3,
+                   decided_at = now()
+               where id = $1`,
+              [inv.id, willingness, preferredResponsibilities],
+            );
+          } else {
+            // Joining an already finalized ('approved') team transactionally
+            const prevMembersRes = await db.query(
+              `select student_id from projexa.team_memberships where team_id = $1 and ended_at is null for update`,
+              [team.id],
+            );
+            const prevMembers = prevMembersRes.rows.map((r) => r.student_id);
+            const slot = await nextAvailableSlot(db, team.id);
 
-        await db.query(
-          `update projexa.team_invitations
-           set state = $2,
-               leadership_willingness = $3,
-               preferred_responsibilities = $4,
-               decided_at = now()
-           where id = $1`,
-          [inv.id, decision, willingness, preferredResponsibilities],
-        );
+            await db.query(
+              `insert into projexa.team_memberships(team_id, session_id, student_id, slot, responsibilities)
+               values($1, $2, $3, $4, '[]'::jsonb)`,
+              [team.id, session.id, actor.id, slot],
+            );
+            await db.query(
+              `update projexa.team_invitations
+               set state = 'accepted',
+                   leadership_willingness = $2,
+                   preferred_responsibilities = $3,
+                   decided_at = now(),
+                   consumed_at = now()
+               where id = $1`,
+              [inv.id, willingness, preferredResponsibilities],
+            );
+
+            await notifyMany(
+              db,
+              prevMembers.map((mid) => ({
+                recipientId: mid,
+                eventType: 'TEAM_MEMBER_ADDED',
+                title: 'New team member joined',
+                message: `${actor.fullName} joined ${team.name}.`,
+                entityType: 'team',
+                entityId: team.id,
+                href: '/student/project',
+                dedupKey: `member-joined:${inv.id}:${mid}`,
+              })),
+            );
+
+            if (prevMembers.length === 1) {
+              await notifyMany(
+                db,
+                [...prevMembers, actor.id].map((mid) => ({
+                  recipientId: mid,
+                  eventType: 'TEAM_RESTORED',
+                  title: 'Team membership restored',
+                  message: `${team.name} now meets the minimum 2-member requirement.`,
+                  entityType: 'team',
+                  entityId: team.id,
+                  href: '/student/project',
+                  dedupKey: `team-restored:${inv.id}:${mid}`,
+                })),
+              );
+            }
+          }
+        } else {
+          await db.query(
+            `update projexa.team_invitations
+             set state = 'declined',
+                 decided_at = now()
+             where id = $1`,
+            [inv.id],
+          );
+        }
 
         await db.query(
           `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
@@ -607,6 +813,7 @@ export function createTeamService(pool) {
           throw conflict('Cannot appoint leader on a rejected team.');
         }
 
+        const previousLeaderId = team.leader_id ?? null;
         await db.query(`update projexa.teams set leader_id = $2, updated_at = now() where id = $1`, [
           team.id,
           studentId,
@@ -616,6 +823,14 @@ export function createTeamService(pool) {
            values($1, $2, 'LEADER_APPOINTED', $3)`,
           [team.id, actor.id, `Mentor updated team leader for ${team.name}.`],
         );
+        await recordAuditEvent(db, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          targetId: studentId,
+          teamId: team.id,
+          action: 'TEAM_LEADER_APPOINTED',
+          metadata: { previousLeaderId, newLeaderId: studentId },
+        });
         await notify(db, {
           recipientId: studentId,
           eventType: 'TEAM_LEADER_APPOINTED',
@@ -625,6 +840,17 @@ export function createTeamService(pool) {
           entityId: team.id,
           href: '/student/project',
         });
+        if (previousLeaderId && previousLeaderId !== studentId) {
+          await notify(db, {
+            recipientId: previousLeaderId,
+            eventType: 'TEAM_LEADER_REASSIGNED',
+            title: 'Team leadership updated',
+            message: `${actor.fullName} reassigned Team Leader duties in ${team.name}. You remain an active team member.`,
+            entityType: 'team',
+            entityId: team.id,
+            href: '/student/project',
+          });
+        }
         return { teamId: team.id, leaderId: studentId };
       });
     },
@@ -641,49 +867,73 @@ export function createTeamService(pool) {
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
 
+        let changed = true;
         if (team.state === 'approved') {
-          const memRes = await db.query(
-            `update projexa.team_memberships
-             set responsibilities = $3::jsonb
-             where team_id = $1 and student_id = $2 and ended_at is null
-             returning id`,
-            [team.id, sId, JSON.stringify(responsibilities)],
+          const prevRes = await db.query(
+            `select id, responsibilities from projexa.team_memberships where team_id = $1 and student_id = $2 and ended_at is null for update`,
+            [team.id, sId],
           );
-          if (memRes.rows.length === 0) {
+          if (prevRes.rows.length === 0) {
             throw conflict('Student is not an active member of this finalized team.');
           }
+          const prevList = Array.isArray(prevRes.rows[0].responsibilities) ? prevRes.rows[0].responsibilities : [];
+          changed = JSON.stringify([...prevList].sort()) !== JSON.stringify([...responsibilities].sort());
+          if (changed) {
+            await db.query(
+              `update projexa.team_memberships set responsibilities = $2::jsonb where id = $1`,
+              [prevRes.rows[0].id, JSON.stringify(responsibilities)],
+            );
+          }
         } else if (team.state === 'forming') {
-          const invRes = await db.query(
-            `update projexa.team_invitations
-             set assigned_responsibilities = $3::jsonb
-             where team_id = $1 and student_id = $2 and state = 'accepted'
-             returning id`,
-            [team.id, sId, JSON.stringify(responsibilities)],
+          const prevInv = await db.query(
+            `select id, assigned_responsibilities from projexa.team_invitations
+             where team_id = $1 and student_id = $2 and state = 'accepted' and consumed_at is null for update`,
+            [team.id, sId],
           );
-          if (invRes.rows.length === 0) {
+          if (prevInv.rows.length === 0) {
             throw conflict('Only an accepted student can be assigned responsibilities.');
+          }
+          const prevList = Array.isArray(prevInv.rows[0].assigned_responsibilities)
+            ? prevInv.rows[0].assigned_responsibilities
+            : [];
+          changed = JSON.stringify([...prevList].sort()) !== JSON.stringify([...responsibilities].sort());
+          if (changed) {
+            await db.query(
+              `update projexa.team_invitations set assigned_responsibilities = $2::jsonb where id = $1`,
+              [prevInv.rows[0].id, JSON.stringify(responsibilities)],
+            );
           }
         } else {
           throw conflict('Cannot assign responsibilities on a rejected team.');
         }
 
-        await db.query(
-          `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
-           values($1, $2, 'RESPONSIBILITIES_ASSIGNED', $3)`,
-          [team.id, actor.id, `Mentor assigned responsibilities in ${team.name}.`],
-        );
-        await notify(db, {
-          recipientId: sId,
-          eventType: 'TEAM_RESPONSIBILITIES_ASSIGNED',
-          title: 'Team responsibilities updated',
-          message:
-            responsibilities.length > 0
-              ? `${actor.fullName} assigned you: ${responsibilities.join(', ')} in ${team.name}.`
-              : `${actor.fullName} updated your assigned responsibilities in ${team.name}.`,
-          entityType: 'team',
-          entityId: team.id,
-          href: '/student/project',
-        });
+        if (changed) {
+          await db.query(
+            `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
+             values($1, $2, 'RESPONSIBILITIES_ASSIGNED', $3)`,
+            [team.id, actor.id, `Mentor assigned responsibilities in ${team.name}.`],
+          );
+          await recordAuditEvent(db, {
+            actorId: actor.id,
+            actorRole: actor.role,
+            targetId: sId,
+            teamId: team.id,
+            action: 'TEAM_RESPONSIBILITIES_ASSIGNED',
+            metadata: { responsibilities },
+          });
+          await notify(db, {
+            recipientId: sId,
+            eventType: 'TEAM_RESPONSIBILITIES_ASSIGNED',
+            title: 'Team responsibilities updated',
+            message:
+              responsibilities.length > 0
+                ? `${actor.fullName} assigned you: ${responsibilities.join(', ')} in ${team.name}.`
+                : `${actor.fullName} updated your assigned responsibilities in ${team.name}.`,
+            entityType: 'team',
+            entityId: team.id,
+            href: '/student/project',
+          });
+        }
         return { teamId: team.id, studentId: sId, responsibilities };
       });
     },
@@ -707,7 +957,7 @@ export function createTeamService(pool) {
         const invRes = await db.query(
           `select id, student_id as "studentId", state, coalesce(assigned_responsibilities, '[]'::jsonb) as "assignedResponsibilities"
            from projexa.team_invitations
-           where team_id = $1
+           where team_id = $1 and consumed_at is null
            for update`,
           [team.id],
         );
@@ -751,6 +1001,10 @@ export function createTeamService(pool) {
              values($1, $2, $3, $4, $5::jsonb)`,
             [team.id, session.id, item.studentId, slot, JSON.stringify(respList)],
           );
+          await db.query(
+            `update projexa.team_invitations set consumed_at = now() where id = $1`,
+            [item.id],
+          );
           slot += 1;
         }
 
@@ -783,6 +1037,145 @@ export function createTeamService(pool) {
         );
 
         return { id: team.id, name: finalName, groupNumber, state: 'approved', memberCount: accepted.length };
+      });
+    },
+
+    async removeMember(actor, teamId, studentId, body = {}) {
+      requireMentor(actor, 'Only mentors can remove team members.');
+      const tId = uuidParam(teamId, 'Team ID');
+      const sId = uuidParam(studentId, 'Student ID');
+      const reason = field(body?.reason, 'Removal reason', 3, 240);
+
+      return withTx(async (db) => {
+        const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
+        const team = tRes.rows[0];
+        if (!team) throw notFound('Team not found.');
+        if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
+
+        const stRes = await db.query(`select full_name from projexa.profiles where id = $1`, [sId]);
+        const studentName = stRes.rows[0]?.full_name ?? 'Student';
+
+        if (team.state === 'forming') {
+          const invRes = await db.query(
+            `select id from projexa.team_invitations
+             where team_id = $1 and student_id = $2 and state = 'accepted' and consumed_at is null
+             for update`,
+            [team.id, sId],
+          );
+          if (invRes.rows.length === 0) {
+            throw conflict('Student is not an accepted member of this draft team.');
+          }
+          await db.query(
+            `update projexa.team_invitations set state = 'cancelled', decided_at = now() where id = $1`,
+            [invRes.rows[0].id],
+          );
+          if (team.leader_id === sId) {
+            await db.query(`update projexa.teams set leader_id = null, updated_at = now() where id = $1`, [team.id]);
+          }
+          await db.query(
+            `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
+             values($1, $2, 'MEMBER_REMOVED', $3)`,
+            [team.id, actor.id, `${actor.fullName} removed ${studentName} from draft team ${team.name}.`],
+          );
+          await notify(db, {
+            recipientId: sId,
+            eventType: 'TEAM_MEMBER_REMOVED',
+            title: 'Removed from draft team',
+            message: `You were removed from ${team.name} by ${actor.fullName}. Reason: ${reason}`,
+            entityType: 'account',
+            entityId: team.id,
+            href: '/student/home',
+          });
+          return { removed: true, isIncomplete: false, remainingCount: null };
+        }
+
+        if (team.state !== 'approved') {
+          throw conflict('Cannot remove members from a rejected team.');
+        }
+
+        const memRes = await db.query(
+          `select id, student_id from projexa.team_memberships
+           where team_id = $1 and ended_at is null
+           for update`,
+          [team.id],
+        );
+        const target = memRes.rows.find((m) => m.student_id === sId);
+        if (!target) {
+          throw conflict('Student is not an active member of this team.');
+        }
+        if (team.leader_id === sId) {
+          throw conflict(
+            memRes.rows.length > 1
+              ? 'Appoint another active member as Team Leader before removing the current leader.'
+              : 'Cannot remove the only remaining member and leader without another eligible member.',
+          );
+        }
+
+        await db.query(
+          `update projexa.team_memberships
+           set ended_at = now(), ended_reason = $2, removed_by = $3
+           where id = $1`,
+          [target.id, reason, actor.id],
+        );
+
+        const remainingIds = memRes.rows.filter((m) => m.student_id !== sId).map((m) => m.student_id);
+        const isIncomplete = remainingIds.length < 2;
+
+        await db.query(
+          `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
+           values($1, $2, 'MEMBER_REMOVED', $3)`,
+          [team.id, actor.id, `${actor.fullName} removed ${studentName} from ${team.name}.`],
+        );
+        await recordAuditEvent(db, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          targetId: sId,
+          teamId: team.id,
+          action: 'TEAM_MEMBER_REMOVED',
+          reason,
+          metadata: { remainingCount: remainingIds.length, isIncomplete },
+        });
+
+        // Safe link (/student/home) for removed student so they never hit revoked team workspace
+        await notify(db, {
+          recipientId: sId,
+          eventType: 'TEAM_MEMBER_REMOVED',
+          title: 'Removed from team',
+          message: `You were removed from ${team.name} by ${actor.fullName}. Reason: ${reason}`,
+          entityType: 'account',
+          entityId: team.id,
+          href: '/student/home',
+        });
+
+        await notifyMany(
+          db,
+          remainingIds.map((mid) => ({
+            recipientId: mid,
+            eventType: 'TEAM_MEMBER_REMOVED',
+            title: 'Team roster updated',
+            message: `${studentName} was removed from ${team.name} by ${actor.fullName}.`,
+            entityType: 'team',
+            entityId: team.id,
+            href: '/student/project',
+          })),
+        );
+
+        if (isIncomplete) {
+          await notifyMany(
+            db,
+            remainingIds.map((mid) => ({
+              recipientId: mid,
+              eventType: 'TEAM_INCOMPLETE',
+              title: 'Team needs replacement members',
+              message: `${team.name} now has ${remainingIds.length} active member (minimum 2 required).`,
+              entityType: 'team',
+              entityId: team.id,
+              href: '/student/project',
+            })),
+          );
+        }
+
+        return { removed: true, isIncomplete, remainingCount: remainingIds.length };
       });
     },
 
@@ -851,7 +1244,7 @@ export function createTeamService(pool) {
            join projexa.teams t on t.id = i.team_id
            join projexa.academic_sessions s on s.id = t.session_id
            join projexa.profiles m on m.id = t.mentor_id
-           where i.student_id = $1 and i.state = 'accepted' and t.state = 'forming'
+           where i.student_id = $1 and i.state = 'accepted' and i.consumed_at is null and t.state = 'forming'
            order by i.decided_at desc
            limit 1`,
           [actor.id],
@@ -860,7 +1253,16 @@ export function createTeamService(pool) {
       }
 
       if (!teamRow) {
-        return { invitations: invRes.rows, activeTeam: null };
+        const genPref = await pool.query(
+          `select coalesce(preferred_responsibilities, '{}'::text[]) as prefs
+           from projexa.student_profiles where student_id = $1`,
+          [actor.id],
+        );
+        return {
+          invitations: invRes.rows,
+          generalPreferredResponsibilities: genPref.rows[0]?.prefs ?? [],
+          activeTeam: null,
+        };
       }
 
       const myAcceptedInv = invRes.rows.find((i) => i.teamId === teamRow.id && i.state === 'accepted');
@@ -923,17 +1325,402 @@ export function createTeamService(pool) {
 
       const meMember = members.find((m) => m.studentId === actor.id);
 
+      const [genPrefRes, mentorInfoRes, teamReqsRes, actRes] = await Promise.all([
+        pool.query(
+          `select coalesce(preferred_responsibilities, '{}'::text[]) as prefs
+           from projexa.student_profiles where student_id = $1`,
+          [actor.id],
+        ),
+        pool.query(
+          `select m.email as "mentorEmail"
+           from projexa.teams t
+           join projexa.profiles m on m.id = t.mentor_id
+           where t.id = $1`,
+          [teamRow.id],
+        ),
+        pool.query(
+          `select
+             tr.id,
+             tr.team_id as "teamId",
+             tr.student_id as "studentId",
+             p.full_name as "studentName",
+             p.email as "studentEmail",
+             tr.request_type as "requestType",
+             tr.status,
+             tr.current_responsibilities as "currentResponsibilities",
+             tr.requested_responsibilities as "requestedResponsibilities",
+             tr.reason,
+             tr.decision_reason as "decisionReason",
+             d.full_name as "decidedByName",
+             tr.created_at::text as "createdAt",
+             tr.decided_at::text as "decidedAt"
+           from projexa.team_requests tr
+           join projexa.profiles p on p.id = tr.student_id
+           left join projexa.profiles d on d.id = tr.decided_by
+           where tr.team_id = $1 and tr.student_id = $2
+           order by tr.created_at desc`,
+          [teamRow.id, actor.id],
+        ),
+        pool.query(
+          `select
+             we.id::text as id,
+             we.kind,
+             we.summary,
+             a.full_name as "actorName",
+             we.created_at::text as "createdAt"
+           from projexa.workflow_events we
+           left join projexa.profiles a on a.id = we.actor_id
+           where we.team_id = $1
+           order by we.created_at desc, we.id desc
+           limit 30`,
+          [teamRow.id],
+        ),
+      ]);
+
       return {
         invitations: invRes.rows,
+        generalPreferredResponsibilities: genPrefRes.rows[0]?.prefs ?? [],
         activeTeam: {
           ...teamRow,
+          mentorEmail: mentorInfoRes.rows[0]?.mentorEmail ?? null,
+          isIncomplete: teamRow.state === 'approved' && members.length < 2,
           myPreferences: {
             leadershipWillingness: myAcceptedInv?.leadershipWillingness ?? null,
             preferredResponsibilities: myAcceptedInv?.preferredResponsibilities ?? [],
           },
           myResponsibilities: meMember?.assignedResponsibilities ?? [],
           members,
+          requests: teamReqsRes.rows.map((r) => ({
+            ...r,
+            currentResponsibilities: Array.isArray(r.currentResponsibilities) ? r.currentResponsibilities : [],
+            requestedResponsibilities: Array.isArray(r.requestedResponsibilities) ? r.requestedResponsibilities : [],
+          })),
+          activity: actRes.rows,
         },
+      };
+    },
+
+    async renameTeam(actor, teamId, body = {}) {
+      requireMentor(actor, 'Only mentors can rename teams.');
+      const tId = uuidParam(teamId, 'Team ID');
+      const nextName = field(body?.name, 'Team name', { min: 2, max: 80 });
+      if (/[<>]/.test(nextName)) {
+        throw invalid('Team name contains unsupported characters.');
+      }
+      return withTx(async (db) => {
+        const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
+        const team = tRes.rows[0];
+        if (!team) throw notFound('Team not found.');
+        if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
+        if (team.state === 'rejected') throw conflict('Rejected teams cannot be renamed.');
+
+        const previousName = team.name;
+        if (previousName === nextName) {
+          return { id: team.id, name: nextName };
+        }
+        await db.query(`update projexa.teams set name = $2, updated_at = now() where id = $1`, [team.id, nextName]);
+        await db.query(
+          `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
+           values($1, $2, 'TEAM_RENAMED', $3)`,
+          [team.id, actor.id, `${actor.fullName} renamed team "${previousName}" to "${nextName}".`],
+        );
+        await recordAuditEvent(db, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          teamId: team.id,
+          action: 'TEAM_RENAMED',
+          metadata: { previousName, newName: nextName },
+        });
+        const recipientIds =
+          team.state === 'approved'
+            ? (
+                await db.query(
+                  `select student_id from projexa.team_memberships where team_id = $1 and ended_at is null`,
+                  [team.id],
+                )
+              ).rows.map((r) => r.student_id)
+            : (
+                await db.query(
+                  `select student_id from projexa.team_invitations where team_id = $1 and state = 'accepted' and consumed_at is null`,
+                  [team.id],
+                )
+              ).rows.map((r) => r.student_id);
+        await notifyMany(db, recipientIds, {
+          eventType: 'TEAM_RENAMED',
+          title: 'Team name updated',
+          message: `${actor.fullName} renamed your team to ${nextName}.`,
+          entityType: 'team',
+          entityId: team.id,
+          href: '/student/team',
+        });
+        return { id: team.id, name: nextName };
+      });
+    },
+
+    async submitStudentRequest(actor, body = {}) {
+      requireStudent(actor, 'Student access is required.');
+      const requestType = body?.requestType;
+      if (!['responsibility_change', 'leave_team'].includes(requestType)) {
+        throw invalid('Request type must be responsibility_change or leave_team.');
+      }
+      const reason = field(body?.reason, 'Reason', { min: 5, max: 500 });
+      if (/[<>]/.test(reason)) {
+        throw invalid('Reason contains unsupported characters.');
+      }
+      const requestedResponsibilities =
+        requestType === 'responsibility_change'
+          ? normalizeResponsibilities(body?.requestedResponsibilities, 'Requested responsibilities')
+          : [];
+
+      return withTx(async (db) => {
+        const memRes = await db.query(
+          `select tm.id, tm.team_id, tm.session_id, tm.responsibilities, t.name as team_name, t.mentor_id, t.leader_id
+           from projexa.team_memberships tm
+           join projexa.teams t on t.id = tm.team_id
+           where tm.student_id = $1 and tm.ended_at is null and t.state = 'approved'
+           for update of tm`,
+          [actor.id],
+        );
+        const active = memRes.rows[0];
+        if (!active) {
+          throw conflict('Only active members of a finalized team can submit team requests.');
+        }
+
+        const dupRes = await db.query(
+          `select 1 from projexa.team_requests
+           where team_id = $1 and student_id = $2 and request_type = $3 and status = 'pending'`,
+          [active.team_id, actor.id, requestType],
+        );
+        if (dupRes.rows.length > 0) {
+          throw conflict('You already have a pending request of this type.');
+        }
+
+        const currentResponsibilities = Array.isArray(active.responsibilities) ? active.responsibilities : [];
+        if (
+          requestType === 'responsibility_change' &&
+          JSON.stringify([...currentResponsibilities].sort()) === JSON.stringify([...requestedResponsibilities].sort())
+        ) {
+          throw invalid('Requested responsibilities must differ from your current assigned responsibilities.');
+        }
+
+        const insRes = await db.query(
+          `insert into projexa.team_requests(
+             team_id, session_id, student_id, request_type, current_responsibilities, requested_responsibilities, reason
+           )
+           values($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)
+           returning id, created_at::text as "createdAt"`,
+          [
+            active.team_id,
+            active.session_id,
+            actor.id,
+            requestType,
+            JSON.stringify(currentResponsibilities),
+            JSON.stringify(requestedResponsibilities),
+            reason,
+          ],
+        );
+
+        await recordAuditEvent(db, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          targetId: actor.id,
+          teamId: active.team_id,
+          action: 'TEAM_REQUEST_SUBMITTED',
+          reason,
+          metadata: { requestId: insRes.rows[0].id, requestType, requestedResponsibilities },
+        });
+
+        await notify(db, {
+          recipientId: active.mentor_id,
+          eventType: 'TEAM_REQUEST_SUBMITTED',
+          title: requestType === 'leave_team' ? 'Student leave request' : 'Responsibility change request',
+          message:
+            requestType === 'leave_team'
+              ? `${actor.fullName} requested to leave ${active.team_name}.`
+              : `${actor.fullName} requested a responsibility change in ${active.team_name}.`,
+          entityType: 'team_request',
+          entityId: insRes.rows[0].id,
+          href: '/mentor/teams',
+          dedupKey: `team-req:${insRes.rows[0].id}`,
+        });
+
+        return { id: insRes.rows[0].id, status: 'pending', createdAt: insRes.rows[0].createdAt };
+      });
+    },
+
+    async decideTeamRequest(actor, teamId, requestId, body = {}) {
+      requireMentor(actor, 'Only mentors can review team requests.');
+      const tId = uuidParam(teamId, 'Team ID');
+      const rId = uuidParam(requestId, 'Request ID');
+      const decision = body?.decision;
+      if (!['approved', 'rejected'].includes(decision)) {
+        throw invalid('Decision must be approved or rejected.');
+      }
+      const decisionReason = body?.reason ? field(body.reason, 'Decision reason', { min: 2, max: 500 }) : null;
+
+      return withTx(async (db) => {
+        const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
+        const team = tRes.rows[0];
+        if (!team) throw notFound('Team not found.');
+        if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
+
+        const reqRes = await db.query(
+          `select tr.*, p.full_name as student_name
+           from projexa.team_requests tr
+           join projexa.profiles p on p.id = tr.student_id
+           where tr.id = $1 and tr.team_id = $2
+           for update of tr`,
+          [rId, team.id],
+        );
+        const reqRow = reqRes.rows[0];
+        if (!reqRow) throw notFound('Team request not found.');
+        if (reqRow.status !== 'pending') {
+          throw conflict('This request has already been decided.');
+        }
+
+        const memRes = await db.query(
+          `select id, student_id from projexa.team_memberships where team_id = $1 and ended_at is null for update`,
+          [team.id],
+        );
+        const activeTarget = memRes.rows.find((m) => m.student_id === reqRow.student_id);
+        if (decision === 'approved' && !activeTarget) {
+          throw conflict('Student is no longer an active member of this team.');
+        }
+
+        if (decision === 'approved' && reqRow.request_type === 'responsibility_change') {
+          const requested = normalizeResponsibilities(
+            Array.isArray(reqRow.requested_responsibilities) ? reqRow.requested_responsibilities : [],
+            'Requested responsibilities',
+          );
+          await db.query(`update projexa.team_memberships set responsibilities = $2::jsonb where id = $1`, [
+            activeTarget.id,
+            JSON.stringify(requested),
+          ]);
+          await db.query(
+            `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
+             values($1, $2, 'RESPONSIBILITIES_ASSIGNED', $3)`,
+            [team.id, actor.id, `Mentor approved responsibility change for ${reqRow.student_name} in ${team.name}.`],
+          );
+        } else if (decision === 'approved' && reqRow.request_type === 'leave_team') {
+          if (team.leader_id === reqRow.student_id) {
+            throw conflict('Appoint another active member as Team Leader before approving this leave request.');
+          }
+          await db.query(
+            `update projexa.team_memberships
+             set ended_at = now(), ended_reason = $2, removed_by = $3
+             where id = $1`,
+            [activeTarget.id, reqRow.reason, actor.id],
+          );
+          const remainingIds = memRes.rows.filter((m) => m.student_id !== reqRow.student_id).map((m) => m.student_id);
+          await db.query(
+            `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
+             values($1, $2, 'MEMBER_REMOVED', $3)`,
+            [team.id, actor.id, `${reqRow.student_name} left ${team.name} (approved by ${actor.fullName}).`],
+          );
+          if (remainingIds.length < 2) {
+            await notifyMany(db, remainingIds, {
+              eventType: 'TEAM_INCOMPLETE',
+              title: 'Team needs replacement member',
+              message: `${team.name} now has ${remainingIds.length} active member and requires a replacement.`,
+              entityType: 'team',
+              entityId: team.id,
+              href: '/student/team',
+            });
+          } else {
+            await notifyMany(db, remainingIds, {
+              eventType: 'TEAM_MEMBER_REMOVED',
+              title: 'Team roster updated',
+              message: `${reqRow.student_name} left ${team.name}.`,
+              entityType: 'team',
+              entityId: team.id,
+              href: '/student/team',
+            });
+          }
+        }
+
+        await db.query(
+          `update projexa.team_requests
+           set status = $2, decision_reason = $3, decided_by = $4, decided_at = now()
+           where id = $1`,
+          [reqRow.id, decision, decisionReason, actor.id],
+        );
+
+        await recordAuditEvent(db, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          targetId: reqRow.student_id,
+          teamId: team.id,
+          action: decision === 'approved' ? 'TEAM_REQUEST_APPROVED' : 'TEAM_REQUEST_REJECTED',
+          reason: decisionReason ?? reqRow.reason,
+          metadata: { requestId: reqRow.id, requestType: reqRow.request_type },
+        });
+
+        await notify(db, {
+          recipientId: reqRow.student_id,
+          eventType: decision === 'approved' ? 'TEAM_REQUEST_APPROVED' : 'TEAM_REQUEST_REJECTED',
+          title:
+            reqRow.request_type === 'leave_team'
+              ? `Leave request ${decision}`
+              : `Responsibility request ${decision}`,
+          message:
+            decision === 'approved'
+              ? `Your ${reqRow.request_type === 'leave_team' ? 'leave request' : 'responsibility change request'} for ${team.name} was approved.`
+              : `Your ${reqRow.request_type === 'leave_team' ? 'leave request' : 'responsibility change request'} for ${team.name} was rejected${decisionReason ? `: ${decisionReason}` : '.'}`,
+          entityType: 'team_request',
+          entityId: reqRow.id,
+          href: reqRow.request_type === 'leave_team' && decision === 'approved' ? '/student/home' : '/student/team',
+          dedupKey: `team-req-decision:${reqRow.id}`,
+        });
+
+        return { id: reqRow.id, status: decision };
+      });
+    },
+
+    async getTeammateProfile(actor, teammateId) {
+      requireStudent(actor, 'Student access is required.');
+      const targetId = uuidParam(teammateId, 'Teammate ID');
+      const sharedRes = await pool.query(
+        `select
+           t.id as "teamId",
+           t.leader_id as "leaderId",
+           tm2.responsibilities as "assignedResponsibilities"
+         from projexa.team_memberships tm1
+         join projexa.team_memberships tm2 on tm2.team_id = tm1.team_id
+         join projexa.teams t on t.id = tm1.team_id
+         where tm1.student_id = $1 and tm1.ended_at is null
+           and tm2.student_id = $2 and tm2.ended_at is null
+           and t.state = 'approved'
+         limit 1`,
+        [actor.id, targetId],
+      );
+      const shared = sharedRes.rows[0];
+      if (!shared) {
+        throw forbidden('Teammate profile is only accessible to active members of the same finalized team.');
+      }
+      const pRes = await pool.query(
+        `select
+           p.id,
+           p.full_name as "fullName",
+           coalesce(sp.technical_skills, '{}'::text[]) as "technicalSkills",
+           coalesce(sp.programming_languages, '{}'::text[]) as "programmingLanguages",
+           coalesce(sp.soft_skills, '{}'::text[]) as "softSkills",
+           coalesce(sp.experience, '') as experience,
+           coalesce(sp.interests, '') as interests,
+           coalesce(sp.github_url, '') as "githubUrl",
+           coalesce(sp.portfolio_url, '') as "portfolioUrl",
+           (sp.avatar_object_key is not null) as "hasAvatar"
+         from projexa.profiles p
+         left join projexa.student_profiles sp on sp.student_id = p.id
+         where p.id = $1 and p.role = 'student'`,
+        [targetId],
+      );
+      const row = pRes.rows[0];
+      if (!row) throw notFound('Student not found.');
+      return {
+        ...row,
+        avatarUrl: row.hasAvatar ? `/api/v1/student/team/members/${row.id}/avatar` : null,
+        isLeader: shared.leaderId === row.id,
+        assignedResponsibilities: Array.isArray(shared.assignedResponsibilities) ? shared.assignedResponsibilities : [],
       };
     },
   };
