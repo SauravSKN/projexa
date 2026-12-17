@@ -41,3 +41,11 @@
 14. Stop after completing the requested phase.
 15. Do not automatically proceed to the next phase.
 
+## 5. Mandatory Completion Report Format
+
+Every phase completion report must include a concise **Manual Testing & Demo Login** section covering:
+- Exact PowerShell startup command, working frontend URL, and backend API URL.
+- Verified development-only login accounts (Admin, Mentor, Student, and first-login password-change Student when applicable), expected post-login route, and whether password change is required.
+- Concise steps and expected results to manually test the newly implemented feature and development-only password reset.
+
+

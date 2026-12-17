@@ -28,6 +28,13 @@ If port `5000` is already occupied on your machine, start on alternate ports (ve
 $env:PORT='5050'; $env:CLIENT_PORT='5175'; $env:WEB_ORIGIN='http://localhost:5175'; node scripts/dev.mjs
 ```
 
+## Local Demo Access
+
+On first startup, `scripts/dev.mjs` seeds deterministic development-only accounts (Admin, Mentors, and Students) into `.local-dev/pgdata` and writes their login details to the git-ignored file `.local-dev/dev-credentials.json`.
+
+- **Test first-login password change:** Sign in as Admin and create a new Student or Mentor account at `/admin/accounts` to generate a one-time 24-hour temporary password.
+- **Test password reset (no hosted SMTP):** Submit an email on `/forgot-password` and open the generated reset URL from `.local-dev/recovery-outbox.json`.
+
 ## Verification Commands
 
 ```powershell
