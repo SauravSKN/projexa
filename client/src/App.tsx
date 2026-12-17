@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireRole, SessionProvider, homePathFor, useSession } from './features/auth/session';
+import { NotificationProvider } from './features/notifications/NotificationContext';
 import { AppShell } from './layouts/AppShell';
 import { AdminAccountsPage } from './pages/AdminAccountsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
@@ -8,6 +9,7 @@ import { LoginPage } from './pages/LoginPage';
 import { MentorStudentDirectoryPage } from './pages/MentorStudentDirectoryPage';
 import { MentorTeamsPage } from './pages/MentorTeamsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
@@ -27,7 +29,8 @@ export function App() {
   return (
     <BrowserRouter>
       <SessionProvider>
-        <Routes>
+        <NotificationProvider>
+          <Routes>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -50,6 +53,7 @@ export function App() {
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Academic calendar, meetings, journals, and attendance." />} />
             <Route path="progress" element={<WorkspacePlaceholderPage title="Progress & Reports" description="Provisional 40/40/20 evaluation and student reports." />} />
             <Route path="profile" element={<StudentProfilePage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
           </Route>
 
           {/* Mentor routes */}
@@ -68,6 +72,7 @@ export function App() {
             <Route path="reviews" element={<WorkspacePlaceholderPage title="Review Inbox" description="Pending proposals, tasks, evidence, milestones, and final reviews." />} />
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Meetings, attendance recording, and academic calendar." />} />
             <Route path="evaluation" element={<WorkspacePlaceholderPage title="Evaluation & Reports" description="Provisional progress analytics and mentor-scoped exports." />} />
+            <Route path="notifications" element={<NotificationsPage />} />
           </Route>
 
           {/* Admin routes */}
@@ -86,10 +91,12 @@ export function App() {
             <Route path="projects" element={<WorkspacePlaceholderPage title="Teams & Projects" description="Institution-wide registry, membership requests, and closures." />} />
             <Route path="reports" element={<WorkspacePlaceholderPage title="Policies & Reports" description="Evaluation policies and institutional reports." />} />
             <Route path="settings" element={<WorkspacePlaceholderPage title="Audit & Settings" description="Institution settings and append-only audit logs." />} />
+            <Route path="notifications" element={<NotificationsPage />} />
           </Route>
 
           <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+          </Routes>
+        </NotificationProvider>
       </SessionProvider>
     </BrowserRouter>
   );

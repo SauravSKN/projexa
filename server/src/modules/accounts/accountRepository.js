@@ -1,3 +1,5 @@
+import { notify } from '../notifications/notificationService.js';
+
 const PROFILE_SELECT = `
   select
     p.id,
@@ -108,6 +110,9 @@ function mapStore(db) {
          values($1, $2, $3, $4, $5::jsonb)`,
         [actorId, targetId, action, reason, JSON.stringify(metadata)],
       );
+    },
+    async notify(payload) {
+      return notify(db, payload);
     },
   };
 }

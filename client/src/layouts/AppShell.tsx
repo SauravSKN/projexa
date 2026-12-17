@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Bell,
   CalendarDays,
   ChartNoAxesCombined,
+  CheckCheck,
   ClipboardCheck,
   ClipboardList,
   FileText,
@@ -19,9 +21,11 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { roleLabels, type Role } from '../../../packages/contracts';
+import { roleLabels, type NotificationItem, type Role } from '../../../packages/contracts';
 import { Avatar, Badge, Button, cn } from '../components/ui';
 import { useSession } from '../features/auth/session';
+import { useNotifications } from '../features/notifications/NotificationContext';
+import { formatRelativeTime, NotificationEventIcon } from '../pages/NotificationsPage';
 import { api } from '../services/api';
 
 interface NavItem {
@@ -59,12 +63,15 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
 
 export function AppShell() {
   const { current, setUser, hasAvatar, avatarVersion } = useSession();
+  const { unreadCount, recent, panelLoading, panelError, loadPanel, markRead, markAllRead } = useNotifications();
   const navigate = useNavigate();
   const location = useLocation();
   const [compact, setCompact] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+  const bellRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setAvatarLoadFailed(false);
@@ -72,16 +79,29 @@ export function AppShell() {
 
   useEffect(() => {
     setMobileOpen(false);
+    setBellOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
-    if (!mobileOpen) return;
+    if (!mobileOpen && !bellOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileOpen(false);
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+        setBellOpen(false);
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (bellOpen && bellRef.current && !bellRef.current.contains(e.target as Node)) {
+        setBellOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [mobileOpen]);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [mobileOpen, bellOpen]);
 
   if (current.state !== 'ready') return null;
   const user = current.user;
@@ -97,6 +117,24 @@ export function AppShell() {
       navigate('/login', { replace: true });
     }
   }
+
+  async function handleNotificationClick(item: NotificationItem) {
+    if (!item.readAt) {
+      await markRead(item.id);
+    }
+    setBellOpen(false);
+    navigate(item.href || `/${user.role}/notifications`);
+  }
+
+  function toggleBell() {
+    const next = !bellOpen;
+    setBellOpen(next);
+    if (next) {
+      void loadPanel();
+    }
+  }
+
+  const badgeLabel = unreadCount > 99 ? '99+' : String(unreadCount);
 
   const sidebarContent = (isCompact: boolean) => (
     <div className="flex h-full flex-col justify-between">
@@ -221,6 +259,95 @@ export function AppShell() {
 
           <div className="flex items-center gap-3">
             <span className="hidden text-sm font-medium text-[var(--text-ink)] sm:inline">{user.fullName}</span>
+
+            {/* Global Notification Bell */}
+            <div ref={bellRef} className="relative">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
+                aria-expanded={bellOpen}
+                aria-haspopup="dialog"
+                onClick={toggleBell}
+                className="relative"
+              >
+                <Bell size={19} aria-hidden />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 inline-flex min-w-[1.1rem] items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 text-[10px] font-bold leading-4 text-[var(--accent-ink)] tabular-nums">
+                    {badgeLabel}
+                  </span>
+                )}
+              </Button>
+
+              {bellOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Notifications"
+                  className="absolute right-0 top-11 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] shadow-xl"
+                >
+                  <div className="flex items-center justify-between border-b border-[var(--border-warm)] px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-semibold text-[var(--text-ink)]">Notifications</h2>
+                      {unreadCount > 0 && <Badge tone="accent">{unreadCount} unread</Badge>}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={unreadCount === 0}
+                      onClick={() => void markAllRead()}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline disabled:opacity-40"
+                    >
+                      <CheckCheck size={13} aria-hidden />
+                      Mark all read
+                    </button>
+                  </div>
+
+                  <div className="max-h-80 overflow-y-auto divide-y divide-[var(--border-warm)]">
+                    {panelLoading && recent.length === 0 ? (
+                      <p className="p-4 text-center text-xs text-[var(--text-muted)]">Loading notifications...</p>
+                    ) : panelError ? (
+                      <p className="p-4 text-xs text-[#8B261D]">{panelError}</p>
+                    ) : recent.length === 0 ? (
+                      <p className="p-4 text-center text-xs text-[var(--text-muted)]">You are all caught up.</p>
+                    ) : (
+                      recent.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => void handleNotificationClick(item)}
+                          className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)] ${
+                            !item.readAt ? 'bg-[var(--bg-cream)]/35' : ''
+                          }`}
+                        >
+                          <span className="mt-0.5 shrink-0">
+                            <NotificationEventIcon eventType={item.eventType} />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate text-xs font-semibold text-[var(--text-ink)]">{item.title}</span>
+                              {!item.readAt && <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent-primary)]" aria-label="Unread" />}
+                            </div>
+                            <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-muted)]">{item.message}</p>
+                            <p className="mt-1 text-[11px] text-[var(--text-muted)]">{formatRelativeTime(item.createdAt)}</p>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="border-t border-[var(--border-warm)] px-4 py-2.5 text-center">
+                    <Link
+                      to={`/${user.role}/notifications`}
+                      onClick={() => setBellOpen(false)}
+                      className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                    >
+                      View all notifications
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {user.role === 'student' ? (
               <Link
                 to="/student/profile"

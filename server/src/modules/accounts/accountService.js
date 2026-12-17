@@ -162,6 +162,15 @@ export function createAccountService(store, identity) {
         }
         const updated = await tx.updateStudentAcademics(targetId, input);
         await tx.audit(actor.id, targetId, 'ACADEMICS_UPDATED');
+        await tx.notify({
+          recipientId: targetId,
+          eventType: 'ACADEMICS_UPDATED',
+          title: 'Official academic record updated',
+          message: 'Your official academic information was updated by your Administrator.',
+          entityType: 'account',
+          entityId: targetId,
+          href: '/student/profile',
+        });
         return publicProfile(updated);
       });
     },
@@ -177,6 +186,17 @@ export function createAccountService(store, identity) {
         await tx.updateStatus(targetId, nextStatus);
         await tx.revokeSessions(targetId);
         await tx.audit(actor.id, targetId, nextStatus === 'disabled' ? 'ACCOUNT_DEACTIVATED' : 'ACCOUNT_ACTIVATED', reason);
+        if (nextStatus === 'active') {
+          await tx.notify({
+            recipientId: targetId,
+            eventType: 'ACCOUNT_ACTIVATED',
+            title: 'Account activated',
+            message: 'Your institutional PROJEXA account has been activated.',
+            entityType: 'account',
+            entityId: targetId,
+            href: `/${target.role}/home`,
+          });
+        }
         return { ...publicProfile(target), status: nextStatus };
       });
     },

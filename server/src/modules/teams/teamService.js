@@ -1,5 +1,6 @@
 import { requireMentor, requireStudent } from '../accounts/authorization.js';
 import { ApiError, field, uuidParam } from '../accounts/validation.js';
+import { notify, notifyMany } from '../notifications/notificationService.js';
 
 export const RESPONSIBILITY_TAGS = [
   'Frontend Development',
@@ -309,11 +310,22 @@ export function createTeamService(pool) {
         const team = teamRes.rows[0];
 
         for (const st of students) {
-          await db.query(
+          const invRes = await db.query(
             `insert into projexa.team_invitations(team_id, session_id, inviter_id, student_id, state)
-             values($1, $2, $3, $4, 'pending')`,
+             values($1, $2, $3, $4, 'pending')
+             returning id`,
             [team.id, session.id, actor.id, st.id],
           );
+          await notify(db, {
+            recipientId: st.id,
+            eventType: 'TEAM_INVITATION_SENT',
+            title: 'New team invitation',
+            message: `${actor.fullName} invited you to join ${team.name}.`,
+            entityType: 'invitation',
+            entityId: invRes.rows[0].id,
+            href: '/student/project',
+            dedupKey: `invite:${invRes.rows[0].id}`,
+          });
         }
 
         await db.query(
@@ -364,9 +376,10 @@ export function createTeamService(pool) {
           throw conflict('This student already has an active invitation for this team.');
         }
 
-        await db.query(
+        const invInsert = await db.query(
           `insert into projexa.team_invitations(team_id, session_id, inviter_id, student_id, state)
-           values($1, $2, $3, $4, 'pending')`,
+           values($1, $2, $3, $4, 'pending')
+           returning id`,
           [team.id, session.id, actor.id, student.id],
         );
 
@@ -375,6 +388,17 @@ export function createTeamService(pool) {
            values($1, $2, 'INVITATION_SENT', $3)`,
           [team.id, actor.id, `${actor.fullName} invited ${student.fullName} to ${team.name}.`],
         );
+
+        await notify(db, {
+          recipientId: student.id,
+          eventType: 'TEAM_INVITATION_SENT',
+          title: 'New team invitation',
+          message: `${actor.fullName} invited you to join ${team.name}.`,
+          entityType: 'invitation',
+          entityId: invInsert.rows[0].id,
+          href: '/student/project',
+          dedupKey: `invite:${invInsert.rows[0].id}`,
+        });
 
         return { invited: true, studentId: student.id };
       });
@@ -417,6 +441,16 @@ export function createTeamService(pool) {
           if (team.leader_id === sId) {
             await db.query(`update projexa.teams set leader_id = null, updated_at = now() where id = $1`, [team.id]);
           }
+          await notify(db, {
+            recipientId: sId,
+            eventType: 'TEAM_INVITATION_CANCELLED',
+            title: 'Team invitation cancelled',
+            message: `Your invitation to join ${team.name} was cancelled by ${actor.fullName}.`,
+            entityType: 'invitation',
+            entityId: current.id,
+            href: '/student/project',
+            dedupKey: `invite-cancel:${current.id}`,
+          });
           return { state: 'cancelled' };
         }
 
@@ -426,11 +460,22 @@ export function createTeamService(pool) {
         }
         const student = await verifyStudentEligible(db, session, sId);
         await verifyStudentAvailable(db, session.id, sId, team.id);
-        await db.query(
+        const resendInsert = await db.query(
           `insert into projexa.team_invitations(team_id, session_id, inviter_id, student_id, state)
-           values($1, $2, $3, $4, 'pending')`,
+           values($1, $2, $3, $4, 'pending')
+           returning id`,
           [team.id, session.id, actor.id, student.id],
         );
+        await notify(db, {
+          recipientId: student.id,
+          eventType: 'TEAM_INVITATION_SENT',
+          title: 'New team invitation',
+          message: `${actor.fullName} invited you to join ${team.name}.`,
+          entityType: 'invitation',
+          entityId: resendInsert.rows[0].id,
+          href: '/student/project',
+          dedupKey: `invite:${resendInsert.rows[0].id}`,
+        });
         return { state: 'pending' };
       });
     },
@@ -508,6 +553,20 @@ export function createTeamService(pool) {
           ],
         );
 
+        await notify(db, {
+          recipientId: team.mentor_id,
+          eventType: decision === 'accepted' ? 'TEAM_INVITATION_ACCEPTED' : 'TEAM_INVITATION_DECLINED',
+          title: decision === 'accepted' ? 'Team invitation accepted' : 'Team invitation declined',
+          message:
+            decision === 'accepted'
+              ? `${actor.fullName} accepted ${team.name} (Leadership willingness: ${willingness}).`
+              : `${actor.fullName} declined the invitation to ${team.name}.`,
+          entityType: 'team',
+          entityId: team.id,
+          href: '/mentor/teams',
+          dedupKey: `invite-response:${inv.id}`,
+        });
+
         return {
           id: inv.id,
           state: decision,
@@ -557,6 +616,15 @@ export function createTeamService(pool) {
            values($1, $2, 'LEADER_APPOINTED', $3)`,
           [team.id, actor.id, `Mentor updated team leader for ${team.name}.`],
         );
+        await notify(db, {
+          recipientId: studentId,
+          eventType: 'TEAM_LEADER_APPOINTED',
+          title: 'Appointed Team Leader',
+          message: `${actor.fullName} appointed you as Team Leader for ${team.name}.`,
+          entityType: 'team',
+          entityId: team.id,
+          href: '/student/project',
+        });
         return { teamId: team.id, leaderId: studentId };
       });
     },
@@ -604,6 +672,18 @@ export function createTeamService(pool) {
            values($1, $2, 'RESPONSIBILITIES_ASSIGNED', $3)`,
           [team.id, actor.id, `Mentor assigned responsibilities in ${team.name}.`],
         );
+        await notify(db, {
+          recipientId: sId,
+          eventType: 'TEAM_RESPONSIBILITIES_ASSIGNED',
+          title: 'Team responsibilities updated',
+          message:
+            responsibilities.length > 0
+              ? `${actor.fullName} assigned you: ${responsibilities.join(', ')} in ${team.name}.`
+              : `${actor.fullName} updated your assigned responsibilities in ${team.name}.`,
+          entityType: 'team',
+          entityId: team.id,
+          href: '/student/project',
+        });
         return { teamId: team.id, studentId: sId, responsibilities };
       });
     },
@@ -686,6 +766,20 @@ export function createTeamService(pool) {
           `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
            values($1, $2, 'GROUP_FORMED', $3)`,
           [team.id, actor.id, `${finalName} (${groupNumber}) finalized with ${accepted.length} members.`],
+        );
+
+        await notifyMany(
+          db,
+          accepted.map((item) => ({
+            recipientId: item.studentId,
+            eventType: 'TEAM_FINALIZED',
+            title: 'Team finalized',
+            message: `${finalName} (${groupNumber}) has been finalized by ${actor.fullName}.`,
+            entityType: 'team',
+            entityId: team.id,
+            href: '/student/project',
+            dedupKey: `team-finalized:${team.id}`,
+          })),
         );
 
         return { id: team.id, name: finalName, groupNumber, state: 'approved', memberCount: accepted.length };

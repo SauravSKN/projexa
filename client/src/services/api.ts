@@ -11,6 +11,7 @@ import type {
   MeProfileResponse,
   MentorTeamDetail,
   NewAccountInput,
+  NotificationsResponse,
   Profile,
   ProvisionedAccount,
   StudentDashboardResponse,
@@ -104,6 +105,14 @@ export const api = {
     }),
 
   getMyProfile: (signal?: AbortSignal) => request<MeProfileResponse>('/me/profile', { signal }),
+  getNotifications: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<NotificationsResponse>(`/notifications?${params.toString()}`, { signal }),
+  getUnreadNotificationCount: (signal?: AbortSignal) =>
+    request<{ count: number }>('/notifications/unread-count', { signal }),
+  markNotificationRead: (id: string) =>
+    request<{ id: string; readAt: string }>(`/notifications/${id}/read`, { method: 'PATCH', body: {} }),
+  markAllNotificationsRead: () =>
+    request<{ updated: number }>('/notifications/read-all', { method: 'PATCH', body: {} }),
   updateMyProfile: (body: UpdateStudentProfileInput) =>
     request<MeProfileResponse>('/me/profile', { method: 'PATCH', body }),
   removeProfileAvatar: () => request<MeProfileResponse>('/me/profile/avatar', { method: 'DELETE' }),

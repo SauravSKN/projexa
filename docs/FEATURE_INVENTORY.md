@@ -34,6 +34,13 @@
 - **Student Team Workspace & Preferences (`/student/team`, `/student/invitations/:id/respond`, `StudentTeamPage`):** View pending invitations, accept with `yes`/`no`/`maybe` leadership willingness and preferred responsibilities, decline invitations, and view finalized team roster & assigned responsibilities.
 - **Student Dashboard Integration:** Real team overview, pending invitation counts/links, leader name, assigned responsibilities, and accurate stage resolution (`no_team`, `team_pending`, `needs_project`).
 
+## Phase 03.3.1 (Implemented)
+
+- **Global In-App Notification System (`0005_notifications.sql`, `notificationService.js`, `NotificationContext.tsx`, `NotificationsPage.tsx`):**
+  - **Shared Header Bell & Popover (`AppShell.tsx`):** Available for `student`, `mentor`, and `admin` beside the top-right profile circle; displays unread count (`99+` cap), opens compact panel with recent items, marks read on click + navigates to safe internal `href`, supports `Mark all read`, Escape/outside-click close, and 20s polling + window-focus refresh.
+  - **Shared History Page (`/${role}/notifications`):** All/Unread filters, pagination (`Load more`), individual and bulk mark-as-read.
+  - **Connected Events:** `TEAM_INVITATION_SENT`, `TEAM_INVITATION_CANCELLED`, `TEAM_INVITATION_ACCEPTED`, `TEAM_INVITATION_DECLINED`, `TEAM_LEADER_APPOINTED`, `TEAM_RESPONSIBILITIES_ASSIGNED`, `TEAM_FINALIZED`, `ACADEMICS_UPDATED`, and `ACCOUNT_ACTIVATED`.
+
 ## Planned Modules (Subsequent Phases)
 
 - **Academic Sessions UI & Audit Viewer:** Admin academic session CRUD and audit log viewer.

@@ -443,6 +443,26 @@ export interface StudentTeamWorkspaceResponse {
   } | null;
 }
 
+export interface NotificationItem {
+  id: string;
+  eventType: string;
+  title: string;
+  message: string;
+  entityType: string | null;
+  entityId: string | null;
+  href: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  items: NotificationItem[];
+  unreadCount: number;
+  total: number;
+  page: number;
+  hasNext: boolean;
+}
+
 export interface MeProfileResponse {
   profile: Profile;
   studentProfile: StudentProfileDetails | null;

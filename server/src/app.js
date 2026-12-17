@@ -5,6 +5,8 @@ import { createAccountRepository } from './modules/accounts/accountRepository.js
 import { accountRoutes } from './modules/accounts/accountRoutes.js';
 import { createAccountService } from './modules/accounts/accountService.js';
 import { ApiError, ROLES } from './modules/accounts/validation.js';
+import { notificationRoutes } from './modules/notifications/notificationRoutes.js';
+import { createNotificationService } from './modules/notifications/notificationService.js';
 import { studentDashboardRoutes } from './modules/studentDashboard/dashboardRoutes.js';
 import { createStudentDashboardService } from './modules/studentDashboard/dashboardService.js';
 import { createStudentDirectory } from './modules/teams/studentDirectory.js';
@@ -83,6 +85,9 @@ export function createApp({ pool, identity, config, storage = null }) {
   const studentDirectory = createStudentDirectory(pool, storage);
   const teamService = createTeamService(pool);
   app.use('/api/v1', teamRoutes(studentDirectory, teamService, access));
+
+  const notificationService = createNotificationService(pool);
+  app.use('/api/v1', notificationRoutes(notificationService, access));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 
