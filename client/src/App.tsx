@@ -7,6 +7,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { WorkspacePlaceholderPage } from './pages/WorkspacePlaceholderPage';
 import { LoadingState } from './components/ui';
 
@@ -39,7 +40,7 @@ export function App() {
             }
           >
             <Route index element={<Navigate to="home" replace />} />
-            <Route path="home" element={<WorkspacePlaceholderPage title="Student Home" description="Overview of your team, tasks, upcoming meetings, and provisional progress." />} />
+            <Route path="home" element={<StudentDashboardPage />} />
             <Route path="project" element={<WorkspacePlaceholderPage title="Team & Project" description="Team roster, mentor invitations, and project proposals." />} />
             <Route path="work" element={<WorkspacePlaceholderPage title="Tasks & Evidence" description="Certified project tasks, Kanban board, and evidence deliverables." />} />
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Academic calendar, meetings, journals, and attendance." />} />

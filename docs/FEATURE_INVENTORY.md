@@ -13,6 +13,12 @@
 - **Admin Account Management UI (`AdminAccountsPage`):** Search/filter users by role, status, and academic session; create Student/Mentor accounts with one-time temporary password modal; view account details; edit official Student academic records (`enrollment`, `rollNumber`, `department`, `semester`, `batch`, `academicSessionId`); activate/deactivate accounts with audit reasons.
 - **Bulk Student Registration:** CSV template download (`/admin/student-import/template`), row-level validation preview (`/admin/student-import/preview`), and idempotent commit (`/admin/student-import/commit`) with duplicate and session/batch checks.
 
+## Phase 03.1 (Implemented)
+
+- **Student Dashboard (`GET /api/v1/student/dashboard`, `StudentDashboardPage`):**
+  - **Live DB-backed in Phase 03.1:** Authenticated student academic identity (`enrollment`, `rollNumber`, `department`, `academicSession`, `batch`), `Asia/Kolkata` institution date, stage-dependent hero (`no_team` through `archived`), and safe integration boundaries.
+  - **Engine ready & boundary-gated (awaiting Phases 04–09 workflow tables):** Team & Project overview, provisional 40/40/20 Team & Individual progress (`calculation.js` + `VerticalTickMeter` / `WeightedCompositionBar`), Personal tasks & overdue tracking, Pending approvals & corrections, Current milestone, Upcoming meetings & attendance, and Recent activity.
+
 ## Planned Modules (Subsequent Phases)
 
 - **Academic Sessions UI & Audit Viewer:** Admin academic session CRUD and audit log viewer.

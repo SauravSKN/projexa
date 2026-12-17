@@ -5,6 +5,8 @@ import { createAccountRepository } from './modules/accounts/accountRepository.js
 import { accountRoutes } from './modules/accounts/accountRoutes.js';
 import { createAccountService } from './modules/accounts/accountService.js';
 import { ApiError, ROLES } from './modules/accounts/validation.js';
+import { studentDashboardRoutes } from './modules/studentDashboard/dashboardRoutes.js';
+import { createStudentDashboardService } from './modules/studentDashboard/dashboardService.js';
 
 export function createApp({ pool, identity, config }) {
   const app = express();
@@ -68,6 +70,9 @@ export function createApp({ pool, identity, config }) {
   const access = accountAccess(accountService, config.cookieName);
 
   app.use('/api/v1', accountRoutes(accountService, access, config, pool));
+
+  const studentDashboardService = createStudentDashboardService(pool);
+  app.use('/api/v1', studentDashboardRoutes(studentDashboardService, access));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 

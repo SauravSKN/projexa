@@ -4,8 +4,9 @@
 | :--- | :--- | :--- |
 | **Phase 00 / 00.1** | Existing project audit, repository verification, and finalized 3-role product decisions | Completed |
 | **Phase 01** | Project foundation, 3-role DB/API/contracts, unified Warm Studio shell, reliable local dev runner, docs & baseline tests | Completed (`87d1c9e`) |
-| **Phase 02** | Authentication flows (forgot/reset/first-login password change) and Admin Account Management UI (individual & bulk CSV registration, academic edits, status control) | **Completed (Current)** |
-| **Phase 03** | Student Profiles, Profile Correction Requests, and Mentor Student Directory | Pending |
+| **Phase 02** | Authentication flows (forgot/reset/first-login password change) and Admin Account Management UI (individual & bulk CSV registration, academic edits, status control) | Completed (`343e77d`) |
+| **Phase 03.1** | Student Dashboard (`GET /api/v1/student/dashboard`, `calculation.js` 40/40/20 engine, stage-dependent UI, Warm Studio meters, and module boundaries) | **Completed (Current)** |
+| **Phase 03.2+** | Student Profile, Mentor Directory, Team Formation, Projects, Tasks, Evidence, Milestones, Meetings, Analytics, Reports & Closure | Pending |
 | **Phase 04** | Mentor-Led Consent-Based Team Formation, Invitations, Leadership, and Responsibilities | Pending |
 | **Phase 05** | Project Proposals, Immutable Versions, Reviews, Modifications, and Private Documents | Pending |
 | **Phase 06** | Tasks, Mentor Certification, Kanban Board, Dependencies, and Versioned Evidence | Pending |

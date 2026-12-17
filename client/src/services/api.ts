@@ -8,6 +8,7 @@ import type {
   NewAccountInput,
   Profile,
   ProvisionedAccount,
+  StudentDashboardResponse,
   UpdateStudentAcademicsInput,
   UserPage,
 } from '../../../packages/contracts';
@@ -53,4 +54,6 @@ export const api = {
   adminImportCommit: (csv: string) =>
     request<ImportResult>('/admin/student-import/commit', { method: 'POST', body: { csv } }),
   adminAudit: (signal?: AbortSignal) => request<AuditEvent[]>('/admin/audit', { signal }),
+
+  studentDashboard: (signal?: AbortSignal) => request<StudentDashboardResponse>('/student/dashboard', { signal }),
 };

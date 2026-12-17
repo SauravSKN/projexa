@@ -20,3 +20,4 @@ PROJEXA manages the complete lifecycle of faculty-supervised academic projects f
 - **Consent-based team formation:** Mentors propose teams and invite eligible students; students accept/decline; mentors finalize teams of 2–4 accepted students. Direct student allocation is retired.
 - **Immutable academic history:** Submitted proposal versions, evidence versions, reviews, attendance corrections, calculation snapshots, and audit events are append-only.
 - **Provisional 40/40/20 evaluation:** 40% certified task points, 40% verified evidence, 20% eligible attendance. Zero denominators render `N/A` without weight redistribution.
+- **Student Dashboard boundaries (Phase 03.1):** `GET /api/v1/student/dashboard` aggregates authorized student, team, project, task, approval, milestone, meeting/attendance, and activity data when those workflow tables exist, returning truthful `unavailable` states without fabricated metrics for modules scheduled in later phases.

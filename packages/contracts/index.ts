@@ -122,6 +122,156 @@ export interface HealthResponse {
   timestamp: string;
 }
 
+export type StudentStage =
+  | 'no_team'
+  | 'team_pending'
+  | 'needs_project'
+  | 'proposal_pending'
+  | 'active'
+  | 'final_pending'
+  | 'archived';
+
+export interface ProgressComponent {
+  earned: number;
+  possible: number;
+  missing: number;
+  eligible: number;
+  status: 'available' | 'incomplete' | 'unavailable';
+  complete: boolean;
+  percent: number | null;
+  weight: number;
+  contribution: number | null;
+}
+
+export interface ProgressScore {
+  components: {
+    task: ProgressComponent;
+    evidence: ProgressComponent;
+    attendance: ProgressComponent;
+  };
+  overall: number | null;
+  partial: number | null;
+  coveredWeight: number;
+  status: 'complete' | 'incomplete' | 'partial' | 'unavailable';
+  provisional: true;
+  outstanding: number;
+  pendingCorrections: number;
+  excused: number;
+}
+
+export interface DashboardTaskItem {
+  id: string;
+  title: string;
+  state: 'todo' | 'in_progress' | 'in_review' | 'completed';
+  dueOn: string | null;
+  overdue: boolean;
+  points: number;
+}
+
+export interface DashboardApprovalItem {
+  id: string;
+  kind: 'proposal' | 'task' | 'evidence' | 'milestone' | 'attendance_correction' | 'team_invitation';
+  title: string;
+  status: string;
+  updatedAt: string;
+}
+
+export interface DashboardMeetingItem {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  state: string;
+  location: string | null;
+}
+
+export interface DashboardMilestoneItem {
+  id: string;
+  title: string;
+  state: string;
+  dueOn: string | null;
+}
+
+export interface DashboardActivityItem {
+  id: string;
+  summary: string;
+  category: string;
+  createdAt: string;
+}
+
+export interface StudentDashboardResponse {
+  student: {
+    id: string;
+    fullName: string;
+    email: string;
+    enrollment: string | null;
+    rollNumber: string | null;
+    department: string | null;
+    academicSession: string | null;
+    academicYear: string | null;
+    semester: string | null;
+    batch: string | null;
+  };
+  stage: StudentStage;
+  institutionDate: string;
+  team: {
+    available: boolean;
+    data: {
+      id: string;
+      name: string;
+      groupNumber: string | null;
+      state: string;
+      mentorName: string | null;
+      memberCount: number;
+    } | null;
+  };
+  project: {
+    available: boolean;
+    data: {
+      id: string;
+      title: string;
+      state: string;
+      completionState: string | null;
+    } | null;
+  };
+  progress: {
+    available: boolean;
+    team: ProgressScore | null;
+    individual: ProgressScore | null;
+  };
+  tasks: {
+    available: boolean;
+    total: number;
+    overdueCount: number;
+    upcoming: DashboardTaskItem[];
+  };
+  approvals: {
+    available: boolean;
+    pendingCount: number;
+    items: DashboardApprovalItem[];
+  };
+  milestone: {
+    available: boolean;
+    current: DashboardMilestoneItem | null;
+  };
+  meetings: {
+    available: boolean;
+    nextMeeting: DashboardMeetingItem | null;
+    attendanceSummary: {
+      present: number;
+      absent: number;
+      excused: number;
+      notRecorded: number;
+      eligible: number;
+      percent: number | null;
+    } | null;
+  };
+  activity: {
+    available: boolean;
+    items: DashboardActivityItem[];
+  };
+}
+
 export type ApiEnvelope<T> =
   | { success: true; data: T }
   | { success: false; error: { code: string; message: string; details?: unknown } };

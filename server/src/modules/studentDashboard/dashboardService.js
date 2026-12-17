@@ -1,0 +1,326 @@
+import { requireStudent } from '../accounts/authorization.js';
+import { PROVISIONAL_POLICY, percent, score } from '../progress/calculation.js';
+
+async function existingTables(pool) {
+  const res = await pool.query(`
+    select table_name
+    from information_schema.tables
+    where table_schema = 'projexa'
+  `);
+  return new Set(res.rows.map((r) => r.table_name));
+}
+
+export function resolveStudentStage({ team, project }) {
+  if (project?.completionState === 'archived' || project?.completionState === 'closed') {
+    return 'archived';
+  }
+  if (
+    project?.completionState &&
+    ['submitted', 'under_review', 'resubmitted', 'mentor_approved', 'awaiting_closure'].includes(
+      project.completionState,
+    )
+  ) {
+    return 'final_pending';
+  }
+  if (!team) return 'no_team';
+  if (team.state !== 'approved') return 'team_pending';
+  if (!project) return 'needs_project';
+  if (project.state !== 'approved') return 'proposal_pending';
+  return 'active';
+}
+
+export function createStudentDashboardService(pool) {
+  return {
+    async getDashboard(actor) {
+      requireStudent(actor, 'Student access is required.');
+
+      const [tables, dateRes] = await Promise.all([
+        existingTables(pool),
+        pool.query(`select projexa.institution_date()::text as today`),
+      ]);
+      const institutionDate = dateRes.rows[0]?.today ?? new Date().toISOString().slice(0, 10);
+
+      const hasTeams = tables.has('teams') && tables.has('team_memberships');
+      const hasProjects = hasTeams && tables.has('projects');
+      const hasTasks = hasProjects && tables.has('official_tasks');
+      const hasEvidence = hasTasks && tables.has('evidence_drafts');
+      const hasMilestones = hasProjects && tables.has('milestones');
+      const hasMeetings = hasTeams && tables.has('meetings') && tables.has('meeting_teams');
+      const hasAttendance = hasMeetings && tables.has('attendance');
+      const hasActivity = hasTeams && tables.has('workflow_events');
+
+      let teamData = null;
+      if (hasTeams) {
+        const teamRes = await pool.query(
+          `select
+             t.id,
+             t.name,
+             t.group_number as "groupNumber",
+             t.state::text as state,
+             m.full_name as "mentorName",
+             (select count(*)::int from projexa.team_memberships tm2 where tm2.team_id = t.id and tm2.ended_at is null) as "memberCount"
+           from projexa.team_memberships tm
+           join projexa.teams t on t.id = tm.team_id
+           left join projexa.profiles m on m.id = t.mentor_id
+           where tm.student_id = $1 and tm.ended_at is null and t.state::text <> 'rejected'
+           order by tm.joined_at desc
+           limit 1`,
+          [actor.id],
+        );
+        teamData = teamRes.rows[0] ?? null;
+      }
+
+      let projectData = null;
+      if (hasProjects && teamData) {
+        const projRes = await pool.query(
+          `select
+             p.id,
+             coalesce(p.title, t.name) as title,
+             p.state::text as state,
+             p.completion_state::text as "completionState"
+           from projexa.projects p
+           join projexa.teams t on t.id = p.team_id
+           where p.team_id = $1
+           limit 1`,
+          [teamData.id],
+        );
+        projectData = projRes.rows[0] ?? null;
+      }
+
+      // Tasks & Progress
+      let tasksSection = { available: false, total: 0, overdueCount: 0, upcoming: [] };
+      let progressSection = { available: false, team: null, individual: null };
+      let scoredTasks = [];
+
+      if (hasTasks && projectData && projectData.state === 'approved') {
+        const taskRes = await pool.query(
+          `select
+             ot.id,
+             ot.title,
+             ot.state::text as state,
+             ot.due_on::text as "dueOn",
+             ot.points,
+             ot.requires_evidence as "requiresEvidence",
+             coalesce(ot.task_owners, '[]'::jsonb) as "taskOwners",
+             coalesce(ot.evidence_owners, '[]'::jsonb) as "evidenceOwners",
+             ${hasEvidence
+               ? `exists(
+                    select 1 from projexa.evidence_drafts ed
+                    where ed.task_id = ot.id and ed.state = 'verified'
+                  )`
+               : 'false'} as eligible
+           from projexa.official_tasks ot
+           where ot.project_id = $1
+           order by ot.due_on asc nulls last, ot.id asc`,
+          [projectData.id],
+        );
+
+        scoredTasks = taskRes.rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          state: r.state,
+          dueOn: r.dueOn,
+          points: Number(r.points),
+          requiresEvidence: Boolean(r.requiresEvidence),
+          taskOwners: Array.isArray(r.taskOwners) ? r.taskOwners : [],
+          evidenceOwners: Array.isArray(r.evidenceOwners) ? r.evidenceOwners : [],
+          eligible: Boolean(r.eligible),
+          overdue: Boolean(r.dueOn && r.dueOn < institutionDate && r.state !== 'completed'),
+        }));
+
+        const myTasks = scoredTasks.filter((t) =>
+          t.taskOwners.some((owner) => owner.id === actor.id && owner.share > 0),
+        );
+
+        tasksSection = {
+          available: true,
+          total: myTasks.length,
+          overdueCount: myTasks.filter((t) => t.overdue).length,
+          upcoming: myTasks
+            .filter((t) => t.state !== 'completed')
+            .slice(0, 5)
+            .map(({ id, title, state, dueOn, overdue, points }) => ({
+              id,
+              title,
+              state,
+              dueOn,
+              overdue,
+              points,
+            })),
+        };
+      }
+
+      // Meetings & Attendance
+      let meetingsSection = { available: false, nextMeeting: null, attendanceSummary: null };
+      let teamAttendanceRows = [];
+      let myAttendanceRows = [];
+
+      if (hasMeetings && teamData) {
+        const meetRes = await pool.query(
+          `select
+             m.id,
+             m.title,
+             m.starts_at::text as "startsAt",
+             m.ends_at::text as "endsAt",
+             m.state::text as state,
+             m.location
+           from projexa.meetings m
+           join projexa.meeting_teams mt on mt.meeting_id = m.id
+           where mt.team_id = $1 and m.state::text = 'scheduled' and m.ends_at > now()
+           order by m.starts_at asc
+           limit 1`,
+          [teamData.id],
+        );
+
+        let attendanceSummary = null;
+        if (hasAttendance) {
+          const attRes = await pool.query(
+            `select a.student_id, a.status::text as status, false as has_pending_correction
+             from projexa.attendance a
+             join projexa.meetings m on m.id = a.meeting_id
+             join projexa.meeting_teams mt on mt.meeting_id = m.id
+             where mt.team_id = $1 and m.state::text = 'completed'`,
+            [teamData.id],
+          );
+          teamAttendanceRows = attRes.rows;
+          myAttendanceRows = teamAttendanceRows.filter((r) => r.student_id === actor.id);
+
+          let present = 0;
+          let absent = 0;
+          let excused = 0;
+          let notRecorded = 0;
+          for (const row of myAttendanceRows) {
+            if (row.status === 'present') present += 1;
+            else if (row.status === 'absent') absent += 1;
+            else if (row.status === 'excused') excused += 1;
+            else if (row.status === 'not_recorded') notRecorded += 1;
+          }
+          const recorded = present + absent;
+          const eligible = recorded + notRecorded;
+          attendanceSummary = {
+            present,
+            absent,
+            excused,
+            notRecorded,
+            eligible,
+            percent: recorded > 0 ? percent(present, recorded) : null,
+          };
+        }
+
+        meetingsSection = {
+          available: true,
+          nextMeeting: meetRes.rows[0] ?? null,
+          attendanceSummary,
+        };
+      }
+
+      if (hasTasks && projectData && projectData.state === 'approved') {
+        progressSection = {
+          available: true,
+          team: score(scoredTasks, teamAttendanceRows, PROVISIONAL_POLICY, null),
+          individual: score(scoredTasks, myAttendanceRows, PROVISIONAL_POLICY, actor.id),
+        };
+      }
+
+      // Current milestone
+      let milestoneSection = { available: false, current: null };
+      if (hasMilestones && projectData) {
+        const msRes = await pool.query(
+          `select id, title, state::text as state, due_on::text as "dueOn"
+           from projexa.milestones
+           where project_id = $1
+           order by (state::text = 'approved') asc, due_on asc nulls last, id asc
+           limit 1`,
+          [projectData.id],
+        );
+        milestoneSection = { available: true, current: msRes.rows[0] ?? null };
+      }
+
+      // Pending approvals / invitations / corrections (distinct from unread notifications)
+      const approvalItems = [];
+      let approvalsAvailable = false;
+      if (tables.has('team_invitations')) {
+        approvalsAvailable = true;
+        const invRes = await pool.query(
+          `select i.id, t.name as title, i.state::text as status, i.created_at::text as "updatedAt"
+           from projexa.team_invitations i
+           join projexa.teams t on t.id = i.team_id
+           where i.student_id = $1 and i.state::text = 'pending'`,
+          [actor.id],
+        );
+        for (const r of invRes.rows) {
+          approvalItems.push({
+            id: r.id,
+            kind: 'team_invitation',
+            title: `Team invitation: ${r.title}`,
+            status: r.status,
+            updatedAt: r.updatedAt,
+          });
+        }
+      }
+      if (hasProjects && projectData && ['awaiting_review', 'corrections'].includes(projectData.state)) {
+        approvalsAvailable = true;
+        approvalItems.push({
+          id: projectData.id,
+          kind: 'proposal',
+          title: projectData.title,
+          status: projectData.state,
+          updatedAt: institutionDate,
+        });
+      }
+
+      // Recent activity
+      let activitySection = { available: false, items: [] };
+      if (hasActivity && teamData) {
+        const actRes = await pool.query(
+          `select id::text as id, summary, kind as category, created_at::text as "createdAt"
+           from projexa.workflow_events
+           where team_id = $1
+           order by created_at desc, id desc
+           limit 6`,
+          [teamData.id],
+        );
+        const seen = new Set();
+        const deduped = [];
+        for (const row of actRes.rows) {
+          const key = row.summary.trim().toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          deduped.push(row);
+        }
+        activitySection = { available: true, items: deduped };
+      }
+
+      const stage = resolveStudentStage({ team: teamData, project: projectData });
+
+      return {
+        student: {
+          id: actor.id,
+          fullName: actor.fullName,
+          email: actor.email,
+          enrollment: actor.enrollment ?? null,
+          rollNumber: actor.rollNumber ?? null,
+          department: actor.department ?? null,
+          academicSession: actor.academicSession ?? null,
+          academicYear: actor.academicYear ?? null,
+          semester: actor.semester ?? null,
+          batch: actor.batch ?? null,
+        },
+        stage,
+        institutionDate,
+        team: { available: hasTeams, data: teamData },
+        project: { available: hasProjects, data: projectData },
+        progress: progressSection,
+        tasks: tasksSection,
+        approvals: {
+          available: approvalsAvailable,
+          pendingCount: approvalItems.length,
+          items: approvalItems,
+        },
+        milestone: milestoneSection,
+        meetings: meetingsSection,
+        activity: activitySection,
+      };
+    },
+  };
+}

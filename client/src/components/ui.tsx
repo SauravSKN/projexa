@@ -328,3 +328,79 @@ export function EmptyState({
     </Card>
   );
 }
+
+export function VerticalTickMeter({
+  label,
+  value,
+  ticks = 10,
+}: {
+  label: string;
+  value: number | null;
+  ticks?: number;
+}) {
+  const filled = value === null ? 0 : Math.round((Math.min(100, Math.max(0, value)) / 100) * ticks);
+  return (
+    <div className="space-y-1.5" aria-label={`${label}: ${value === null ? 'N/A' : `${value}%`}`}>
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-[var(--text-muted)]">{label}</span>
+        <span className="tabular-nums font-semibold text-[var(--text-ink)]">
+          {value === null ? 'N/A' : `${value}%`}
+        </span>
+      </div>
+      <div className="flex gap-1" role="presentation">
+        {Array.from({ length: ticks }, (_, idx) => (
+          <span
+            key={idx}
+            className={cn(
+              'h-3 flex-1 rounded-sm transition-colors',
+              idx < filled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--bg-subtle)]',
+            )}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function WeightedCompositionBar({
+  segments,
+}: {
+  segments: Array<{ key: string; label: string; weight: number; percent: number | null }>;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+        {segments.map((seg, idx) => {
+          const fillRatio = seg.percent === null ? 0 : Math.min(100, Math.max(0, seg.percent)) / 100;
+          const widthPct = seg.weight * fillRatio;
+          const color =
+            idx === 0
+              ? 'bg-[var(--accent-primary)]'
+              : idx === 1
+                ? 'bg-[#C77D4E]'
+                : 'bg-[#3D7A5A]';
+          return (
+            <div
+              key={seg.key}
+              style={{ width: `${widthPct}%` }}
+              className={cn('h-full transition-all', color)}
+              title={`${seg.label} (${seg.weight}% weight): ${seg.percent === null ? 'N/A' : `${seg.percent}%`}`}
+            />
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-3 gap-2 text-xs">
+        {segments.map((seg) => (
+          <div key={seg.key} className="rounded-md bg-[var(--bg-canvas)] px-2 py-1.5">
+            <p className="truncate text-[var(--text-muted)]">
+              {seg.label} ({seg.weight}%)
+            </p>
+            <p className="tabular-nums font-semibold text-[var(--text-ink)]">
+              {seg.percent === null ? 'N/A' : `${seg.percent}%`}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
