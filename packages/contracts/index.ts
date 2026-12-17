@@ -222,6 +222,8 @@ export interface StudentDashboardResponse {
       groupNumber: string | null;
       state: string;
       mentorName: string | null;
+      leaderName: string | null;
+      myResponsibilities: string[];
       memberCount: number;
     } | null;
   };
@@ -297,6 +299,148 @@ export interface UpdateStudentProfileInput {
   leadershipPreference?: LeadershipPreference | null;
   githubUrl?: string;
   portfolioUrl?: string;
+}
+
+export const RESPONSIBILITY_TAGS = [
+  'Frontend Development',
+  'Backend Development',
+  'Full-stack Development',
+  'UI/UX Design',
+  'Database Management',
+  'Testing and QA',
+  'Documentation',
+  'Research and Planning',
+  'Deployment and DevOps',
+] as const;
+
+export type LeadershipWillingness = 'yes' | 'no' | 'maybe';
+
+export type DirectoryAvailability =
+  | 'available'
+  | 'pending_invite'
+  | 'accepted_invite'
+  | 'on_team'
+  | 'ineligible';
+
+export interface DirectoryStudentItem {
+  id: string;
+  fullName: string;
+  email: string;
+  enrollment: string | null;
+  rollNumber: string | null;
+  department: string | null;
+  batch: string | null;
+  sessionId: string | null;
+  sessionCode: string | null;
+  sessionLabel: string | null;
+  academicYear: string | null;
+  semester: string | null;
+  technicalSkills: string[];
+  programmingLanguages: string[];
+  softSkills: string[];
+  experience: string;
+  interests: string;
+  leadershipPreference: LeadershipPreference | null;
+  githubUrl: string;
+  portfolioUrl: string;
+  hasAvatar: boolean;
+  avatarUrl: string | null;
+  profileCompleted: boolean;
+  availability: DirectoryAvailability;
+}
+
+export interface DirectoryListResponse {
+  items: DirectoryStudentItem[];
+  total: number;
+  page: number;
+  hasNext: boolean;
+  sessions: AcademicSessionOption[];
+  facets: {
+    departments: string[];
+    skills: string[];
+  };
+}
+
+export interface TeamInvitationItem {
+  id: string;
+  teamId: string;
+  teamName: string;
+  sessionId: string;
+  sessionLabel: string;
+  mentorId: string;
+  mentorName: string;
+  studentId: string;
+  studentName?: string;
+  studentEmail?: string;
+  enrollment?: string | null;
+  rollNumber?: string | null;
+  technicalSkills?: string[];
+  programmingLanguages?: string[];
+  state: 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired';
+  leadershipWillingness: LeadershipWillingness | null;
+  preferredResponsibilities: string[];
+  createdAt: string;
+  decidedAt: string | null;
+  expiresAt: string;
+  existingMembers?: Array<{ fullName: string; state: string }>;
+}
+
+export interface TeamMemberItem {
+  membershipId: string | null;
+  studentId: string;
+  fullName: string;
+  email: string;
+  enrollment: string | null;
+  rollNumber: string | null;
+  technicalSkills: string[];
+  programmingLanguages: string[];
+  isLeader: boolean;
+  leadershipWillingness: LeadershipWillingness | null;
+  preferredResponsibilities: string[];
+  assignedResponsibilities: string[];
+}
+
+export interface MentorTeamDetail {
+  id: string;
+  name: string;
+  sessionId: string;
+  sessionLabel: string;
+  department: string;
+  state: 'forming' | 'approved' | 'rejected';
+  groupNumber: string | null;
+  leaderId: string | null;
+  createdAt: string;
+  finalizedAt: string | null;
+  invitations: TeamInvitationItem[];
+  members: TeamMemberItem[];
+  readiness: {
+    acceptedCount: number;
+    minSize: number;
+    maxSize: number;
+    hasLeader: boolean;
+    canFinalize: boolean;
+    blockers: string[];
+  };
+}
+
+export interface StudentTeamWorkspaceResponse {
+  invitations: TeamInvitationItem[];
+  activeTeam: {
+    id: string;
+    name: string;
+    sessionId: string;
+    sessionLabel: string;
+    state: 'forming' | 'approved' | 'rejected';
+    groupNumber: string | null;
+    mentorName: string;
+    leaderId: string | null;
+    myPreferences: {
+      leadershipWillingness: LeadershipWillingness | null;
+      preferredResponsibilities: string[];
+    };
+    myResponsibilities: string[];
+    members: TeamMemberItem[];
+  } | null;
 }
 
 export interface MeProfileResponse {

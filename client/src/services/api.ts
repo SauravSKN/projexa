@@ -2,14 +2,19 @@ import { ApiError, createApi } from '../../../packages/api-client';
 import type {
   AcademicSessionOption,
   AuditEvent,
+  DirectoryListResponse,
+  DirectoryStudentItem,
   HealthResponse,
   ImportResult,
   ImportRow,
+  LeadershipWillingness,
   MeProfileResponse,
+  MentorTeamDetail,
   NewAccountInput,
   Profile,
   ProvisionedAccount,
   StudentDashboardResponse,
+  StudentTeamWorkspaceResponse,
   UpdateStudentAcademicsInput,
   UpdateStudentProfileInput,
   UserPage,
@@ -58,6 +63,46 @@ export const api = {
   adminAudit: (signal?: AbortSignal) => request<AuditEvent[]>('/admin/audit', { signal }),
 
   studentDashboard: (signal?: AbortSignal) => request<StudentDashboardResponse>('/student/dashboard', { signal }),
+  getStudentTeam: (signal?: AbortSignal) => request<StudentTeamWorkspaceResponse>('/student/team', { signal }),
+  respondToInvitation: (
+    invitationId: string,
+    body: {
+      decision: 'accepted' | 'declined';
+      leadershipWillingness?: LeadershipWillingness;
+      preferredResponsibilities?: string[];
+    },
+  ) => request<{ id: string; state: string }>(`/student/invitations/${invitationId}/respond`, { method: 'POST', body }),
+
+  mentorDirectory: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<DirectoryListResponse>(`/mentor/directory?${params.toString()}`, { signal }),
+  mentorStudentDetail: (id: string, signal?: AbortSignal) =>
+    request<DirectoryStudentItem>(`/mentor/directory/${id}`, { signal }),
+  mentorTeams: (signal?: AbortSignal) => request<MentorTeamDetail[]>('/mentor/teams', { signal }),
+  mentorCreateTeam: (body: { sessionId: string; name: string; studentIds?: string[] }) =>
+    request<MentorTeamDetail>('/mentor/teams', { method: 'POST', body }),
+  mentorInviteStudent: (teamId: string, studentId: string) =>
+    request<{ invited: boolean }>(`/mentor/teams/${teamId}/invitations`, { method: 'POST', body: { studentId } }),
+  mentorManageInvitation: (teamId: string, studentId: string, operation: 'cancel' | 'resend') =>
+    request<{ state: string }>(`/mentor/teams/${teamId}/invitations/${studentId}`, {
+      method: 'POST',
+      body: { operation },
+    }),
+  mentorAppointLeader: (teamId: string, studentId: string) =>
+    request<{ teamId: string; leaderId: string }>(`/mentor/teams/${teamId}/leader`, {
+      method: 'POST',
+      body: { studentId },
+    }),
+  mentorAssignResponsibilities: (teamId: string, studentId: string, responsibilities: string[]) =>
+    request<{ teamId: string; studentId: string; responsibilities: string[] }>(
+      `/mentor/teams/${teamId}/members/${studentId}/responsibilities`,
+      { method: 'PUT', body: { responsibilities } },
+    ),
+  mentorFinalizeTeam: (teamId: string) =>
+    request<{ id: string; name: string; groupNumber: string; state: string }>(`/mentor/teams/${teamId}/finalize`, {
+      method: 'POST',
+      body: {},
+    }),
+
   getMyProfile: (signal?: AbortSignal) => request<MeProfileResponse>('/me/profile', { signal }),
   updateMyProfile: (body: UpdateStudentProfileInput) =>
     request<MeProfileResponse>('/me/profile', { method: 'PATCH', body }),
