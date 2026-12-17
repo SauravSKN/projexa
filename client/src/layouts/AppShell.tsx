@@ -58,12 +58,17 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
 };
 
 export function AppShell() {
-  const { current, setUser } = useSession();
+  const { current, setUser, hasAvatar, avatarVersion } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
   const [compact, setCompact] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarLoadFailed(false);
+  }, [avatarVersion, hasAvatar]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -214,8 +219,31 @@ export function AppShell() {
             {user.department && <span className="hidden text-xs text-[var(--text-muted)] sm:inline">{user.department}</span>}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <span className="hidden text-sm font-medium text-[var(--text-ink)] sm:inline">{user.fullName}</span>
+            {user.role === 'student' ? (
+              <Link
+                to="/student/profile"
+                aria-label="Open my student profile"
+                title="Open my profile"
+                className="inline-flex rounded-full ring-offset-2 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+              >
+                {hasAvatar && !avatarLoadFailed ? (
+                  <img
+                    src={`/api/v1/me/profile/avatar?v=${avatarVersion}`}
+                    alt={user.fullName}
+                    onError={() => setAvatarLoadFailed(true)}
+                    className="h-8 w-8 rounded-full border border-[var(--border-strong)] object-cover"
+                  />
+                ) : (
+                  <Avatar name={user.fullName} />
+                )}
+              </Link>
+            ) : (
+              <span aria-label={`${user.fullName} (${roleLabels[user.role]})`} className="inline-flex rounded-full">
+                <Avatar name={user.fullName} />
+              </span>
+            )}
           </div>
         </header>
 

@@ -13,6 +13,9 @@ interface SessionContextValue {
   current: SessionState;
   setUser: (user: Profile | null) => void;
   refresh: () => Promise<void>;
+  hasAvatar: boolean;
+  avatarVersion: number;
+  setAvatarState: (hasAvatar: boolean) => void;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -23,13 +26,29 @@ export function homePathFor(role: Role): string {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<SessionState>({ state: 'loading', user: null });
+  const [hasAvatar, setHasAvatar] = useState(false);
+  const [avatarVersion, setAvatarVersion] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
       const user = await api.session();
       setCurrent({ state: 'ready', user });
+      if (user.role === 'student' && !user.mustChangePassword) {
+        api
+          .getMyProfile()
+          .then((res) => {
+            setHasAvatar(Boolean(res.studentProfile?.hasAvatar));
+            setAvatarVersion((v) => v + 1);
+          })
+          .catch(() => {
+            setHasAvatar(false);
+          });
+      } else {
+        setHasAvatar(false);
+      }
     } catch {
       setCurrent({ state: 'anonymous', user: null });
+      setHasAvatar(false);
     }
   }, []);
 
@@ -39,10 +58,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const setUser = useCallback((user: Profile | null) => {
     setCurrent(user ? { state: 'ready', user } : { state: 'anonymous', user: null });
+    if (user?.role === 'student' && !user.mustChangePassword) {
+      api
+        .getMyProfile()
+        .then((res) => {
+          setHasAvatar(Boolean(res.studentProfile?.hasAvatar));
+          setAvatarVersion((v) => v + 1);
+        })
+        .catch(() => {
+          setHasAvatar(false);
+        });
+    } else {
+      setHasAvatar(false);
+    }
+  }, []);
+
+  const setAvatarState = useCallback((nextHasAvatar: boolean) => {
+    setHasAvatar(nextHasAvatar);
+    setAvatarVersion((v) => v + 1);
   }, []);
 
   return (
-    <SessionContext.Provider value={{ current, setUser, refresh }}>
+    <SessionContext.Provider value={{ current, setUser, refresh, hasAvatar, avatarVersion, setAvatarState }}>
       {children}
     </SessionContext.Provider>
   );

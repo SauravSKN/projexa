@@ -14,6 +14,7 @@ import {
   Select,
   Textarea,
 } from '../components/ui';
+import { useSession } from '../features/auth/session';
 import { api, messageFor } from '../services/api';
 
 function parseTagInput(raw: string): string[] {
@@ -32,6 +33,7 @@ function parseTagInput(raw: string): string[] {
 }
 
 export function StudentProfilePage() {
+  const { setAvatarState } = useSession();
   const [data, setData] = useState<MeProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -135,6 +137,7 @@ export function StudentProfilePage() {
       const updated = await api.uploadProfileAvatar(file);
       setData(updated);
       setAvatarVersion((v) => v + 1);
+      setAvatarState(true);
       setSaveSuccess('Profile photograph updated.');
     } catch (err) {
       setSaveError(messageFor(err));
@@ -151,6 +154,7 @@ export function StudentProfilePage() {
       const updated = await api.removeProfileAvatar();
       setData(updated);
       setAvatarVersion((v) => v + 1);
+      setAvatarState(false);
       setSaveSuccess('Profile photograph removed.');
     } catch (err) {
       setSaveError(messageFor(err));
