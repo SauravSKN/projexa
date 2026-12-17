@@ -26,6 +26,14 @@
   - **Editable personal & technical fields:** Technical skills, programming languages, soft skills (deduplicated, max 20 items), experience (<=1500), interests (<=1000), leadership preference, safe `http(s)` GitHub/Portfolio links, and PNG/JPEG/WebP avatar (<=2 MB, magic-byte validated).
   - **Storage & Directory Boundary:** Local disk private storage (`.local-dev/storage`) in dev/test; hosted Supabase Storage remains unverified. Stored profile fields are ready for future Mentor Student Directory discovery.
 
+## Phase 03.3 (Implemented)
+
+- **Profile Circle Navigation (`AppShell.tsx`, `session.tsx`):** Circular top-right avatar (uploaded photo or initials fallback) navigates students directly to `/student/profile` and updates live on upload/removal.
+- **Mentor Student Directory (`GET /api/v1/mentor/directory*`, `MentorStudentDirectoryPage`):** Search/filter students by name, enrollment, roll, email, skills, department, session, and availability (`available`, `pending_invite`, `accepted_invite`, `on_team`, `ineligible`), including students without completed profiles.
+- **Mentor Draft Teams, Roles & Finalization (`/mentor/teams*`, `MentorTeamsPage`):** Create draft teams, send/cancel/resend invitations, review student preferences, appoint 1 Team Leader, assign responsibilities from `RESPONSIBILITY_TAGS`, and transactionally finalize 2–4 accepted students with unique `group_number`.
+- **Student Team Workspace & Preferences (`/student/team`, `/student/invitations/:id/respond`, `StudentTeamPage`):** View pending invitations, accept with `yes`/`no`/`maybe` leadership willingness and preferred responsibilities, decline invitations, and view finalized team roster & assigned responsibilities.
+- **Student Dashboard Integration:** Real team overview, pending invitation counts/links, leader name, assigned responsibilities, and accurate stage resolution (`no_team`, `team_pending`, `needs_project`).
+
 ## Planned Modules (Subsequent Phases)
 
 - **Academic Sessions UI & Audit Viewer:** Admin academic session CRUD and audit log viewer.

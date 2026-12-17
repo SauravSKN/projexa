@@ -273,8 +273,18 @@ export function StudentDashboardPage() {
                 <dd className="font-medium text-[var(--text-ink)]">{team.data.mentorName ?? 'Not assigned'}</dd>
               </div>
               <div>
+                <dt className="text-xs text-[var(--text-muted)]">Team Leader</dt>
+                <dd className="font-medium text-[var(--text-ink)]">{team.data.leaderName ?? 'Pending'}</dd>
+              </div>
+              <div>
                 <dt className="text-xs text-[var(--text-muted)]">Members</dt>
                 <dd className="tabular-nums font-medium text-[var(--text-ink)]">{team.data.memberCount}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[var(--text-muted)]">My Responsibilities</dt>
+                <dd className="font-medium text-[var(--text-ink)]">
+                  {team.data.myResponsibilities.length > 0 ? team.data.myResponsibilities.join(', ') : 'None assigned'}
+                </dd>
               </div>
             </dl>
           )}
@@ -396,7 +406,9 @@ export function StudentDashboardPage() {
             <ul className="divide-y divide-[var(--border-warm)] text-sm">
               {approvals.items.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-2 py-2">
-                  <span className="truncate font-medium text-[var(--text-ink)]">{item.title}</span>
+                  <Link to="/student/project" className="truncate font-medium text-[var(--accent-primary)] hover:underline">
+                    {item.title}
+                  </Link>
                   <Badge tone="accent">{item.status.replace('_', ' ')}</Badge>
                 </li>
               ))}

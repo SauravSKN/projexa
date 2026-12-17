@@ -51,23 +51,53 @@ export function createStudentDashboardService(pool) {
 
       let teamData = null;
       if (hasTeams) {
-        const teamRes = await pool.query(
+        const finalizedRes = await pool.query(
           `select
              t.id,
              t.name,
              t.group_number as "groupNumber",
              t.state::text as state,
              m.full_name as "mentorName",
+             l.full_name as "leaderName",
+             coalesce(tm.responsibilities, '[]'::jsonb) as "myResponsibilities",
              (select count(*)::int from projexa.team_memberships tm2 where tm2.team_id = t.id and tm2.ended_at is null) as "memberCount"
            from projexa.team_memberships tm
            join projexa.teams t on t.id = tm.team_id
            left join projexa.profiles m on m.id = t.mentor_id
+           left join projexa.profiles l on l.id = t.leader_id
            where tm.student_id = $1 and tm.ended_at is null and t.state::text <> 'rejected'
            order by tm.joined_at desc
            limit 1`,
           [actor.id],
         );
-        teamData = teamRes.rows[0] ?? null;
+        teamData = finalizedRes.rows[0] ?? null;
+
+        if (!teamData && tables.has('team_invitations')) {
+          const formingRes = await pool.query(
+            `select
+               t.id,
+               t.name,
+               t.group_number as "groupNumber",
+               t.state::text as state,
+               m.full_name as "mentorName",
+               l.full_name as "leaderName",
+               coalesce(i.assigned_responsibilities, '[]'::jsonb) as "myResponsibilities",
+               (select count(*)::int from projexa.team_invitations i2 where i2.team_id = t.id and i2.state = 'accepted') as "memberCount"
+             from projexa.team_invitations i
+             join projexa.teams t on t.id = i.team_id
+             left join projexa.profiles m on m.id = t.mentor_id
+             left join projexa.profiles l on l.id = t.leader_id
+             where i.student_id = $1 and i.state = 'accepted' and t.state::text = 'forming'
+             order by i.decided_at desc
+             limit 1`,
+            [actor.id],
+          );
+          teamData = formingRes.rows[0] ?? null;
+        }
+
+        if (teamData) {
+          teamData.myResponsibilities = Array.isArray(teamData.myResponsibilities) ? teamData.myResponsibilities : [];
+        }
       }
 
       let projectData = null;

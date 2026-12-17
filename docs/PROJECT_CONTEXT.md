@@ -17,7 +17,9 @@ PROJEXA manages the complete lifecycle of faculty-supervised academic projects f
 - **No public registration:** Only Admin creates accounts with 24-hour temporary passwords requiring change on first login.
 - **Official academic records:** Admin alone manages Student enrollment numbers, roll numbers, department, academic session, semester, and batch; students cannot modify these fields.
 - **Institutional timezone:** `Asia/Kolkata` for calendar dates; `timestamptz` for all instants.
-- **Consent-based team formation:** Mentors propose teams and invite eligible students; students accept/decline; mentors finalize teams of 2–4 accepted students. Direct student allocation is retired.
+- **Consent-based team formation:** Mentors propose teams and invite eligible students; students accept/decline with advisory leadership willingness (`yes` / `no` / `maybe`) and preferred responsibilities; mentors appoint one Team Leader, assign official responsibilities, and finalize teams of 2–4 accepted students. Direct student allocation and student-created teams are excluded.
+- **General vs. team preferences:** General `leadershipPreference` in `student_profiles` only prefills the invitation acceptance form; team-specific preferences are stored per invitation and never overwrite or get overwritten by later profile edits.
+- **Header profile circle:** Top-right avatar navigates students directly to `/student/profile` without a dropdown menu.
 - **Immutable academic history:** Submitted proposal versions, evidence versions, reviews, attendance corrections, calculation snapshots, and audit events are append-only.
 - **Provisional 40/40/20 evaluation:** 40% certified task points, 40% verified evidence, 20% eligible attendance. Zero denominators render `N/A` without weight redistribution.
 - **Student Dashboard boundaries (Phase 03.1):** `GET /api/v1/student/dashboard` aggregates authorized student, team, project, task, approval, milestone, meeting/attendance, and activity data when those workflow tables exist, returning truthful `unavailable` states without fabricated metrics for modules scheduled in later phases.

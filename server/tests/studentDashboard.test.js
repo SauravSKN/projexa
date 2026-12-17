@@ -48,7 +48,7 @@ test('student dashboard requires student role and returns truthful unavailable b
     const d = res.body.data;
     assert.equal(d.student.email, 'student1@projexa.local');
     assert.equal(d.stage, 'no_team');
-    assert.equal(d.team.available, false);
+    assert.equal(d.team.available, true);
     assert.equal(d.team.data, null);
     assert.equal(d.project.available, false);
     assert.equal(d.progress.available, false);
@@ -114,24 +114,10 @@ test('resolveStudentStage transitions accurately across all lifecycle stages', (
 test('student dashboard isolates team data, computes overdue excluding completed tasks, and aggregates real workflow tables', async () => {
   const { pool, app } = await setup();
   try {
-    // Create temporary workflow tables in test PGlite to verify integrated aggregation path
+    // Create temporary project/task/meeting tables in test PGlite (teams & workflow_events exist from 0004)
     const client = await pool.connect();
     try {
       await client.exec(`
-        create table projexa.teams (
-          id uuid primary key default gen_random_uuid(),
-          name text not null,
-          group_number text,
-          state text not null,
-          mentor_id uuid references projexa.profiles(id)
-        );
-        create table projexa.team_memberships (
-          id uuid primary key default gen_random_uuid(),
-          team_id uuid references projexa.teams(id),
-          student_id uuid references projexa.profiles(id),
-          joined_at timestamptz not null default now(),
-          ended_at timestamptz
-        );
         create table projexa.projects (
           id uuid primary key default gen_random_uuid(),
           team_id uuid references projexa.teams(id),
@@ -167,13 +153,6 @@ test('student dashboard isolates team data, computes overdue excluding completed
           student_id uuid references projexa.profiles(id),
           status text not null
         );
-        create table projexa.workflow_events (
-          id bigserial primary key,
-          team_id uuid references projexa.teams(id),
-          summary text not null,
-          kind text not null,
-          created_at timestamptz not null default now()
-        );
       `);
     } finally {
       client.release();
@@ -182,10 +161,11 @@ test('student dashboard isolates team data, computes overdue excluding completed
     const s1Row = (await pool.query(`select id from projexa.profiles where email = 'student1@projexa.local'`)).rows[0];
     const s2Row = (await pool.query(`select id from projexa.profiles where email = 'student2@projexa.local'`)).rows[0];
     const m1Row = (await pool.query(`select id from projexa.profiles where email = 'mentor1@projexa.local'`)).rows[0];
+    const sessRow = (await pool.query(`select id from projexa.academic_sessions limit 1`)).rows[0];
 
-    const t1 = (await pool.query(`insert into projexa.teams(name, group_number, state, mentor_id) values('Alpha Team', 'G-01', 'approved', $1) returning id`, [m1Row.id])).rows[0].id;
-    const t2 = (await pool.query(`insert into projexa.teams(name, group_number, state, mentor_id) values('Beta Team', 'G-02', 'approved', $1) returning id`, [m1Row.id])).rows[0].id;
-    await pool.query(`insert into projexa.team_memberships(team_id, student_id) values($1, $2), ($3, $4)`, [t1, s1Row.id, t2, s2Row.id]);
+    const t1 = (await pool.query(`insert into projexa.teams(session_id, name, group_number, state, mentor_id, leader_id) values($1, 'Alpha Team', 'G-01', 'approved', $2, $3) returning id`, [sessRow.id, m1Row.id, s1Row.id])).rows[0].id;
+    const t2 = (await pool.query(`insert into projexa.teams(session_id, name, group_number, state, mentor_id, leader_id) values($1, 'Beta Team', 'G-02', 'approved', $2, $3) returning id`, [sessRow.id, m1Row.id, s2Row.id])).rows[0].id;
+    await pool.query(`insert into projexa.team_memberships(team_id, session_id, student_id, slot) values($1, $2, $3, 1), ($4, $2, $5, 1)`, [t1, sessRow.id, s1Row.id, t2, s2Row.id]);
 
     const p1 = (await pool.query(`insert into projexa.projects(team_id, title, state) values($1, 'Smart Attendance', 'approved') returning id`, [t1])).rows[0].id;
     await pool.query(`insert into projexa.projects(team_id, title, state) values($1, 'Secret Beta Project', 'approved')`, [t2]);
