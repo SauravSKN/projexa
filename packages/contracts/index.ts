@@ -232,9 +232,13 @@ export interface StudentDashboardResponse {
     available: boolean;
     data: {
       id: string;
+      projectCode?: string | null;
       title: string;
       state: string;
       completionState: string | null;
+      currentVersionNumber?: number | null;
+      openModificationState?: string | null;
+      latestFeedback?: string | null;
     } | null;
   };
   progress: {
@@ -537,7 +541,7 @@ export interface StudentTeamWorkspaceResponse {
   } | null;
 }
 
-export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates';
+export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project';
 export type NotificationPriority = 'normal' | 'important' | 'urgent';
 
 export interface NotificationItem {
@@ -652,6 +656,172 @@ export interface NotificationsResponse {
 export interface MeProfileResponse {
   profile: Profile;
   studentProfile: StudentProfileDetails | null;
+}
+
+export interface ProposalContent {
+  title: string;
+  domain: string;
+  abstract: string;
+  problem: string;
+  objectives: string;
+  solution: string;
+  technology: string;
+  scope: string;
+  outcomes: string;
+}
+
+export interface ProjectAttachmentItem {
+  id: string;
+  filename: string;
+  contentType: string;
+  bytes: number;
+  createdAt?: string;
+  downloadUrl: string;
+}
+
+export interface SimilarityMatchItem {
+  projectId: string | null;
+  projectCode: string | null;
+  title: string;
+  match: 'exact' | 'similar';
+  score: number;
+}
+
+export interface ProjectVersionItem {
+  id: string;
+  number: number;
+  modificationId: string | null;
+  proposal: ProposalContent;
+  similarTopics: SimilarityMatchItem[];
+  groupNumber: string;
+  submittedByName: string;
+  submittedAt: string;
+  decision: 'approved' | 'corrections' | 'rejected' | null;
+  feedback: string | null;
+  reviewedAt: string | null;
+  reviewerName: string | null;
+  isApproved: boolean;
+  isPending: boolean;
+  attachments: ProjectAttachmentItem[];
+}
+
+export interface ProjectModificationItem {
+  id: string;
+  baseVersionId: string;
+  reason: string;
+  state: 'draft' | 'awaiting_review' | 'corrections' | 'rejected' | 'approved' | 'withdrawn';
+  revision: number;
+  proposedProposal: ProposalContent;
+  changedFields: string[];
+  openedByName: string;
+  submittedByName: string | null;
+  submittedAt: string | null;
+  reviewedByName: string | null;
+  reviewFeedback: string | null;
+  reviewedAt: string | null;
+  openedAt: string;
+  resolvedAt: string | null;
+}
+
+export interface ProjectActivityItem {
+  id: string;
+  kind: string;
+  summary: string;
+  actorName: string | null;
+  createdAt: string;
+}
+
+export type ProjectLifecycleState = 'draft' | 'awaiting_review' | 'corrections' | 'rejected' | 'approved';
+
+export interface ProjectDetail {
+  id: string;
+  projectCode: string;
+  teamId: string;
+  teamName: string;
+  groupNumber: string | null;
+  department: string;
+  sessionId: string;
+  sessionLabel: string;
+  mentorName: string;
+  mentorEmail: string;
+  state: ProjectLifecycleState;
+  title: string;
+  approvedVersionId: string | null;
+  pendingVersionId: string | null;
+  openModificationId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  draft: {
+    revision: number;
+    proposal: Partial<ProposalContent>;
+    updatedAt: string;
+    updatedByName: string;
+    attachments: ProjectAttachmentItem[];
+  } | null;
+  approvedVersion: ProjectVersionItem | null;
+  pendingVersion: ProjectVersionItem | null;
+  versions: ProjectVersionItem[];
+  openModification: ProjectModificationItem | null;
+  modificationHistory: ProjectModificationItem[];
+  similarity: SimilarityMatchItem[];
+  activity: ProjectActivityItem[];
+  readiness?: {
+    isReady: boolean;
+    blockers: string[];
+    memberCount: number;
+  };
+}
+
+export interface StudentProjectWorkspaceResponse {
+  eligible: boolean;
+  isLeader: boolean;
+  team?: {
+    id: string;
+    name: string;
+    groupNumber: string | null;
+    sessionId: string;
+    sessionLabel: string;
+    department: string;
+    mentorName: string;
+    mentorEmail: string;
+  };
+  readiness: {
+    isReady: boolean;
+    blockers: string[];
+    memberCount: number;
+  };
+  project: ProjectDetail | null;
+}
+
+export interface MentorProjectsResponse {
+  items: ProjectDetail[];
+  counts: {
+    total: number;
+    pendingProposalReviews: number;
+    pendingModificationReviews: number;
+    totalPendingReviews: number;
+    approved: number;
+    corrections: number;
+  };
+}
+
+export interface AdminProjectsMonitoringResponse {
+  stats: {
+    validFinalizedTeams: number;
+    teamsWithoutProposal: number;
+    draftProposals: number;
+    pendingReviews: number;
+    correctionsRequested: number;
+    rejectedProposals: number;
+    approvedProjects: number;
+    pendingModifications: number;
+  };
+  items: ProjectDetail[];
+  facets: {
+    mentors: Array<{ id: string; fullName: string }>;
+    departments: string[];
+    sessions: AcademicSessionOption[];
+  };
 }
 
 export type ApiEnvelope<T> =

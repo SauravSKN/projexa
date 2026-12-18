@@ -9,6 +9,8 @@ import { adminTeamsRoutes } from './modules/admin/adminTeamsRoutes.js';
 import { createAdminTeamsService } from './modules/admin/adminTeamsService.js';
 import { notificationRoutes } from './modules/notifications/notificationRoutes.js';
 import { createNotificationService } from './modules/notifications/notificationService.js';
+import { projectRoutes } from './modules/projects/projectRoutes.js';
+import { createProjectService } from './modules/projects/projectService.js';
 import { studentDashboardRoutes } from './modules/studentDashboard/dashboardRoutes.js';
 import { createStudentDashboardService } from './modules/studentDashboard/dashboardService.js';
 import { createStudentDirectory } from './modules/teams/studentDirectory.js';
@@ -42,6 +44,9 @@ export function createApp({ pool, identity, config, storage = null }) {
       return next(new ApiError(403, 'ORIGIN_MISMATCH', 'Request origin is not permitted.'));
     }
     if (req.path === '/me/profile/avatar' && req.method === 'PUT') {
+      return next();
+    }
+    if (/^\/projects\/[^/]+\/documents$/.test(req.path) && req.method === 'POST') {
       return next();
     }
     if (!req.is('application/json') && req.headers['content-length'] && req.headers['content-length'] !== '0') {
@@ -93,6 +98,9 @@ export function createApp({ pool, identity, config, storage = null }) {
 
   const adminTeamsService = createAdminTeamsService(pool);
   app.use('/api/v1', adminTeamsRoutes(adminTeamsService, access));
+
+  const projectService = createProjectService(pool, storage);
+  app.use('/api/v1', projectRoutes(projectService, access));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 

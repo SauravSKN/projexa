@@ -2,6 +2,7 @@ import { ApiError, createApi } from '../../../packages/api-client';
 import type {
   AcademicSessionOption,
   AdminAuditHistoryResponse,
+  AdminProjectsMonitoringResponse,
   AdminTeamsMonitoringResponse,
   AuditEvent,
   DirectoryListResponse,
@@ -11,12 +12,17 @@ import type {
   ImportRow,
   LeadershipWillingness,
   MeProfileResponse,
+  MentorProjectsResponse,
   MentorTeamDetail,
   NewAccountInput,
   NotificationsResponse,
   Profile,
+  ProjectDetail,
+  ProposalContent,
   ProvisionedAccount,
+  SimilarityMatchItem,
   StudentDashboardResponse,
+  StudentProjectWorkspaceResponse,
   StudentTeamWorkspaceResponse,
   TeammateProfileDetail,
   UpdateStudentAcademicsInput,
@@ -161,4 +167,84 @@ export const api = {
     }
     return json.data;
   },
+
+  // Phase 03.4: Project Proposal & Management
+  studentProject: (signal?: AbortSignal) => request<StudentProjectWorkspaceResponse>('/student/project', { signal }),
+  studentTitleSimilarity: (title: string, signal?: AbortSignal) =>
+    request<{ matches: SimilarityMatchItem[] }>(`/student/project/similarity?title=${encodeURIComponent(title)}`, {
+      signal,
+    }),
+  studentSaveProjectDraft: (body: { revision?: number; proposal: Partial<ProposalContent> }) =>
+    request<ProjectDetail>('/student/project/draft', { method: 'PUT', body }),
+  studentSubmitProposal: (projectId: string, revision: number) =>
+    request<{ projectId: string; versionId: string; versionNumber: number; state: string }>(
+      `/student/project/${projectId}/submit`,
+      { method: 'POST', body: { revision } },
+    ),
+  uploadProjectDocument: async (
+    projectId: string,
+    file: File,
+    revision: number,
+  ): Promise<{ id: string; filename: string; revision: number }> => {
+    const res = await fetch(`/api/v1/projects/${projectId}/documents`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'X-Filename': file.name,
+        'X-Draft-Revision': String(revision),
+      },
+      body: file,
+    });
+    const json = (await res.json().catch(() => null)) as
+      | { success: true; data: { id: string; filename: string; revision: number } }
+      | { success: false; error: { code: string; message: string } }
+      | null;
+    if (json && !json.success) {
+      throw new ApiError(res.status, json.error.code, json.error.message);
+    }
+    if (!res.ok || !json?.success) {
+      throw new ApiError(res.status, 'API_ERROR', 'Unable to upload project document.');
+    }
+    return json.data;
+  },
+  detachProjectDocument: (projectId: string, docId: string, revision: number) =>
+    request<{ removed: boolean; revision: number }>(`/projects/${projectId}/documents/${docId}`, {
+      method: 'DELETE',
+      body: { revision },
+    }),
+  studentSaveModificationDraft: (
+    projectId: string,
+    body: { reason: string; proposal: Partial<ProposalContent>; revision?: number },
+  ) =>
+    request<{ modificationId: string; revision: number; state: string }>(
+      `/student/project/${projectId}/modifications/draft`,
+      { method: 'PUT', body },
+    ),
+  studentSubmitModification: (projectId: string, modId: string, revision: number) =>
+    request<{ modificationId: string; state: string; changedFields: string[] }>(
+      `/student/project/${projectId}/modifications/${modId}/submit`,
+      { method: 'POST', body: { revision } },
+    ),
+  mentorProjects: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<MentorProjectsResponse>(`/mentor/projects?${params.toString()}`, { signal }),
+  mentorReviewProposal: (
+    projectId: string,
+    body: { versionId: string; decision: 'approved' | 'corrections' | 'rejected'; feedback?: string },
+  ) =>
+    request<{ projectId: string; versionId: string; decision: string; state: string }>(
+      `/mentor/projects/${projectId}/review`,
+      { method: 'POST', body },
+    ),
+  mentorReviewModification: (
+    projectId: string,
+    modId: string,
+    body: { decision: 'approved' | 'corrections' | 'rejected'; feedback?: string },
+  ) =>
+    request<{ modificationId: string; decision: string; newVersionId: string | null }>(
+      `/mentor/projects/${projectId}/modifications/${modId}/review`,
+      { method: 'POST', body },
+    ),
+  adminProjectsMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminProjectsMonitoringResponse>(`/admin/projects?${params.toString()}`, { signal }),
 };

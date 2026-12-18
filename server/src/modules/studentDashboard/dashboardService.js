@@ -103,16 +103,41 @@ export function createStudentDashboardService(pool) {
 
       let projectData = null;
       if (hasProjects && teamData) {
+        const hasVersions = tables.has('project_versions') && tables.has('project_reviews') && tables.has('project_modifications');
         const projRes = await pool.query(
-          `select
-             p.id,
-             coalesce(p.title, t.name) as title,
-             p.state::text as state,
-             p.completion_state::text as "completionState"
-           from projexa.projects p
-           join projexa.teams t on t.id = p.team_id
-           where p.team_id = $1
-           limit 1`,
+          hasVersions
+            ? `select
+                 p.id,
+                 p.project_code as "projectCode",
+                 coalesce(av.proposal->>'title', pv.proposal->>'title', p.title, t.name) as title,
+                 p.state::text as state,
+                 p.completion_state::text as "completionState",
+                 coalesce(av.number, pv.number) as "currentVersionNumber",
+                 pm.state as "openModificationState",
+                 (
+                   select pr.feedback
+                   from projexa.project_versions v2
+                   join projexa.project_reviews pr on pr.version_id = v2.id
+                   where v2.project_id = p.id
+                   order by v2.number desc
+                   limit 1
+                 ) as "latestFeedback"
+               from projexa.projects p
+               join projexa.teams t on t.id = p.team_id
+               left join projexa.project_versions av on av.id = p.approved_version_id
+               left join projexa.project_versions pv on pv.id = p.pending_version_id
+               left join projexa.project_modifications pm on pm.id = p.open_modification_id
+               where p.team_id = $1
+               limit 1`
+            : `select
+                 p.id,
+                 coalesce(p.title, t.name) as title,
+                 p.state::text as state,
+                 p.completion_state::text as "completionState"
+               from projexa.projects p
+               join projexa.teams t on t.id = p.team_id
+               where p.team_id = $1
+               limit 1`,
           [teamData.id],
         );
         projectData = projRes.rows[0] ?? null;

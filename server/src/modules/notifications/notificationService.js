@@ -16,9 +16,14 @@ export function resolveNotificationMeta(eventType) {
   if (type.startsWith('ACCOUNT_')) category = 'account';
   else if (type.startsWith('ACADEMIC_')) category = 'academic_updates';
   else if (type.startsWith('TEAM_REQUEST_')) category = 'student_requests';
+  else if (type.startsWith('PROPOSAL_') || type.startsWith('MODIFICATION_')) category = 'project';
 
   let priority = 'normal';
-  if (['TEAM_MEMBER_REMOVED', 'TEAM_INCOMPLETE', 'ACCOUNT_DEACTIVATED'].includes(type)) {
+  if (
+    ['TEAM_MEMBER_REMOVED', 'TEAM_INCOMPLETE', 'ACCOUNT_DEACTIVATED', 'PROPOSAL_REJECTED', 'MODIFICATION_REJECTED'].includes(
+      type,
+    )
+  ) {
     priority = 'urgent';
   } else if (
     [
@@ -30,6 +35,13 @@ export function resolveNotificationMeta(eventType) {
       'TEAM_REQUEST_SUBMITTED',
       'TEAM_REQUEST_APPROVED',
       'TEAM_REQUEST_REJECTED',
+      'PROPOSAL_SUBMITTED',
+      'PROPOSAL_RESUBMITTED',
+      'PROPOSAL_CORRECTIONS_REQUESTED',
+      'PROPOSAL_APPROVED',
+      'MODIFICATION_SUBMITTED',
+      'MODIFICATION_CORRECTIONS_REQUESTED',
+      'MODIFICATION_APPROVED',
     ].includes(type)
   ) {
     priority = 'important';
@@ -84,7 +96,7 @@ export function createNotificationService(pool) {
       const safePage = Math.max(1, Number(page) || 1);
       const safeSize = Math.min(50, Math.max(1, Number(pageSize) || 20));
       const offset = (safePage - 1) * safeSize;
-      const validCategories = ['team', 'student_requests', 'account', 'academic_updates'];
+      const validCategories = ['team', 'student_requests', 'account', 'academic_updates', 'project'];
       const safeCategory = validCategories.includes(category) ? category : '';
       const where = `
         where recipient_id = $1
