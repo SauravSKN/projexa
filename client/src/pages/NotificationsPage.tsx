@@ -11,6 +11,7 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   student_requests: 'Student Requests',
   account: 'Account',
   academic_updates: 'Academic Updates',
+  project: 'Project',
 };
 
 const PRIORITY_META: Record<NotificationPriority, { label: string; tone: 'neutral' | 'accent' | 'danger' }> = {
@@ -157,6 +158,7 @@ export function NotificationsPage() {
           >
             <option value="">All categories</option>
             <option value="team">Team</option>
+            <option value="project">Project</option>
             <option value="student_requests">Student Requests</option>
             <option value="account">Account</option>
             <option value="academic_updates">Academic Updates</option>

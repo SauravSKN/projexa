@@ -8,6 +8,7 @@ import { AdminTeamsPage } from './pages/AdminTeamsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
+import { MentorReviewInboxPage } from './pages/MentorReviewInboxPage';
 import { MentorStudentDirectoryPage } from './pages/MentorStudentDirectoryPage';
 import { MentorTeamsPage } from './pages/MentorTeamsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -72,7 +73,7 @@ export function App() {
             <Route path="home" element={<WorkspacePlaceholderPage title="Mentor Home" description="Supervision overview, pending reviews, and team attention indicators." />} />
             <Route path="students" element={<MentorStudentDirectoryPage />} />
             <Route path="teams" element={<MentorTeamsPage />} />
-            <Route path="reviews" element={<WorkspacePlaceholderPage title="Review Inbox" description="Pending proposals, tasks, evidence, milestones, and final reviews." />} />
+            <Route path="reviews" element={<MentorReviewInboxPage />} />
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Meetings, attendance recording, and academic calendar." />} />
             <Route path="evaluation" element={<WorkspacePlaceholderPage title="Evaluation & Reports" description="Provisional progress analytics and mentor-scoped exports." />} />
             <Route path="profile" element={<AccountProfilePage />} />

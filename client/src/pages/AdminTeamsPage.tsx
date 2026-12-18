@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Eye, History, ShieldCheck, UsersRound } from 'lucide-react';
+import { AlertTriangle, Eye, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
 import type {
   AdminAuditHistoryResponse,
+  AdminProjectsMonitoringResponse,
   AdminTeamOverviewItem,
   AdminTeamsMonitoringResponse,
+  ProjectDetail,
 } from '../../../packages/contracts';
 import {
   Badge,
@@ -18,7 +20,7 @@ import {
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
 
-type AdminTab = 'teams' | 'unassigned' | 'incomplete' | 'audit';
+type AdminTab = 'teams' | 'projects' | 'unassigned' | 'incomplete' | 'audit';
 
 const ALLOCATION_LABELS: Record<string, { label: string; tone: 'neutral' | 'accent' | 'danger' | 'success' }> = {
   no_team: { label: 'No team', tone: 'neutral' },
@@ -51,6 +53,12 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
   const [auditData, setAuditData] = useState<AdminAuditHistoryResponse | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState('');
+
+  // Projects monitoring
+  const [projectsData, setProjectsData] = useState<AdminProjectsMonitoringResponse | null>(null);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsError, setProjectsError] = useState('');
+  const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
 
   const loadMonitoring = useCallback(
     (signal?: AbortSignal) => {
@@ -115,6 +123,39 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
     return () => controller.abort();
   }, [tab, loadAudit]);
 
+  const loadProjects = useCallback(
+    (signal?: AbortSignal) => {
+      setProjectsLoading(true);
+      setProjectsError('');
+      const params = new URLSearchParams({
+        search,
+        mentorId,
+        department,
+        sessionId,
+        state: stateFilter,
+      });
+      api
+        .adminProjectsMonitoring(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setProjectsData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setProjectsError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setProjectsLoading(false);
+        });
+    },
+    [search, mentorId, department, sessionId, stateFilter],
+  );
+
+  useEffect(() => {
+    if (tab !== 'projects') return;
+    const controller = new AbortController();
+    loadProjects(controller.signal);
+    return () => controller.abort();
+  }, [tab, loadProjects]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -150,6 +191,10 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         <Button variant={tab === 'teams' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('teams')}>
           <UsersRound size={14} aria-hidden />
           All Teams ({data?.teams.length ?? 0})
+        </Button>
+        <Button variant={tab === 'projects' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('projects')}>
+          <FolderOpen size={14} aria-hidden />
+          Projects ({projectsData?.items.length ?? 0})
         </Button>
         <Button
           variant={tab === 'unassigned' ? 'primary' : 'secondary'}
@@ -441,6 +486,86 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         </div>
       )}
 
+      {tab === 'projects' && (
+        <div className="space-y-4">
+          {projectsData?.stats && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+              {[
+                ['Valid Teams', projectsData.stats.validFinalizedTeams],
+                ['No Proposal', projectsData.stats.teamsWithoutProposal],
+                ['Drafts', projectsData.stats.draftProposals],
+                ['Pending Review', projectsData.stats.pendingReviews],
+                ['Corrections', projectsData.stats.correctionsRequested],
+                ['Rejected', projectsData.stats.rejectedProposals],
+                ['Approved', projectsData.stats.approvedProjects],
+                ['Modifications', projectsData.stats.pendingModifications],
+              ].map(([label, val]) => (
+                <Card key={String(label)} className="px-3 py-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)]">{label}</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--text-ink)]">{val}</p>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {projectsError ? (
+            <ErrorState message={projectsError} onRetry={() => loadProjects()} />
+          ) : projectsLoading && !projectsData ? (
+            <LoadingState label="Loading institutional projects..." />
+          ) : !projectsData || projectsData.items.length === 0 ? (
+            <EmptyState title="No projects match filters" description="Adjust filters to view institutional projects." />
+          ) : (
+            <Card className="overflow-x-auto p-0">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Project</th>
+                    <th className="px-4 py-3">Team & Mentor</th>
+                    <th className="px-4 py-3">Department & Session</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Versions</th>
+                    <th className="px-4 py-3 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-warm)]">
+                  {projectsData.items.map((p) => (
+                    <tr key={p.id}>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[var(--text-ink)]">
+                          {p.projectCode} · {p.title || 'Untitled Draft'}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        {p.groupNumber ? `${p.groupNumber} · ` : ''}
+                        {p.teamName} ({p.mentorName})
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        {p.department} · {p.sessionLabel}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          <Badge tone={p.state === 'approved' ? 'success' : p.state === 'awaiting_review' ? 'accent' : 'neutral'}>
+                            {p.state}
+                          </Badge>
+                          {p.openModification && <Badge tone="accent">Mod: {p.openModification.state}</Badge>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 tabular-nums text-xs">{p.versions.length}</td>
+                      <td className="px-4 py-3 text-right">
+                        <Button variant="secondary" size="sm" onClick={() => setSelectedProject(p)}>
+                          <Eye size={14} aria-hidden />
+                          Inspect
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+        </div>
+      )}
+
       {/* Read-only Team Detail Modal */}
       <Modal
         open={selectedTeam !== null}
@@ -478,6 +603,60 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
                     </div>
                   </div>
                 ))
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Read-only Project Detail & Version History Modal */}
+      <Modal
+        open={selectedProject !== null}
+        onClose={() => setSelectedProject(null)}
+        title={`${selectedProject?.projectCode ?? ''} · ${selectedProject?.title || 'Project Details'}`}
+        description={
+          selectedProject
+            ? `${selectedProject.teamName} · Mentor: ${selectedProject.mentorName} · ${selectedProject.sessionLabel}`
+            : ''
+        }
+      >
+        {selectedProject && (
+          <div className="space-y-4 text-xs">
+            {selectedProject.approvedVersion && (
+              <div className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3">
+                <p className="font-semibold text-[var(--text-ink)]">
+                  Approved Version (v{selectedProject.approvedVersion.number})
+                </p>
+                <p className="mt-1 text-[var(--text-muted)]">
+                  Domain: {selectedProject.approvedVersion.proposal.domain} · Tech:{' '}
+                  {selectedProject.approvedVersion.proposal.technology}
+                </p>
+                <p className="mt-1 text-[var(--text-ink)]">{selectedProject.approvedVersion.proposal.abstract}</p>
+              </div>
+            )}
+            <div className="space-y-2">
+              <p className="font-semibold text-[var(--text-ink)]">
+                Submitted Versions ({selectedProject.versions.length})
+              </p>
+              {selectedProject.versions.length === 0 ? (
+                <p className="text-[var(--text-muted)]">No versions submitted yet.</p>
+              ) : (
+                <div className="divide-y divide-[var(--border-warm)] rounded-lg border border-[var(--border-warm)]">
+                  {selectedProject.versions.map((v) => (
+                    <div key={v.id} className="space-y-1 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--text-ink)]">
+                          v{v.number} — {v.proposal.title}
+                        </span>
+                        <Badge tone={v.isApproved ? 'success' : 'neutral'}>{v.decision ?? 'pending'}</Badge>
+                      </div>
+                      <p className="text-[var(--text-muted)]">
+                        Submitted by {v.submittedByName} · {new Date(v.submittedAt).toLocaleString()}
+                      </p>
+                      {v.feedback && <p className="text-[var(--text-ink)]">Feedback: {v.feedback}</p>}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>

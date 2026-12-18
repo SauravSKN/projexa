@@ -21,6 +21,7 @@ import {
   Notice,
 } from '../components/ui';
 import { useSession } from '../features/auth/session';
+import { StudentProjectSection } from '../features/projects/StudentProjectSection';
 import { api, messageFor } from '../services/api';
 
 const WILLINGNESS_LABELS: Record<LeadershipWillingness, string> = {
@@ -199,14 +200,16 @@ export function StudentTeamPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-[var(--text-ink)]">Team & Invitations</h1>
+        <h1 className="text-2xl font-bold text-[var(--text-ink)]">Team & Project</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Respond to mentor team invitations, submit your role preferences, and view your finalized team roster.
+          Manage your team, invitations, project proposal drafts, and approved project workspace.
         </p>
       </div>
 
       {flash && <Notice tone="success">{flash}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
+
+      {activeTeam?.state === 'approved' && <StudentProjectSection />}
 
       {/* Active / Forming Team */}
       {activeTeam ? (

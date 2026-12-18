@@ -319,16 +319,34 @@ export function StudentDashboardPage() {
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div className="col-span-2">
                 <dt className="text-xs text-[var(--text-muted)]">Project Title</dt>
-                <dd className="font-medium text-[var(--text-ink)]">{project.data.title}</dd>
+                <dd className="font-medium text-[var(--text-ink)]">
+                  {project.data.projectCode ? `${project.data.projectCode} · ` : ''}
+                  {project.data.title}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-[var(--text-muted)]">Proposal Status</dt>
-                <dd className="font-medium text-[var(--text-ink)]">{project.data.state}</dd>
+                <dd className="font-medium text-[var(--text-ink)]">
+                  {project.data.state}
+                  {project.data.currentVersionNumber ? ` (v${project.data.currentVersionNumber})` : ''}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-[var(--text-muted)]">Stage</dt>
                 <dd className="font-medium text-[var(--text-ink)]">{stageMeta.kicker}</dd>
               </div>
+              {project.data.openModificationState && (
+                <div className="col-span-2">
+                  <dt className="text-xs text-[var(--text-muted)]">Modification Request</dt>
+                  <dd className="font-medium text-[var(--text-ink)]">{project.data.openModificationState}</dd>
+                </div>
+              )}
+              {project.data.latestFeedback && (
+                <div className="col-span-2">
+                  <dt className="text-xs text-[var(--text-muted)]">Latest Mentor Feedback</dt>
+                  <dd className="text-xs text-[var(--text-muted)]">{project.data.latestFeedback}</dd>
+                </div>
+              )}
             </dl>
           )}
         </Card>
