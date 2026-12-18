@@ -58,3 +58,9 @@
 - **Student Profile (2/2):** General `RESPONSIBILITY_TAGS` preferences (prepopulating future invitations without overwriting past/official roles) and deterministic 9-section personal profile completion percentage.
 - **Notifications (4/4):** Trusted backend categories (`team`, `student_requests`, `account`, `academic_updates`), priorities (`normal`, `important`, `urgent`), `Asia/Kolkata` date grouping (`Today`, `Yesterday`, `Earlier`), and non-replaying new-notification toast.
 - **Admin Oversight (6/6):** Read-only all-teams directory, mentor/department/session/batch/status filters, unassigned student monitoring, incomplete team monitoring, reconciled team statistics, and paginated append-only audit history.
+
+
+## Implemented in Phase 03.4 (Project Proposal & Management Ecosystem — 20/20)
+- **Student Proposal & Workspace:** Proposal creation, incomplete draft saving, optimistic-revision collaborative editing, leader-only submission & resubmission, deterministic title similarity checking, private PDF/DOCX/PNG/JPEG attachments, immutable version history, approved project workspace, and modification requests.
+- **Mentor Proposal & Modification Review:** Pending proposal & modification review queue (`/mentor/reviews`), approve / request corrections / reject decisions with required feedback, similarity & attachment inspection, and team-readiness enforcement on approval.
+- **Admin Project Monitoring & Integration:** Institution-wide read-only Projects tab on `/admin/projects` (8 reconciled stats, filters, version/feedback inspection), `project` notification category, `audit_events` logging, and Student Dashboard project lifecycle integration.

@@ -36,3 +36,10 @@ PROJEXA manages the complete lifecycle of faculty-supervised academic projects f
   - `AppShell.tsx` uses `.h-viewport` (`100vh` / `100dvh`) with `overflow-hidden` at the shell root, a stationary desktop sidebar with independent middle nav scrolling and anchored bottom user identity, a stationary top header, and an independent `overflow-y-auto min-h-0 flex-1` `<main>` scroll container.
   - **Sign out** is placed in the bottom Account section of `/student/profile` (`StudentProfilePage.tsx`) and `/mentor/profile` + `/admin/profile` (`AccountProfilePage.tsx`), never in the sidebar.
   - Student profile completion is computed over 8 optional personal sections (`computeProfileCompletion` in `studentProfileService.js`); profile picture upload is optional and does not affect completion %.
+
+- **Project Proposal & Management Ecosystem (Phase 03.4):**
+  - `0008_projects_and_proposals.sql` establishes `projexa.projects` (`draft`, `awaiting_review`, `corrections`, `rejected`, `approved`), `projexa.project_drafts` (optimistic `revision` locking), immutable `projexa.project_versions`, `projexa.project_reviews`, `projexa.project_modifications`, and private `projexa.project_documents` / `project_draft_files` / `project_version_files` (PDF, DOCX, PNG, JPEG up to 10 MB, max 5 per draft).
+  - Finalized teams with 2–4 active members and an appointed leader can draft proposals collaboratively; only the current Team Leader can officially submit, resubmit, or submit approved-project modifications.
+  - Deterministic title similarity (`computeSimilarTitles` in `projectValidation.js`) checks exact normalized matches and Jaccard token similarity (`>= 0.5` with `>= 2` shared non-stop-words) against same-session projects, excluding self-matches.
+  - Approved project content remains active while a modification request is pending; mentor approval creates a new immutable `project_versions` row and updates `approved_version_id`.
+  - Membership removal immediately revokes private project and document access while preserving historical authorship; incomplete teams (`< 2` members) preserve existing projects while blocking new submissions/approvals until restored.

@@ -50,7 +50,8 @@ test('student dashboard requires student role and returns truthful unavailable b
     assert.equal(d.stage, 'no_team');
     assert.equal(d.team.available, true);
     assert.equal(d.team.data, null);
-    assert.equal(d.project.available, false);
+    assert.equal(d.project.available, true);
+    assert.equal(d.project.data, null);
     assert.equal(d.progress.available, false);
     assert.equal(d.progress.team, null);
     assert.equal(d.progress.individual, null);
@@ -118,13 +119,6 @@ test('student dashboard isolates team data, computes overdue excluding completed
     const client = await pool.connect();
     try {
       await client.exec(`
-        create table projexa.projects (
-          id uuid primary key default gen_random_uuid(),
-          team_id uuid references projexa.teams(id),
-          title text not null,
-          state text not null,
-          completion_state text
-        );
         create table projexa.official_tasks (
           id uuid primary key default gen_random_uuid(),
           project_id uuid references projexa.projects(id),
@@ -167,8 +161,12 @@ test('student dashboard isolates team data, computes overdue excluding completed
     const t2 = (await pool.query(`insert into projexa.teams(session_id, name, group_number, state, mentor_id, leader_id) values($1, 'Beta Team', 'G-02', 'approved', $2, $3) returning id`, [sessRow.id, m1Row.id, s2Row.id])).rows[0].id;
     await pool.query(`insert into projexa.team_memberships(team_id, session_id, student_id, slot) values($1, $2, $3, 1), ($4, $2, $5, 1)`, [t1, sessRow.id, s1Row.id, t2, s2Row.id]);
 
-    const p1 = (await pool.query(`insert into projexa.projects(team_id, title, state) values($1, 'Smart Attendance', 'approved') returning id`, [t1])).rows[0].id;
-    await pool.query(`insert into projexa.projects(team_id, title, state) values($1, 'Secret Beta Project', 'approved')`, [t2]);
+    const p1 = (await pool.query(`insert into projexa.projects(team_id, title, state, created_by) values($1, 'Smart Attendance', 'draft', $2) returning id`, [t1, s1Row.id])).rows[0].id;
+    const v1 = (await pool.query(`insert into projexa.project_versions(project_id, number, proposal, group_number, team_context, submitted_by) values($1, 1, '{"title":"Smart Attendance"}'::jsonb, 'G-01', '{}'::jsonb, $2) returning id`, [p1, s1Row.id])).rows[0].id;
+    await pool.query(`update projexa.projects set state = 'approved', approved_version_id = $2 where id = $1`, [p1, v1]);
+    const p2 = (await pool.query(`insert into projexa.projects(team_id, title, state, created_by) values($1, 'Secret Beta Project', 'draft', $2) returning id`, [t2, s2Row.id])).rows[0].id;
+    const v2 = (await pool.query(`insert into projexa.project_versions(project_id, number, proposal, group_number, team_context, submitted_by) values($1, 1, '{"title":"Secret Beta Project"}'::jsonb, 'G-02', '{}'::jsonb, $2) returning id`, [p2, s2Row.id])).rows[0].id;
+    await pool.query(`update projexa.projects set state = 'approved', approved_version_id = $2 where id = $1`, [p2, v2]);
 
     const ownersS1 = JSON.stringify([{ id: s1Row.id, share: 100 }]);
     await pool.query(
