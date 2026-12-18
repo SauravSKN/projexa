@@ -76,7 +76,6 @@ function normalizePreferredResponsibilities(input) {
 
 export function computeProfileCompletion(sp) {
   const checks = [
-    ['Profile picture', Boolean(sp?.hasAvatar)],
     ['Technical skills', Array.isArray(sp?.technicalSkills) && sp.technicalSkills.length > 0],
     ['Programming languages', Array.isArray(sp?.programmingLanguages) && sp.programmingLanguages.length > 0],
     ['Soft skills', Array.isArray(sp?.softSkills) && sp.softSkills.length > 0],

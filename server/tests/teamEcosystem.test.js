@@ -1,20 +1,26 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { ensureDevSeed } from '../src/devSeed.js';
 import { loadConfig } from '../src/infrastructure/config.js';
 import { applyMigrations, createPglitePool } from '../src/infrastructure/db.js';
+import { createLocalStorage } from '../src/infrastructure/storage.js';
 import { createLocalIdentity } from '../src/infrastructure/supabase.js';
 
 async function setup() {
   const pool = await createPglitePool();
   await applyMigrations(pool);
   await ensureDevSeed(pool);
+  const storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'projexa-eco-test-'));
+  const storage = createLocalStorage(storageDir);
   const config = loadConfig({ NODE_ENV: 'test', WEB_ORIGIN: 'http://localhost:5173' });
   const identity = createLocalIdentity(pool);
-  const app = createApp({ pool, identity, config });
-  return { pool, app };
+  const app = createApp({ pool, identity, config, storage });
+  return { pool, app, storageDir };
 }
 
 async function loginAgent(app, email, password) {
@@ -24,17 +30,17 @@ async function loginAgent(app, email, password) {
 }
 
 test('profile general responsibility preferences, completion %, directory stats, leadership filter, and currentTeam', async () => {
-  const { pool, app } = await setup();
+  const { pool, app, storageDir } = await setup();
   try {
     const m1 = await loginAgent(app, 'mentor1@projexa.local', 'MentorDev!2026#Change');
     const s1 = await loginAgent(app, 'student1@projexa.local', 'StudentDev!2026#Change');
 
-    // Empty profile has 0% completion
+    // Empty profile has 0% completion (8 optional sections; avatar is excluded)
     const emptyProf = await s1.get('/api/v1/me/profile').expect(200);
     assert.equal(emptyProf.body.data.studentProfile.completion.percentage, 0);
-    assert.equal(emptyProf.body.data.studentProfile.completion.missingSections.length, 9);
+    assert.equal(emptyProf.body.data.studentProfile.completion.missingSections.length, 8);
 
-    // Save general responsibility preferences + leadership preference + skills
+    // Save 4 of 8 sections -> 50%
     const updatedProf = await s1
       .patch('/api/v1/me/profile')
       .send({
@@ -48,7 +54,38 @@ test('profile general responsibility preferences, completion %, directory stats,
       'Backend Development',
       'Database Management',
     ]);
-    assert.equal(updatedProf.body.data.studentProfile.completion.percentage, 44);
+    assert.equal(updatedProf.body.data.studentProfile.completion.percentage, 50);
+
+    // Complete all 8 sections without uploading an avatar -> 100%
+    const fullNoAvatar = await s1
+      .patch('/api/v1/me/profile')
+      .send({
+        softSkills: ['Communication'],
+        experience: 'Built full-stack academic apps.',
+        interests: 'Distributed databases',
+        githubUrl: 'https://github.com/aarav-dev',
+      })
+      .expect(200);
+    assert.equal(fullNoAvatar.body.data.studentProfile.hasAvatar, false);
+    assert.equal(fullNoAvatar.body.data.studentProfile.completion.percentage, 100);
+    assert.equal(fullNoAvatar.body.data.studentProfile.completion.missingSections.length, 0);
+
+    // Uploading or removing an avatar does not change completion percentage
+    const pngBytes = Buffer.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    ]);
+    const withAvatar = await s1
+      .put('/api/v1/me/profile/avatar')
+      .set('Content-Type', 'image/png')
+      .send(pngBytes)
+      .expect(200);
+    assert.equal(withAvatar.body.data.studentProfile.hasAvatar, true);
+    assert.equal(withAvatar.body.data.studentProfile.completion.percentage, 100);
+
+    const afterDelete = await s1.delete('/api/v1/me/profile/avatar').expect(200);
+    assert.equal(afterDelete.body.data.studentProfile.hasAvatar, false);
+    assert.equal(afterDelete.body.data.studentProfile.completion.percentage, 100);
 
     // Directory stats and leadership filter
     const dirAll = await m1.get('/api/v1/mentor/directory').expect(200);
@@ -60,11 +97,12 @@ test('profile general responsibility preferences, completion %, directory stats,
     assert.equal(dirLeaders.body.data.items[0].email, 'student1@projexa.local');
   } finally {
     await pool.end();
+    await fs.rm(storageDir, { recursive: true, force: true });
   }
 });
 
 test('team rename, reminder cooldown, teammate profile access, student requests, notification categories, and admin monitoring/audit', async () => {
-  const { pool, app } = await setup();
+  const { pool, app, storageDir } = await setup();
   try {
     const admin = await loginAgent(app, 'admin@projexa.local', 'AdminDev!2026#Change');
     const m1 = await loginAgent(app, 'mentor1@projexa.local', 'MentorDev!2026#Change');
@@ -195,5 +233,6 @@ test('team rename, reminder cooldown, teammate profile access, student requests,
     assert.equal(auditRes.body.data.items[0].action, 'TEAM_RENAMED');
   } finally {
     await pool.end();
+    await fs.rm(storageDir, { recursive: true, force: true });
   }
 });

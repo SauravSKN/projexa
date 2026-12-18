@@ -31,3 +31,8 @@ PROJEXA manages the complete lifecycle of faculty-supervised academic projects f
   - Finalized teams with `< 2` active members are flagged via derived `isIncomplete` readiness without automatic deletion; leader removal is rejected until another active member is appointed leader.
   - Personal profile completion is computed deterministically over 9 optional student sections only (never counting Admin-managed official academic fields).
   - Student responsibility-change and leave-team requests require mentor approval; notifications carry backend-assigned `category` and `priority`, and Admin oversight/audit endpoints (`/api/v1/admin/teams`, `/api/v1/admin/audit/history`) are strictly Admin-only.
+
+- **Shared Viewport Layout & Optional Avatar Completion (Phase 03.3.3):**
+  - `AppShell.tsx` uses `.h-viewport` (`100vh` / `100dvh`) with `overflow-hidden` at the shell root, a stationary desktop sidebar with independent middle nav scrolling and anchored bottom user identity, a stationary top header, and an independent `overflow-y-auto min-h-0 flex-1` `<main>` scroll container.
+  - **Sign out** is placed in the bottom Account section of `/student/profile` (`StudentProfilePage.tsx`) and `/mentor/profile` + `/admin/profile` (`AccountProfilePage.tsx`), never in the sidebar.
+  - Student profile completion is computed over 8 optional personal sections (`computeProfileCompletion` in `studentProfileService.js`); profile picture upload is optional and does not affect completion %.

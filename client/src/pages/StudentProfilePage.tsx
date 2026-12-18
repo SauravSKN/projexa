@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, ExternalLink, Lock, Trash2 } from 'lucide-react';
+import { Camera, ExternalLink, Lock, LogOut, Trash2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { RESPONSIBILITY_TAGS, type LeadershipPreference, type MeProfileResponse } from '../../../packages/contracts';
 import {
   Avatar,
@@ -33,7 +34,8 @@ function parseTagInput(raw: string): string[] {
 }
 
 export function StudentProfilePage() {
-  const { setAvatarState } = useSession();
+  const { setAvatarState, setUser } = useSession();
+  const navigate = useNavigate();
   const [data, setData] = useState<MeProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -50,6 +52,7 @@ export function StudentProfilePage() {
   const [portfolioUrl, setPortfolioUrl] = useState('');
 
   const [saving, setSaving] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
@@ -127,6 +130,17 @@ export function StudentProfilePage() {
     syncFormFromData(data);
     setSaveError('');
     setSaveSuccess('');
+  }
+
+  async function handleLogout() {
+    setSigningOut(true);
+    try {
+      await api.logout();
+    } finally {
+      setUser(null);
+      setSigningOut(false);
+      navigate('/login', { replace: true });
+    }
   }
 
   async function handleAvatarSelect(e: ChangeEvent<HTMLInputElement>) {
@@ -216,7 +230,7 @@ export function StudentProfilePage() {
             onClick={() => fileInputRef.current?.click()}
           >
             <Camera size={15} aria-hidden />
-            {avatarBusy ? 'Uploading...' : studentProfile?.hasAvatar ? 'Change photo' : 'Upload photo'}
+            {avatarBusy ? 'Uploading...' : studentProfile?.hasAvatar ? 'Change photo' : 'Upload photo (optional)'}
           </Button>
           {studentProfile?.hasAvatar && (
             <Button
@@ -240,7 +254,7 @@ export function StudentProfilePage() {
             <div>
               <h2 className="text-sm font-semibold text-[var(--text-ink)]">Personal Profile Completion</h2>
               <p className="text-xs text-[var(--text-muted)]">
-                Calculated from your 9 optional personal sections (official academic fields are not counted).
+                Calculated from your 8 optional personal sections (profile photo and official academic fields are not counted).
               </p>
             </div>
             <Badge tone={studentProfile.completion.percentage === 100 ? 'success' : 'accent'}>
@@ -513,6 +527,20 @@ export function StudentProfilePage() {
             </Button>
           </div>
         </form>
+      </Card>
+
+      {/* Account & Sign Out */}
+      <Card className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--text-ink)]">Account</h2>
+          <p className="text-xs text-[var(--text-muted)]">
+            End your authenticated PROJEXA session on this browser.
+          </p>
+        </div>
+        <Button variant="secondary" disabled={signingOut} onClick={() => void handleLogout()}>
+          <LogOut size={16} aria-hidden />
+          {signingOut ? 'Signing out...' : 'Sign out'}
+        </Button>
       </Card>
     </div>
   );

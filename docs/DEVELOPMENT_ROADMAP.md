@@ -9,7 +9,8 @@
 | **Phase 03.2** | Student Profile (`0003_student_profiles.sql`, `/me/profile*` API, avatar upload, `StudentProfilePage`) | Completed (`1692cd3`) |
 | **Phase 03.3** | Mentor-Led Team Formation (`0004_team_formation.sql`, Student Directory, Invitations, Preferences, Leader/Responsibility Allocation, Finalization, Profile Circle, Dashboard Integration) | Completed (`5fcd68b`) |
 | **Phase 03.3.1** | Global Notification System (`0005_notifications.sql`, centralized notification service, shared header bell & popover, history page, team/account hooks) | Completed (`2fa6a8c`) |
-| **Phase 03.3.2** | Complete Team Management Ecosystem (`0006`–`0007` migrations, dynamic membership, history, audit foundation, profile completion, directory stats/filters, student requests, notification categories/priority/toasts, admin monitoring & audit) | **Completed (Current)** |
+| **Phase 03.3.2** | Complete Team Management Ecosystem (`0006`–`0007` migrations, dynamic membership, history, audit foundation, profile completion, directory stats/filters, student requests, notification categories/priority/toasts, admin monitoring & audit) | Completed (`3f6b6eb`) |
+| **Phase 03.3.3** | Shared Application Layout, Profile Sign-Out Placement (`AccountProfilePage`, `AppShell` viewport-constrained flex), and Optional Profile Picture (8-section 100% completion) | **Completed (Current)** |
 | **Phase 04+** | Project Proposals, Tasks & Kanban, Evidence, Milestones, Meetings, Analytics, Reports & Closure | Pending |
 | **Phase 04** | Mentor-Led Consent-Based Team Formation, Invitations, Leadership, and Responsibilities | Pending |
 | **Phase 05** | Project Proposals, Immutable Versions, Reviews, Modifications, and Private Documents | Pending |

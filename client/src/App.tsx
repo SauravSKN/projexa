@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireRole, SessionProvider, homePathFor, useSession } from './features/auth/session';
 import { NotificationProvider } from './features/notifications/NotificationContext';
 import { AppShell } from './layouts/AppShell';
+import { AccountProfilePage } from './pages/AccountProfilePage';
 import { AdminAccountsPage } from './pages/AdminAccountsPage';
 import { AdminTeamsPage } from './pages/AdminTeamsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
@@ -74,6 +75,7 @@ export function App() {
             <Route path="reviews" element={<WorkspacePlaceholderPage title="Review Inbox" description="Pending proposals, tasks, evidence, milestones, and final reviews." />} />
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Meetings, attendance recording, and academic calendar." />} />
             <Route path="evaluation" element={<WorkspacePlaceholderPage title="Evaluation & Reports" description="Provisional progress analytics and mentor-scoped exports." />} />
+            <Route path="profile" element={<AccountProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>
 
@@ -94,6 +96,7 @@ export function App() {
             <Route path="teams" element={<AdminTeamsPage defaultTab="teams" />} />
             <Route path="reports" element={<WorkspacePlaceholderPage title="Policies & Reports" description="Evaluation policies and institutional reports." />} />
             <Route path="settings" element={<AdminTeamsPage defaultTab="audit" />} />
+            <Route path="profile" element={<AccountProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>
 
