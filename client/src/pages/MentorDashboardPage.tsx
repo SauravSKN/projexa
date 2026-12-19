@@ -68,6 +68,30 @@ export function MentorDashboardPage() {
       icon: AlertTriangle,
     },
     {
+      label: 'Pending Evidence Reviews',
+      value: data.pendingEvidenceReviews ?? 0,
+      to: '/mentor/tasks',
+      icon: ClipboardCheck,
+    },
+    {
+      label: 'Evidence Needs Reverification',
+      value: data.evidenceRequiringReverification ?? 0,
+      to: '/mentor/tasks',
+      icon: AlertTriangle,
+    },
+    {
+      label: 'Recently Verified Evidence',
+      value: data.recentlyVerifiedEvidence ?? 0,
+      to: '/mentor/tasks',
+      icon: CheckCircle2,
+    },
+    {
+      label: 'Evidence Corrections Pending',
+      value: data.evidenceCorrectionsAwaitingResubmission ?? 0,
+      to: '/mentor/tasks',
+      icon: Clock,
+    },
+    {
       label: 'Pending Project Reviews',
       value: data.pendingProjectReviews,
       to: '/mentor/reviews',

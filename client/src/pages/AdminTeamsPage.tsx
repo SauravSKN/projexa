@@ -3,10 +3,12 @@ import { AlertTriangle, ClipboardList, Eye, FolderOpen, History, ShieldCheck, Us
 import { Link } from 'react-router-dom';
 import type {
   AdminAuditHistoryResponse,
+  AdminEvidenceMonitoringResponse,
   AdminProjectsMonitoringResponse,
   AdminTasksMonitoringResponse,
   AdminTeamOverviewItem,
   AdminTeamsMonitoringResponse,
+  EvidenceItem,
   ProjectDetail,
 } from '../../../packages/contracts';
 import {
@@ -22,7 +24,7 @@ import {
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
 
-type AdminTab = 'teams' | 'projects' | 'tasks' | 'unassigned' | 'incomplete' | 'audit';
+type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'unassigned' | 'incomplete' | 'audit';
 
 const ALLOCATION_LABELS: Record<string, { label: string; tone: 'neutral' | 'accent' | 'danger' | 'success' }> = {
   no_team: { label: 'No team', tone: 'neutral' },
@@ -66,6 +68,12 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
   const [tasksData, setTasksData] = useState<AdminTasksMonitoringResponse | null>(null);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [tasksError, setTasksError] = useState('');
+
+  // Evidence monitoring
+  const [evidenceData, setEvidenceData] = useState<AdminEvidenceMonitoringResponse | null>(null);
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [evidenceError, setEvidenceError] = useState('');
+  const [selectedEvidence, setSelectedEvidence] = useState<EvidenceItem | null>(null);
 
   const loadMonitoring = useCallback(
     (signal?: AbortSignal) => {
@@ -195,6 +203,39 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
     return () => controller.abort();
   }, [tab, loadTasks]);
 
+  const loadEvidence = useCallback(
+    (signal?: AbortSignal) => {
+      setEvidenceLoading(true);
+      setEvidenceError('');
+      const params = new URLSearchParams({
+        search,
+        mentorId,
+        department,
+        sessionId,
+        state: stateFilter,
+      });
+      api
+        .adminEvidenceMonitoring(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setEvidenceData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setEvidenceError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setEvidenceLoading(false);
+        });
+    },
+    [search, mentorId, department, sessionId, stateFilter],
+  );
+
+  useEffect(() => {
+    if (tab !== 'evidence') return;
+    const controller = new AbortController();
+    loadEvidence(controller.signal);
+    return () => controller.abort();
+  }, [tab, loadEvidence]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -238,6 +279,10 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         <Button variant={tab === 'tasks' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('tasks')}>
           <ClipboardList size={14} aria-hidden />
           Tasks ({tasksData?.stats.totalCertified ?? 0})
+        </Button>
+        <Button variant={tab === 'evidence' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('evidence')}>
+          <ShieldCheck size={14} aria-hidden />
+          Evidence ({evidenceData?.stats.submitted ?? 0})
         </Button>
         <Button
           variant={tab === 'unassigned' ? 'primary' : 'secondary'}
@@ -693,6 +738,132 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
               </table>
             </Card>
           )}
+        </div>
+      )}
+
+      {tab === 'evidence' && (
+        <div className="space-y-4">
+          {evidenceData?.stats && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+              {[
+                ['Submitted', evidenceData.stats.submitted],
+                ['Pending Reviews', evidenceData.stats.pendingReviews],
+                ['Verified', evidenceData.stats.verified],
+                ['Corrections', evidenceData.stats.correctionsRequired],
+                ['Rejected', evidenceData.stats.rejected],
+                ['Currently Eligible', evidenceData.stats.currentlyEligible],
+                ['Needs Reverify', evidenceData.stats.requiresReverification],
+              ].map(([label, val]) => (
+                <Card key={String(label)} className="px-3 py-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)]">{label}</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--text-ink)]">{val}</p>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {evidenceError ? (
+            <ErrorState message={evidenceError} onRetry={() => loadEvidence()} />
+          ) : evidenceLoading && !evidenceData ? (
+            <LoadingState label="Loading institutional evidence..." />
+          ) : !evidenceData || evidenceData.items.length === 0 ? (
+            <EmptyState title="No submitted evidence found" description="Submitted project evidence appears here for read-only oversight." />
+          ) : (
+            <Card className="overflow-x-auto p-0">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Evidence &amp; Category</th>
+                    <th className="px-4 py-3">Project &amp; Task</th>
+                    <th className="px-4 py-3">Contributors</th>
+                    <th className="px-4 py-3">Status &amp; Eligibility</th>
+                    <th className="px-4 py-3 text-right">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-warm)]">
+                  {evidenceData.items.map((ev) => (
+                    <tr key={ev.id}>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[var(--text-ink)]">{ev.title}</div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          {ev.category} · {ev.kind} · v{ev.lastVersion}.0
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        <div>{ev.projectCode} · {ev.teamName}</div>
+                        <div>Task: {ev.taskTitle}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        {ev.contributors.map((c) => c.name).join(', ')}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          <Badge tone={ev.state === 'verified' ? 'success' : ev.state === 'submitted' ? 'accent' : 'danger'}>
+                            {ev.state}
+                          </Badge>
+                          {ev.currentlyEligible && <Badge tone="success">Eligible</Badge>}
+                          {ev.requiresReverification && <Badge tone="danger">Reverify</Badge>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button size="sm" variant="secondary" onClick={() => setSelectedEvidence(ev)}>
+                          <Eye size={14} aria-hidden /> Inspect
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+
+          <Modal
+            open={Boolean(selectedEvidence)}
+            onClose={() => setSelectedEvidence(null)}
+            title={selectedEvidence?.title ?? 'Evidence Details'}
+            description={selectedEvidence ? `${selectedEvidence.category} · ${selectedEvidence.teamName} · Task: ${selectedEvidence.taskTitle}` : ''}
+          >
+            {selectedEvidence && (
+              <div className="space-y-3 text-sm">
+                <p className="whitespace-pre-wrap text-[var(--text-muted)]">{selectedEvidence.description || 'No description.'}</p>
+                <div className="text-xs">
+                  <strong>Contributors:</strong> {selectedEvidence.contributors.map((c) => c.name).join(', ')}
+                </div>
+                {selectedEvidence.links.length > 0 && (
+                  <div className="space-y-1 text-xs">
+                    <strong>External Links:</strong>
+                    {selectedEvidence.links.map((lnk) => (
+                      <div key={lnk}>
+                        <a href={lnk} target="_blank" rel="noreferrer" className="text-[var(--accent)] underline break-all">
+                          {lnk}
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="space-y-2 border-t border-[var(--border-warm)] pt-2">
+                  <strong className="text-xs">Version &amp; Verification History</strong>
+                  {selectedEvidence.versions.map((v) => (
+                    <div key={v.id} className="rounded-lg border border-[var(--border-warm)] p-2 text-xs space-y-1">
+                      <div className="flex justify-between font-semibold">
+                        <span>v{v.number}.0 · {v.submittedByName}</span>
+                        <span>{v.decision ?? 'Pending Review'}</span>
+                      </div>
+                      {v.reason && <div className="text-[var(--text-muted)]">Reason: {v.reason}</div>}
+                      {v.files.map((f) => (
+                        <div key={f.id} className="flex items-center justify-between">
+                          <span>{f.filename} ({Math.ceil(f.bytes / 1024)} KB)</span>
+                          <a href={api.evidenceFileUrl(selectedEvidence.id, f.id)} className="text-[var(--accent)] underline">
+                            Download
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Modal>
         </div>
       )}
 

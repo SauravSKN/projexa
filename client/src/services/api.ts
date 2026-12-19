@@ -2,12 +2,15 @@ import { ApiError, createApi } from '../../../packages/api-client';
 import type {
   AcademicSessionOption,
   AdminAuditHistoryResponse,
+  AdminEvidenceMonitoringResponse,
   AdminProjectsMonitoringResponse,
   AdminTasksMonitoringResponse,
   AdminTeamsMonitoringResponse,
   AuditEvent,
   DirectoryListResponse,
   DirectoryStudentItem,
+  EvidenceItem,
+  EvidenceListResponse,
   HealthResponse,
   ImportResult,
   ImportRow,
@@ -259,4 +262,47 @@ export const api = {
     request<Record<string, unknown> | null>(`/tasks/${projectId}/actions`, { method: 'POST', body }),
   adminTasksMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
     request<AdminTasksMonitoringResponse>(`/admin/tasks?${params.toString()}`, { signal }),
+  evidenceList: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<EvidenceListResponse>(`/evidence?${params.toString()}`, { signal }),
+  evidenceDetail: (evidenceId: string, signal?: AbortSignal) =>
+    request<EvidenceItem>(`/evidence/${evidenceId}`, { signal }),
+  evidenceCreate: (taskId: string, body: Record<string, unknown>) =>
+    request<{ id: string; revision: number }>(`/tasks/${taskId}/evidence`, { method: 'POST', body }),
+  evidenceSaveDraft: (evidenceId: string, body: Record<string, unknown>) =>
+    request<{ id: string; revision: number }>(`/evidence/${evidenceId}/draft`, { method: 'PUT', body }),
+  evidenceUploadFile: async (evidenceId: string, revision: number, file: File) => {
+    const res = await fetch(`/api/v1/evidence/${evidenceId}/files`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Draft-Revision': String(revision),
+        'X-Document-Name': encodeURIComponent(file.name),
+      },
+      body: await file.arrayBuffer(),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new ApiError(res.status, json?.error?.code ?? 'UPLOAD_FAILED', json?.error?.message ?? 'Upload failed.');
+    }
+    return json.data as { fileId: string; revision: number; filename: string };
+  },
+  evidenceDeleteDraftFile: (evidenceId: string, fileId: string, revision: number) =>
+    request<{ revision: number }>(`/evidence/${evidenceId}/files/${fileId}?revision=${revision}`, {
+      method: 'DELETE',
+    }),
+  evidenceSubmit: (evidenceId: string, body: Record<string, unknown>) =>
+    request<{ id: string; versionId: string; number: number; revision: number; state: string }>(
+      `/evidence/${evidenceId}/submit`,
+      { method: 'POST', body },
+    ),
+  evidenceReview: (evidenceId: string, body: Record<string, unknown>) =>
+    request<{ id: string; versionId: string; decision: string; revision: number }>(
+      `/evidence/${evidenceId}/review`,
+      { method: 'POST', body },
+    ),
+  evidenceFileUrl: (evidenceId: string, fileId: string, preview = false) =>
+    `/api/v1/evidence/${evidenceId}/files/${fileId}${preview ? '?preview=true' : ''}`,
+  adminEvidenceMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminEvidenceMonitoringResponse>(`/admin/evidence?${params.toString()}`, { signal }),
 };

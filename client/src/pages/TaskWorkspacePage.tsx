@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import type {
+  EvidenceItem,
   OfficialTask,
   PersonalTodo,
   Role,
@@ -24,6 +25,7 @@ import type {
   TaskStage,
   TaskWorkspace,
 } from '../../../packages/contracts';
+import { EvidenceLibraryView, TaskEvidenceSection } from '../features/evidence/EvidenceComponents';
 import {
   Avatar,
   Badge,
@@ -225,7 +227,16 @@ function TaskProjectsIndex({ role }: { role: Role }) {
   );
 }
 
-type WorkspaceTab = 'mytodo' | 'kanban' | 'proposals' | 'completions' | 'private' | 'history';
+type WorkspaceTab =
+  | 'mytodo'
+  | 'kanban'
+  | 'proposals'
+  | 'completions'
+  | 'personal_evidence'
+  | 'team_evidence'
+  | 'evidence_reviews'
+  | 'private'
+  | 'history';
 
 function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -241,7 +252,17 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => {
     const qTab = searchParams.get('tab');
-    if (qTab === 'proposals' || qTab === 'completions' || qTab === 'kanban' || qTab === 'private' || qTab === 'history') {
+    if (qTab === 'evidence') return isMentor ? 'evidence_reviews' : isStudent ? 'personal_evidence' : 'team_evidence';
+    if (
+      qTab === 'proposals' ||
+      qTab === 'completions' ||
+      qTab === 'kanban' ||
+      qTab === 'private' ||
+      qTab === 'history' ||
+      qTab === 'personal_evidence' ||
+      qTab === 'team_evidence' ||
+      qTab === 'evidence_reviews'
+    ) {
       return qTab;
     }
     return isStudent ? 'mytodo' : isMentor ? 'proposals' : 'kanban';
@@ -258,13 +279,16 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
 
   // Selected task detail modal
   const [selectedTaskId, setSelectedTaskId] = useState<string>(() => searchParams.get('item') ?? '');
-  const [detailTab, setDetailTab] = useState<'info' | 'subtasks' | 'comments' | 'history'>('info');
+  const [detailTab, setDetailTab] = useState<'info' | 'evidence' | 'subtasks' | 'comments' | 'history'>('info');
   const [newSubtask, setNewSubtask] = useState('');
   const [newComment, setNewComment] = useState('');
 
-  // Completion submission modal (Student)
+  // Completion submission modal (Student — Option C evidence selection)
   const [completionModalTask, setCompletionModalTask] = useState<OfficialTask | null>(null);
   const [completionSummary, setCompletionSummary] = useState('');
+  const [completionEvidenceList, setCompletionEvidenceList] = useState<EvidenceItem[]>([]);
+  const [completionEvidenceLoading, setCompletionEvidenceLoading] = useState(false);
+  const [selectedEvidenceVersionIds, setSelectedEvidenceVersionIds] = useState<string[]>([]);
 
   // Completion review modal (Mentor)
   const [completionReviewTask, setCompletionReviewTask] = useState<OfficialTask | null>(null);
@@ -325,6 +349,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
       setReasonText('');
       setCompletionModalTask(null);
       setCompletionSummary('');
+      setSelectedEvidenceVersionIds([]);
       setCompletionReviewTask(null);
       setCompletionFeedback('');
       loadWorkspace();
@@ -476,15 +501,32 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
     });
   };
 
+  const openCompletionModal = (t: OfficialTask) => {
+    setCompletionModalTask(t);
+    setCompletionSummary(t.completion_summary ?? '');
+    setSelectedEvidenceVersionIds([]);
+    setModalError('');
+    setCompletionEvidenceLoading(true);
+    api
+      .evidenceList(new URLSearchParams({ taskId: t.id, scope: 'team' }))
+      .then((res) => {
+        setCompletionEvidenceList(res.items);
+      })
+      .catch((err) => {
+        setModalError(messageFor(err));
+      })
+      .finally(() => {
+        setCompletionEvidenceLoading(false);
+      });
+  };
+
   const requestMoveTask = (t: OfficialTask, dest: TaskStage, beforeId?: string) => {
     if (isStudent && dest === 'completed') {
       setError('Students cannot mark tasks completed directly. Submit work to In Review for mentor certification.');
       return;
     }
     if (isStudent && dest === 'in_review' && t.state !== 'in_review') {
-      setCompletionModalTask(t);
-      setCompletionSummary(t.completion_summary ?? '');
-      setModalError('');
+      openCompletionModal(t);
       return;
     }
     const needsReason =
@@ -608,6 +650,13 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
               </Button>
               <Button
                 size="sm"
+                variant={activeTab === 'evidence_reviews' ? 'primary' : 'ghost'}
+                onClick={() => setActiveTab('evidence_reviews')}
+              >
+                Evidence Reviews
+              </Button>
+              <Button
+                size="sm"
                 variant={activeTab === 'completions' ? 'primary' : 'ghost'}
                 onClick={() => setActiveTab('completions')}
               >
@@ -622,6 +671,33 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
           >
             Team Kanban ({workspace.tasks.filter((t) => t.state !== 'cancelled').length})
           </Button>
+          {isStudent && (
+            <>
+              <Button
+                size="sm"
+                variant={activeTab === 'personal_evidence' ? 'primary' : 'ghost'}
+                onClick={() => setActiveTab('personal_evidence')}
+              >
+                Personal Evidence
+              </Button>
+              <Button
+                size="sm"
+                variant={activeTab === 'team_evidence' ? 'primary' : 'ghost'}
+                onClick={() => setActiveTab('team_evidence')}
+              >
+                Team Deliverables
+              </Button>
+            </>
+          )}
+          {isAdmin && (
+            <Button
+              size="sm"
+              variant={activeTab === 'team_evidence' ? 'primary' : 'ghost'}
+              onClick={() => setActiveTab('team_evidence')}
+            >
+              Team Deliverables
+            </Button>
+          )}
           {!isMentor && (
             <Button
               size="sm"
@@ -737,11 +813,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                         <Button
                           size="sm"
                           disabled={busy}
-                          onClick={() => {
-                            setCompletionModalTask(t);
-                            setCompletionSummary(t.completion_summary ?? '');
-                            setModalError('');
-                          }}
+                          onClick={() => openCompletionModal(t)}
                         >
                           Submit Completion
                         </Button>
@@ -1180,7 +1252,28 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         </div>
       )}
 
-      {/* TAB 6: TASK HISTORY */}
+      {/* TAB 6: EVIDENCE LIBRARIES & REVIEW QUEUE */}
+      {(activeTab === 'personal_evidence' || activeTab === 'team_evidence' || activeTab === 'evidence_reviews') && (
+        <EvidenceLibraryView
+          projectId={projectId}
+          role={role}
+          scope={
+            activeTab === 'personal_evidence'
+              ? 'personal'
+              : activeTab === 'evidence_reviews'
+                ? 'queue'
+                : 'team'
+          }
+          tasks={workspace.tasks}
+          members={workspace.members}
+          onSelectTask={(tId) => {
+            setSelectedTaskId(tId);
+            setDetailTab('evidence');
+          }}
+        />
+      )}
+
+      {/* TAB 7: TASK HISTORY */}
       {activeTab === 'history' && (
         <div className="space-y-2">
           {workspace.history.length === 0 ? (
@@ -1216,7 +1309,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         {selectedTask && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-2">
-              {(['info', 'subtasks', 'comments', 'history'] as const).map((t) => (
+              {(['info', 'evidence', 'subtasks', 'comments', 'history'] as const).map((t) => (
                 <Button
                   key={t}
                   size="sm"
@@ -1225,14 +1318,25 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                 >
                   {t === 'info'
                     ? 'Task Info'
-                    : t === 'subtasks'
-                      ? `Subtasks (${selectedTask.subtasks.length})`
-                      : t === 'comments'
-                        ? `Comments (${selectedTask.comments.length})`
-                        : 'History'}
+                    : t === 'evidence'
+                      ? 'Evidence'
+                      : t === 'subtasks'
+                        ? `Subtasks (${selectedTask.subtasks.length})`
+                        : t === 'comments'
+                          ? `Comments (${selectedTask.comments.length})`
+                          : 'History'}
                 </Button>
               ))}
             </div>
+
+            {detailTab === 'evidence' && (
+              <TaskEvidenceSection
+                task={selectedTask}
+                role={role}
+                members={workspace.members}
+                onChanged={() => loadWorkspace()}
+              />
+            )}
 
             {detailTab === 'info' && (
               <div className="space-y-4 text-sm">
@@ -1569,14 +1673,14 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         )}
       </Modal>
 
-      {/* Student Completion Submission Modal */}
+      {/* Student Completion Submission Modal (Option C Evidence Selection) */}
       <Modal
         open={Boolean(completionModalTask)}
         onClose={() => {
           if (!busy) setCompletionModalTask(null);
         }}
         title="Submit Task Completion"
-        description={completionModalTask ? `Submit "${completionModalTask.body.title}" to your mentor for completion certification.` : ''}
+        description={completionModalTask ? `Select supporting evidence and submit "${completionModalTask.body.title}" for mentor completion certification.` : ''}
       >
         {completionModalTask && (
           <form
@@ -1589,6 +1693,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                   id: completionModalTask.id,
                   revision: completionModalTask.revision,
                   summary: completionSummary.trim(),
+                  evidenceVersionIds: selectedEvidenceVersionIds,
                 },
                 'Task completion submitted for mentor review.',
                 false,
@@ -1604,11 +1709,83 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                 placeholder="Summarize the completed work and deliverables..."
               />
             </Field>
+
+            <div className="space-y-2 rounded-xl border border-[var(--border)] p-3">
+              <div className="text-xs font-semibold text-[var(--ink)]">
+                Select Supporting Evidence Versions (at least 1 required)
+              </div>
+              {completionEvidenceLoading ? (
+                <p className="text-xs text-[var(--muted)]">Loading task evidence...</p>
+              ) : completionEvidenceList.length === 0 ? (
+                <p className="text-xs text-[var(--muted)]">
+                  No evidence items found for this task. Add and submit evidence in the task Evidence tab first.
+                </p>
+              ) : (
+                <div className="max-h-48 space-y-2 overflow-y-auto">
+                  {completionEvidenceList.map((ev) => {
+                    const latestVer = ev.versions[0];
+                    if (ev.state === 'draft' || !latestVer) {
+                      return (
+                        <div key={ev.id} className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-[var(--border)] p-2 text-xs">
+                          <div>
+                            <span className="font-semibold">{ev.title || 'Untitled Draft'}</span> ·{' '}
+                            <span className="text-[var(--muted)]">Draft (submit before attaching)</span>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => {
+                              setBusy(true);
+                              setModalError('');
+                              api
+                                .evidenceSubmit(ev.id, { revision: ev.revision })
+                                .then(() => api.evidenceList(new URLSearchParams({ taskId: completionModalTask.id, scope: 'team' })))
+                                .then((res) => setCompletionEvidenceList(res.items))
+                                .catch((err) => setModalError(messageFor(err)))
+                                .finally(() => setBusy(false));
+                            }}
+                          >
+                            Submit Draft Now
+                          </Button>
+                        </div>
+                      );
+                    }
+                    const checked = selectedEvidenceVersionIds.includes(latestVer.id);
+                    return (
+                      <label key={ev.id} className="flex items-start gap-2 rounded-lg border border-[var(--border)] p-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setSelectedEvidenceVersionIds((prev) =>
+                              e.target.checked ? [...prev, latestVer.id] : prev.filter((id) => id !== latestVer.id),
+                            )
+                          }
+                          className="mt-0.5"
+                        />
+                        <div className="flex-1">
+                          <div className="font-semibold text-[var(--ink)]">
+                            {ev.title} (v{latestVer.number}.0)
+                          </div>
+                          <div className="text-[var(--muted)]">
+                            {ev.category} · {ev.contributors.map((c) => c.name).join(', ')} · {ev.state} ·{' '}
+                            {latestVer.files.length} file(s), {latestVer.body.links.length} link(s)
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setCompletionModalTask(null)} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || selectedEvidenceVersionIds.length === 0}>
                 Submit for Completion Review
               </Button>
             </div>
@@ -1640,6 +1817,37 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                 <strong>Subtasks Completed:</strong>{' '}
                 {completionReviewTask.subtasks.filter((s) => s.completed).length}/{completionReviewTask.subtasks.length}
               </div>
+              {(() => {
+                const latestSub = completionReviewTask.completionReviews.find((r) => r.action === 'submitted');
+                const sel = latestSub?.selectedEvidence ?? [];
+                if (sel.length === 0) return null;
+                return (
+                  <div className="pt-2 space-y-1">
+                    <strong>Selected Evidence Versions ({sel.length}):</strong>
+                    {sel.map((ev) => (
+                      <div key={ev.versionId} className="flex items-center justify-between rounded-lg bg-[var(--surface)] px-2 py-1">
+                        <span>
+                          {ev.title} (v{ev.number}.0 · {ev.category})
+                        </span>
+                        <Badge tone={ev.decision === 'verified' ? 'success' : ev.decision ? 'danger' : 'accent'}>
+                          {ev.decision ?? 'Pending Review'}
+                        </Badge>
+                      </div>
+                    ))}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setCompletionReviewTask(null);
+                        setSelectedTaskId(completionReviewTask.id);
+                        setDetailTab('evidence');
+                      }}
+                    >
+                      Inspect / Verify Evidence
+                    </Button>
+                  </div>
+                );
+              })()}
             </div>
             <Field label="Mentor Feedback (required to request corrections)">
               <Textarea

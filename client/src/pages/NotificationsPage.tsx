@@ -13,6 +13,7 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   academic_updates: 'Academic Updates',
   project: 'Project',
   task: 'Tasks & Kanban',
+  evidence: 'Evidence',
 };
 
 const PRIORITY_META: Record<NotificationPriority, { label: string; tone: 'neutral' | 'accent' | 'danger' }> = {
