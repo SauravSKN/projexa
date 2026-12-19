@@ -90,3 +90,9 @@
 - **Scheduling & Modes:** Mentor direct scheduling, student individual/team requests, IST date/time/duration validation, conflict detection, rescheduling & cancellation history, online external HTTPS links (`Join Meeting`), offline locations, optional project/milestone links, and private attachments.
 - **Attendance & Outcomes:** Present/Absent individual & bulk marking (`Mark All Present` / `Mark All Absent`), attendance correction requests & direct mentor corrections with immutable `attendance_history`, personal & team attendance percentages (`N/A` when zero denominator), official versioned journals, private student notes, and action-item-to-task-proposal conversion.
 - **Dashboards, Notifications & Admin Oversight:** Student & Mentor dashboard meeting/attendance metrics, `'meeting'` notification category + 24h activity-based reminders, `audit_events`, and Admin read-only monitoring (`/admin/teams` Meetings tab, `GET /api/v1/admin/meetings`).
+
+
+## Phase 03.9 — Individual & Team Progress (42 Features)
+
+- **Authoritative Calculation (`progress-v1`):** 40/40/20 weighted model, integer-rational arithmetic, completion-pinned task credit, fixed task-linked evidence opportunity & capped collaborative attribution, Present/Absent attendance, `N/A` without weight redistribution, and automatic recalculation.
+- **Workspaces & Dashboards (`/student/progress`, `/mentor/progress`, `/mentor/evaluation`, `/admin/teams` Progress tab):** Individual & Team overview, task/evidence/attendance breakdowns, remaining & overdue work, pending reviews, objective Students Requiring Attention indicators, Mentor team comparison & member inspection, immutable `progress_snapshots` history, **Internal Team Progress**, and **Other Teams Progress** across Student/Mentor/Admin dashboards.
