@@ -356,7 +356,7 @@ export function StudentTeamPage() {
                     Request Responsibility Change
                   </Button>
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
                     onClick={() => {
                       setReqReason('');

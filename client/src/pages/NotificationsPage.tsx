@@ -247,7 +247,7 @@ export function NotificationsPage() {
 
                         {!item.readAt && (
                           <Button
-                            variant="ghost"
+                            variant="secondary"
                             size="sm"
                             disabled={busy}
                             onClick={() => void handleMarkRead(item, false)}

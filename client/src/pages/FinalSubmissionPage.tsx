@@ -742,10 +742,10 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
                       )}
                       {ws.permissions.canManageRequirements && !req.isDefault && (
                         <>
-                          <Button size="sm" variant="ghost" onClick={() => openEditReq(req)}>
+                          <Button size="sm" variant="secondary" onClick={() => openEditReq(req)}>
                             Edit
                           </Button>
-                          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void handleRetireReq(req.id)}>
+                          <Button size="sm" variant="secondary" disabled={busy} onClick={() => void handleRetireReq(req.id)}>
                             Retire
                           </Button>
                         </>

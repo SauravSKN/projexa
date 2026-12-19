@@ -40,6 +40,7 @@ import {
   Notice,
   SearchField,
   Select,
+  TabButton,
   Textarea,
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
@@ -661,119 +662,67 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
       )}
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-2">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-warm)] pb-3">
+        <div role="tablist" aria-label="Task workspace sections" className="flex flex-wrap gap-2">
           {isStudent && (
-            <Button
-              size="sm"
-              variant={activeTab === 'mytodo' ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab('mytodo')}
-            >
+            <TabButton active={activeTab === 'mytodo'} onClick={() => setActiveTab('mytodo')}>
               My To-Do ({myAssignedTasks.filter((t) => t.state !== 'completed').length})
-            </Button>
+            </TabButton>
           )}
           {isMentor && (
             <>
-              <Button
-                size="sm"
-                variant={activeTab === 'proposals' ? 'primary' : 'ghost'}
-                onClick={() => setActiveTab('proposals')}
-              >
+              <TabButton active={activeTab === 'proposals'} onClick={() => setActiveTab('proposals')}>
                 Task Requests ({pendingProposals.length})
-              </Button>
-              <Button
-                size="sm"
-                variant={activeTab === 'evidence_reviews' ? 'primary' : 'ghost'}
-                onClick={() => setActiveTab('evidence_reviews')}
-              >
+              </TabButton>
+              <TabButton active={activeTab === 'evidence_reviews'} onClick={() => setActiveTab('evidence_reviews')}>
                 Evidence Reviews
-              </Button>
-              <Button
-                size="sm"
-                variant={activeTab === 'completions' ? 'primary' : 'ghost'}
-                onClick={() => setActiveTab('completions')}
-              >
+              </TabButton>
+              <TabButton active={activeTab === 'completions'} onClick={() => setActiveTab('completions')}>
                 Completion Reviews ({pendingCompletions.length})
-              </Button>
+              </TabButton>
             </>
           )}
-          <Button
-            size="sm"
-            variant={activeTab === 'kanban' ? 'primary' : 'ghost'}
-            onClick={() => setActiveTab('kanban')}
-          >
+          <TabButton active={activeTab === 'kanban'} onClick={() => setActiveTab('kanban')}>
             Team Kanban ({workspace.tasks.filter((t) => t.state !== 'cancelled').length})
-          </Button>
+          </TabButton>
           {isStudent && (
             <>
-              <Button
-                size="sm"
-                variant={activeTab === 'personal_evidence' ? 'primary' : 'ghost'}
-                onClick={() => setActiveTab('personal_evidence')}
-              >
+              <TabButton active={activeTab === 'personal_evidence'} onClick={() => setActiveTab('personal_evidence')}>
                 Personal Evidence
-              </Button>
-              <Button
-                size="sm"
-                variant={activeTab === 'team_evidence' ? 'primary' : 'ghost'}
-                onClick={() => setActiveTab('team_evidence')}
-              >
+              </TabButton>
+              <TabButton active={activeTab === 'team_evidence'} onClick={() => setActiveTab('team_evidence')}>
                 Team Deliverables
-              </Button>
+              </TabButton>
             </>
           )}
           {isAdmin && (
-            <Button
-              size="sm"
-              variant={activeTab === 'team_evidence' ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab('team_evidence')}
-            >
+            <TabButton active={activeTab === 'team_evidence'} onClick={() => setActiveTab('team_evidence')}>
               Team Deliverables
-            </Button>
+            </TabButton>
           )}
           {!isMentor && (
-            <Button
-              size="sm"
-              variant={activeTab === 'proposals' ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab('proposals')}
-            >
+            <TabButton active={activeTab === 'proposals'} onClick={() => setActiveTab('proposals')}>
               Task Proposals ({workspace.proposals.length})
-            </Button>
+            </TabButton>
           )}
           {isStudent && (
-            <Button
-              size="sm"
-              variant={activeTab === 'private' ? 'primary' : 'ghost'}
-              onClick={() => setActiveTab('private')}
-            >
+            <TabButton active={activeTab === 'private'} onClick={() => setActiveTab('private')}>
               Private Checklist ({workspace.todos.length})
-            </Button>
+            </TabButton>
           )}
-          <Button
-            size="sm"
-            variant={activeTab === 'history' ? 'primary' : 'ghost'}
-            onClick={() => setActiveTab('history')}
-          >
+          <TabButton active={activeTab === 'history'} onClick={() => setActiveTab('history')}>
             Task History
-          </Button>
+          </TabButton>
         </div>
 
         {activeTab === 'kanban' && (
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant={displayMode === 'board' ? 'secondary' : 'ghost'}
-              onClick={() => setDisplayMode('board')}
-            >
+          <div role="tablist" aria-label="Kanban display mode" className="flex items-center gap-2">
+            <TabButton active={displayMode === 'board'} onClick={() => setDisplayMode('board')}>
               Kanban Board
-            </Button>
-            <Button
-              size="sm"
-              variant={displayMode === 'list' ? 'secondary' : 'ghost'}
-              onClick={() => setDisplayMode('list')}
-            >
+            </TabButton>
+            <TabButton active={displayMode === 'list'} onClick={() => setDisplayMode('list')}>
               List View
-            </Button>
+            </TabButton>
           </div>
         )}
       </div>
@@ -1330,14 +1279,9 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
       >
         {selectedTask && (
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-2 border-b border-[var(--border)] pb-2">
+            <div role="tablist" aria-label="Task detail sections" className="flex flex-wrap gap-2 border-b border-[var(--border-warm)] pb-2">
               {(['info', 'evidence', 'subtasks', 'comments', 'history'] as const).map((t) => (
-                <Button
-                  key={t}
-                  size="sm"
-                  variant={detailTab === t ? 'primary' : 'ghost'}
-                  onClick={() => setDetailTab(t)}
-                >
+                <TabButton key={t} active={detailTab === t} onClick={() => setDetailTab(t)}>
                   {t === 'info'
                     ? 'Task Info'
                     : t === 'evidence'
@@ -1347,7 +1291,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                         : t === 'comments'
                           ? `Comments (${selectedTask.comments.length})`
                           : 'History'}
-                </Button>
+                </TabButton>
               ))}
             </div>
 
@@ -2121,7 +2065,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                         <Badge tone={shareTotal === 100 ? 'success' : 'danger'}>
                           {shareTotal}% / 100%
                         </Badge>
-                        <Button type="button" size="sm" variant="ghost" onClick={splitEvenly}>
+                        <Button type="button" size="sm" variant="secondary" onClick={splitEvenly}>
                           Split evenly
                         </Button>
                       </div>
@@ -2220,7 +2164,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                 {isStudent && ['draft', 'corrections', 'rejected'].includes(selectedProposal.state) && (
                   <div className="flex flex-wrap justify-end gap-2">
                     <Button
-                      variant="ghost"
+                      variant="secondary"
                       disabled={busy}
                       onClick={() =>
                         void runAction(

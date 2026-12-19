@@ -9,14 +9,18 @@ export function cn(...inputs: Array<string | false | null | undefined>) {
 }
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-2 active:translate-y-[0.5px] disabled:pointer-events-none disabled:opacity-50',
   {
     variants: {
       variant: {
-        primary: 'bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]',
-        secondary: 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-ink)] hover:bg-[var(--bg-subtle)]',
-        danger: 'bg-[#B42318] text-white hover:bg-[#912018]',
-        ghost: 'text-[var(--text-ink)] hover:bg-[var(--bg-subtle)]',
+        primary:
+          'border border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)] active:bg-[#732F20]',
+        secondary:
+          'border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-ink)] hover:border-[#B9A590] hover:bg-[var(--bg-subtle-hover)] active:bg-[var(--bg-subtle-active)]',
+        danger:
+          'border border-[#B42318] bg-[#B42318] text-white hover:border-[#912018] hover:bg-[#912018] active:bg-[#7A1B14]',
+        ghost:
+          'border border-transparent text-[var(--text-ink)] hover:border-[var(--border-warm)] hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-subtle-hover)]',
       },
       size: {
         sm: 'h-8 px-3 text-sm',
@@ -37,6 +41,31 @@ export interface ButtonProps
 
 export function Button({ className, variant, size, ...props }: ButtonProps) {
   return <button className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+}
+
+export function TabButton({
+  active,
+  className,
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { active: boolean }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      className={cn(
+        'inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-2 active:translate-y-[0.5px] disabled:pointer-events-none disabled:opacity-50',
+        active
+          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)]'
+          : 'border-[var(--border-warm)] bg-[var(--bg-subtle)] text-[#4A3B35] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle-hover)] hover:text-[var(--text-ink)] active:bg-[var(--bg-subtle-active)]',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </button>
+  );
 }
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {

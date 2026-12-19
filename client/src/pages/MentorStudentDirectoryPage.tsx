@@ -231,7 +231,7 @@ export function MentorStudentDirectoryPage() {
                 Back to My Teams
               </Button>
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 onClick={() => {
                   searchParams.delete('teamId');
@@ -407,7 +407,7 @@ export function MentorStudentDirectoryPage() {
             </Select>
             {(search || availability || department || skill || language || semester || batch || leadership || sessionId) && (
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 onClick={() => {
                   setSearch('');

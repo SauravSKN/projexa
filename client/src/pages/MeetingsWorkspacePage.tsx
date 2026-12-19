@@ -33,6 +33,7 @@ import {
   Modal,
   Notice,
   Select,
+  TabButton,
   Textarea,
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
@@ -507,7 +508,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
 
       {/* Navigation tabs & filters */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD5] pb-3">
-        <div className="flex flex-wrap gap-2">
+        <div role="tablist" aria-label="Meetings sections" className="flex flex-wrap gap-2">
           {(
             [
               ['meetings', 'Meetings'],
@@ -517,16 +518,9 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               ['calendar', 'Calendar'],
             ] as const
           ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-                tab === id ? 'bg-[#A54D39] text-white' : 'bg-[#F3ECE4] text-[#4A3B35] hover:bg-[#E8DDD1]'
-              }`}
-            >
+            <TabButton key={id} active={tab === id} onClick={() => setTab(id)}>
               {label}
-            </button>
+            </TabButton>
           ))}
         </div>
 
@@ -669,7 +663,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               <RefreshCw className="mr-1 h-3.5 w-3.5" /> Reschedule
                             </Button>
                             <Button
-                              variant="ghost"
+                              variant="secondary"
                               size="sm"
                               onClick={() => {
                                 setCancelTarget(selectedMeeting);
@@ -991,7 +985,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                         </Button>
                         <Button
                           size="sm"
-                          variant="ghost"
+                          variant="secondary"
                           onClick={() => {
                             setRejectTarget({ req: r, decision: 'rejected' });
                             setRejectReason('');

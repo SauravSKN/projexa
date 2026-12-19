@@ -31,6 +31,7 @@ import {
   Modal,
   Notice,
   Select,
+  TabButton,
   Textarea,
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
@@ -425,28 +426,28 @@ function ProjectMilestoneBoard({ projectId, role }: { projectId: string; role: R
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant={tab === 'roadmap' ? 'primary' : 'ghost'} onClick={() => setTab('roadmap')}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-warm)] pb-3">
+        <div role="tablist" aria-label="Milestone sections" className="flex flex-wrap gap-2">
+          <TabButton active={tab === 'roadmap'} onClick={() => setTab('roadmap')}>
             Roadmap ({ws.milestones.length})
-          </Button>
-          <Button size="sm" variant={tab === 'timeline' ? 'primary' : 'ghost'} onClick={() => setTab('timeline')}>
+          </TabButton>
+          <TabButton active={tab === 'timeline'} onClick={() => setTab('timeline')}>
             Timeline
-          </Button>
-          <Button size="sm" variant={tab === 'proposals' ? 'primary' : 'ghost'} onClick={() => setTab('proposals')}>
+          </TabButton>
+          <TabButton active={tab === 'proposals'} onClick={() => setTab('proposals')}>
             {isMentor ? `Proposal Reviews (${pendingProposals.length})` : `Proposals (${ws.proposals.length})`}
-          </Button>
+          </TabButton>
           {isMentor && (
-            <Button size="sm" variant={tab === 'completions' ? 'primary' : 'ghost'} onClick={() => setTab('completions')}>
+            <TabButton active={tab === 'completions'} onClick={() => setTab('completions')}>
               Completion Reviews ({pendingCompletions.length})
-            </Button>
+            </TabButton>
           )}
-          <Button size="sm" variant={tab === 'extensions' ? 'primary' : 'ghost'} onClick={() => setTab('extensions')}>
+          <TabButton active={tab === 'extensions'} onClick={() => setTab('extensions')}>
             Extensions ({pendingExtensions.length})
-          </Button>
-          <Button size="sm" variant={tab === 'history' ? 'primary' : 'ghost'} onClick={() => setTab('history')}>
+          </TabButton>
+          <TabButton active={tab === 'history'} onClick={() => setTab('history')}>
             History
-          </Button>
+          </TabButton>
         </div>
 
         {tab === 'roadmap' && (

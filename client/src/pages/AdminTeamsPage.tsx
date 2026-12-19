@@ -24,6 +24,7 @@ import {
   Modal,
   SearchField,
   Select,
+  TabButton,
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
 import { OtherTeamsProgressSection } from './ProgressWorkspacePage';
@@ -385,58 +386,46 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
       )}
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[var(--border-warm)] pb-2">
-        <Button variant={tab === 'teams' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('teams')}>
+      <div role="tablist" aria-label="Admin monitoring sections" className="flex flex-wrap gap-2 border-b border-[var(--border-warm)] pb-3">
+        <TabButton active={tab === 'teams'} onClick={() => setTab('teams')}>
           <UsersRound size={14} aria-hidden />
           All Teams ({data?.teams.length ?? 0})
-        </Button>
-        <Button variant={tab === 'projects' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('projects')}>
+        </TabButton>
+        <TabButton active={tab === 'projects'} onClick={() => setTab('projects')}>
           <FolderOpen size={14} aria-hidden />
           Projects ({projectsData?.items.length ?? 0})
-        </Button>
-        <Button variant={tab === 'tasks' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('tasks')}>
+        </TabButton>
+        <TabButton active={tab === 'tasks'} onClick={() => setTab('tasks')}>
           <ClipboardList size={14} aria-hidden />
           Tasks ({tasksData?.stats.totalCertified ?? 0})
-        </Button>
-        <Button variant={tab === 'evidence' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('evidence')}>
+        </TabButton>
+        <TabButton active={tab === 'evidence'} onClick={() => setTab('evidence')}>
           <ShieldCheck size={14} aria-hidden />
           Evidence ({evidenceData?.stats.submitted ?? 0})
-        </Button>
-        <Button variant={tab === 'meetings' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('meetings')}>
+        </TabButton>
+        <TabButton active={tab === 'meetings'} onClick={() => setTab('meetings')}>
           <CalendarDays size={14} aria-hidden />
           Meetings ({meetingsData?.stats.totalMeetings ?? 0})
-        </Button>
-        <Button variant={tab === 'progress' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('progress')}>
+        </TabButton>
+        <TabButton active={tab === 'progress'} onClick={() => setTab('progress')}>
           <ChartNoAxesCombined size={14} aria-hidden />
           Progress ({progressData?.stats.totalTeams ?? 0})
-        </Button>
-        <Button
-          variant={tab === 'final_submissions' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setTab('final_submissions')}
-        >
+        </TabButton>
+        <TabButton active={tab === 'final_submissions'} onClick={() => setTab('final_submissions')}>
           <FileCheck2 size={14} aria-hidden />
           Final Submissions ({finalSubData?.stats.totalProjects ?? 0})
-        </Button>
-        <Button
-          variant={tab === 'unassigned' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setTab('unassigned')}
-        >
+        </TabButton>
+        <TabButton active={tab === 'unassigned'} onClick={() => setTab('unassigned')}>
           Unassigned Students ({data?.unassignedStudents.length ?? 0})
-        </Button>
-        <Button
-          variant={tab === 'incomplete' ? 'primary' : 'secondary'}
-          size="sm"
-          onClick={() => setTab('incomplete')}
-        >
+        </TabButton>
+        <TabButton active={tab === 'incomplete'} onClick={() => setTab('incomplete')}>
           <AlertTriangle size={14} aria-hidden />
           Incomplete Teams ({data?.incompleteTeams.length ?? 0})
-        </Button>
-        <Button variant={tab === 'audit' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('audit')}>
+        </TabButton>
+        <TabButton active={tab === 'audit'} onClick={() => setTab('audit')}>
           <History size={14} aria-hidden />
           Audit History
-        </Button>
+        </TabButton>
       </div>
 
       {/* Filters for Teams / Unassigned / Incomplete */}

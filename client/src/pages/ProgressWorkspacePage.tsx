@@ -28,6 +28,7 @@ import {
   LoadingState,
   Modal,
   Select,
+  TabButton,
   VerticalTickMeter,
   WeightedCompositionBar,
 } from '../components/ui';
@@ -281,7 +282,7 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       </Card>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#E5DDD5] pb-3">
+      <div role="tablist" aria-label="Progress sections" className="flex flex-wrap gap-2 border-b border-[var(--border-warm)] pb-3">
         {(
           [
             ['overview', 'Overview & Breakdown'],
@@ -290,16 +291,9 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
             ['other_teams', `Other Teams (${ws.otherTeamsProgress.length})`],
           ] as const
         ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-              tab === id ? 'bg-[#A54D39] text-white' : 'bg-[#F3ECE4] text-[#4A3B35] hover:bg-[#E8DDD1]'
-            }`}
-          >
+          <TabButton key={id} active={tab === id} onClick={() => setTab(id)}>
             {label}
-          </button>
+          </TabButton>
         ))}
       </div>
 

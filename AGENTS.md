@@ -15,6 +15,9 @@
   - Modal-specific errors must render **inside** the active modal via `<Notice tone="error">` — never behind overlays or as page-level `<ErrorState>`.
   - Field-level validation errors must render directly below the relevant input using `<Field required error={...}>` and `invalid` input borders, clearing as the user corrects the input.
   - Failed form submissions must preserve user input and keep the dialog open; destructive confirmations must use `Button variant="danger"`.
+- **Standardized Buttons & Navigation Tabs:**
+  - All workspace and modal tab bars must use the shared `TabButton` inside a `role="tablist"` container (active: `#A54D39` terracotta with `#FFFEFA` text; inactive: `--bg-subtle` `#F2ECE3` neutral fill with `--border-warm` border and hover/active states).
+  - Secondary action buttons must use `Button variant="secondary"` (`--bg-subtle` fill + `--border-strong` border + hover/active states) so they never blend into surrounding cards or surfaces; destructive confirmations must use `Button variant="danger"`.
 
 ## 2. Technology Stack
 
