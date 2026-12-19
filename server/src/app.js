@@ -23,6 +23,8 @@ import { evidenceRoutes } from './modules/evidence/evidenceRoutes.js';
 import { createEvidenceService } from './modules/evidence/evidenceService.js';
 import { milestoneRoutes } from './modules/milestones/milestoneRoutes.js';
 import { createMilestoneService } from './modules/milestones/milestoneService.js';
+import { meetingRoutes } from './modules/meetings/meetingRoutes.js';
+import { createMeetingService } from './modules/meetings/meetingService.js';
 
 export function createApp({ pool, identity, config, storage = null }) {
   const app = express();
@@ -57,6 +59,9 @@ export function createApp({ pool, identity, config, storage = null }) {
       return next();
     }
     if (/^\/evidence\/[^/]+\/files$/.test(req.path) && req.method === 'PUT') {
+      return next();
+    }
+    if (/^\/meetings\/[^/]+\/attachments$/.test(req.path) && req.method === 'PUT') {
       return next();
     }
     if (!req.is('application/json') && req.headers['content-length'] && req.headers['content-length'] !== '0') {
@@ -121,6 +126,9 @@ export function createApp({ pool, identity, config, storage = null }) {
 
   const milestoneService = createMilestoneService(pool);
   app.use('/api/v1', milestoneRoutes(milestoneService, access));
+
+  const meetingService = createMeetingService(pool, storage);
+  app.use('/api/v1', meetingRoutes(meetingService, access, evPolicy));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 

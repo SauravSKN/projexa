@@ -277,6 +277,10 @@ export interface StudentDashboardResponse {
   meetings: {
     available: boolean;
     nextMeeting: DashboardMeetingItem | null;
+    upcomingCount?: number;
+    pendingRequestsCount?: number;
+    pendingCorrectionsCount?: number;
+    actionItemsCount?: number;
     attendanceSummary: {
       present: number;
       absent: number;
@@ -554,7 +558,7 @@ export interface StudentTeamWorkspaceResponse {
   } | null;
 }
 
-export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence' | 'milestone';
+export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence' | 'milestone' | 'meeting';
 export type NotificationPriority = 'normal' | 'important' | 'urgent';
 
 export interface NotificationItem {
@@ -1086,6 +1090,13 @@ export interface MentorDashboardResponse {
   pendingMilestoneExtensions?: number;
   pendingMilestoneCompletions?: number;
   milestonesRequiringReassessment?: number;
+  upcomingMeetings?: number;
+  todaysMeetings?: number;
+  pendingMeetingRequests?: number;
+  meetingsAwaitingAttendance?: number;
+  pendingAttendanceCorrections?: number;
+  recentCompletedMeetings?: number;
+  teamAttendancePercent?: number | null;
 }
 
 export const EVIDENCE_CATEGORIES = [
@@ -1409,6 +1420,299 @@ export interface AdminMilestonesMonitoringResponse {
       pendingExtension: boolean;
     }
   >;
+  total: number;
+  page: number;
+  pageSize: number;
+  hasNext: boolean;
+  facets: {
+    mentors: Array<{ id: string; fullName: string }>;
+    departments: string[];
+    sessions: AcademicSessionOption[];
+  };
+}
+
+export type MeetingMode = 'online' | 'offline';
+export type MeetingState = 'scheduled' | 'completed' | 'cancelled';
+export type MeetingRequestState = 'pending' | 'corrections' | 'approved' | 'rejected' | 'cancelled';
+export type AttendanceStatus = 'present' | 'absent';
+export type AttendanceDisplayStatus = AttendanceStatus | 'unrecorded';
+
+export interface MeetingParticipant {
+  studentId: string;
+  name: string;
+  enrollment: string | null;
+  rollNumber: string | null;
+  hasAvatar?: boolean;
+  removedAt: string | null;
+  removedReason: string | null;
+  attendanceStatus: AttendanceDisplayStatus;
+  remarks: string;
+  recordedAt: string | null;
+  recorderName: string | null;
+  attendanceRevision: number | null;
+}
+
+export interface MeetingActionItem {
+  id: string;
+  meetingId: string;
+  title: string;
+  description: string;
+  assigneeIds: string[];
+  assigneeNames: string[];
+  dueOn: string | null;
+  milestoneId: string | null;
+  milestoneTitle: string | null;
+  taskProposalId: string | null;
+  taskProposalState: string | null;
+  officialTaskId: string | null;
+  officialTaskState: string | null;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface MeetingJournalVersion {
+  id: string;
+  version: number;
+  discussionSummary: string;
+  mentorFeedback: string;
+  decisionsMade: string;
+  nextMeetingSuggestion: string;
+  changeReason: string;
+  actorName: string;
+  createdAt: string;
+}
+
+export interface MeetingJournal {
+  id: string;
+  version: number;
+  discussionSummary: string;
+  mentorFeedback: string;
+  decisionsMade: string;
+  nextMeetingSuggestion: string;
+  authorName: string;
+  updatedAt: string;
+  versions: MeetingJournalVersion[];
+}
+
+export interface MeetingAttachment {
+  id: string;
+  meetingId: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedByName: string;
+  createdAt: string;
+}
+
+export interface AttendanceCorrectionRequest {
+  id: string;
+  meetingId: string;
+  meetingTitle?: string;
+  studentId: string;
+  studentName: string;
+  previousStatus: AttendanceStatus;
+  requestedStatus: AttendanceStatus;
+  attendanceRevision: number;
+  reason: string;
+  state: 'pending' | 'approved' | 'rejected';
+  reviewerName: string | null;
+  decisionReason: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface AttendanceHistoryItem {
+  id: string;
+  meetingId: string;
+  studentId: string;
+  studentName: string;
+  previousStatus: AttendanceStatus | null;
+  newStatus: AttendanceStatus;
+  actorName: string;
+  reason: string;
+  remarks: string;
+  createdAt: string;
+}
+
+export interface MeetingScheduleHistoryItem {
+  id: string;
+  changeType: string;
+  beforeValue: Record<string, unknown> | null;
+  afterValue: Record<string, unknown> | null;
+  reason: string;
+  actorName: string;
+  createdAt: string;
+}
+
+export interface OfficialMeeting {
+  id: string;
+  sessionId: string;
+  teamId: string;
+  teamName: string;
+  projectId: string | null;
+  projectTitle: string | null;
+  milestoneId: string | null;
+  milestoneTitle: string | null;
+  milestoneProgressPercent: number | null;
+  requestId: string | null;
+  origin: 'mentor_created' | 'student_requested';
+  organizerName: string;
+  mentorId: string;
+  mentorName: string;
+  title: string;
+  agenda: string;
+  instructions: string;
+  mode: MeetingMode;
+  venue: string;
+  startsAt: string;
+  endsAt: string;
+  dateIst: string;
+  startTimeIst: string;
+  durationMinutes: number;
+  state: MeetingState;
+  upcoming: boolean;
+  pastDue: boolean;
+  attendancePending: boolean;
+  cancellationReason: string | null;
+  cancelledByName: string | null;
+  cancelledAt: string | null;
+  completedByName: string | null;
+  completedAt: string | null;
+  attendanceFinalizedAt: string | null;
+  revision: number;
+  participants: MeetingParticipant[];
+  presentCount: number;
+  absentCount: number;
+  unrecordedCount: number;
+  journal: MeetingJournal | null;
+  myNote: string | null;
+  actionItems: MeetingActionItem[];
+  attachments: MeetingAttachment[];
+  correctionRequests: AttendanceCorrectionRequest[];
+  attendanceHistory: AttendanceHistoryItem[];
+  scheduleHistory: MeetingScheduleHistoryItem[];
+}
+
+export interface MeetingRequest {
+  id: string;
+  teamId: string;
+  teamName: string;
+  projectId: string | null;
+  projectTitle: string | null;
+  milestoneId: string | null;
+  milestoneTitle: string | null;
+  requestedBy: string;
+  requestedByName: string;
+  scope: 'individual' | 'team';
+  state: MeetingRequestState;
+  revision: number;
+  title: string;
+  agenda: string;
+  meetingDate: string;
+  startTime: string;
+  durationMinutes: number;
+  mode: MeetingMode;
+  venue: string;
+  instructions: string;
+  participantIds: string[];
+  feedback: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  officialMeetingId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  revisions: Array<{
+    id: string;
+    revision: number;
+    body: Record<string, unknown>;
+    actorName: string;
+    decision: string | null;
+    reason: string | null;
+    isMentorModified: boolean;
+    createdAt: string;
+  }>;
+}
+
+export interface AttendanceSummaryMetrics {
+  present: number;
+  absent: number;
+  eligible: number;
+  unrecorded: number;
+  percent: number | null;
+}
+
+export interface MeetingsWorkspace {
+  role: Role;
+  actor: string;
+  institutionDate: string;
+  teams: Array<{
+    id: string;
+    name: string;
+    mentorId: string;
+    mentorName: string;
+    sessionId: string;
+    sessionLabel: string;
+    projectId: string | null;
+    projectTitle: string | null;
+    projectApproved: boolean;
+    members: Array<{ id: string; name: string; enrollment: string | null; rollNumber: string | null }>;
+    milestones: Array<{ id: string; title: string; projectId: string; progressPercent: number | null }>;
+  }>;
+  meetings: OfficialMeeting[];
+  requests: MeetingRequest[];
+  personalAttendance: AttendanceSummaryMetrics | null;
+  teamAttendanceSummary: AttendanceSummaryMetrics;
+  studentAttendanceBreakdown: Array<{
+    studentId: string;
+    studentName: string;
+    teamId: string;
+    teamName: string;
+    present: number;
+    absent: number;
+    eligible: number;
+    unrecorded: number;
+    percent: number | null;
+  }>;
+  pendingCorrectionRequests: AttendanceCorrectionRequest[];
+}
+
+export interface AdminMeetingsMonitoringResponse {
+  stats: {
+    totalMeetings: number;
+    scheduled: number;
+    completed: number;
+    cancelled: number;
+    attendanceFinalized: number;
+    attendancePending: number;
+    pendingRequests: number;
+    pendingCorrections: number;
+    totalPresent: number;
+    totalAbsent: number;
+    institutionAttendancePercent: number | null;
+  };
+  items: Array<{
+    id: string;
+    title: string;
+    teamId: string;
+    teamName: string;
+    projectId: string | null;
+    projectTitle: string | null;
+    mentorName: string;
+    department: string;
+    sessionLabel: string;
+    startsAt: string;
+    endsAt: string;
+    dateIst: string;
+    startTimeIst: string;
+    mode: MeetingMode;
+    state: MeetingState;
+    expectedCount: number;
+    presentCount: number;
+    absentCount: number;
+    unrecordedCount: number;
+    attendancePending: boolean;
+    teamAttendancePercent: number | null;
+  }>;
   total: number;
   page: number;
   pageSize: number;
