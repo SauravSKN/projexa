@@ -8,6 +8,8 @@
 - **Admin-Only Account Provisioning:** Only `admin` can create, activate, or deactivate accounts. There is no public self-registration.
 - **Provisional Evaluation:** The 40/40/20 (tasks/evidence/attendance) model is provisional, never redistributes weights on `N/A`, and must never be presented as an official grade.
 - **Single Application Shell:** Use one unified Warm Studio shell (`client/src/layouts/AppShell.tsx`). Never reintroduce V1/V2 shell splits or UI-switching flags.
+- **Retired Milestones:** Standalone Milestones & Planning is retired from active navigation and mutations (`410 FEATURE_RETIRED`) by user decision (Phase 03.9.2); historical milestone tables remain preserved read-only.
+- **Simplified Workflows (Phase 03.9.2):** Student meeting requests are reason-only; student task proposals use 3 fields (`title`, `description`, `owners`) with mentor-assigned official points and no active task deadlines.
 
 ## 2. Technology Stack
 

@@ -51,4 +51,4 @@ PROJEXA supports **exactly three roles**:
 - `mentor`
 - `admin` (sole authority for account provisioning and institutional administration)
 
-There is no public registration and no AI functionality.
+There is no public registration and no AI functionality. Student meeting requests are reason-only, student task proposals use three basic inputs with mentor-assigned points (no active task deadlines), and standalone Milestones are retired from active use while historical records remain preserved.

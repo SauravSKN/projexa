@@ -102,3 +102,9 @@
 - **Runtime Stability:** Resolved `uuid = text` SQL parameter typing error affecting `/student/work` (`GET /api/v1/tasks`) and analogous queries in evidence, dashboard, and team services; verified HTTP `200` across all empty/incomplete academic states.
 - **Development Demo Seed (`npm run seed:demo`):** Idempotent, non-destructive seed creating `Team Alpha` (Mentor 1, `student1..4` including Kabir Patel), `Team Nexus` (Mentor 1, `demo.nexus1..4`), `Team Innovators` (Mentor 2, `demo.innov1..4`), and `demo.unassigned`, with 24 official tasks, 12 extra proposals, 18 evidence items + real PDF/PNG files, 9 milestones, 9 meetings, notifications, and progress snapshots.
 - **Regression & Workflow Verification:** Added `server/tests/stabilization.test.js` covering the `uuid = text` regression, empty-state safety, demo seed idempotency/preservation, and an integrated 18-step academic workflow.
+
+## Phase 03.9.2 — Workflow Simplification & UI Refinement
+
+- **Simplified Student Meeting Requests:** Reason-only request dialog (`Reason for meeting`, `Cancel`, `Send Request`) with duplicate-pending guard; mentor schedules from requests or independently with optional agenda and Present/Absent attendance; simplified `Meeting Notes` label.
+- **Simplified Task Proposals & Execution:** 3-field student proposals (`title`, `description`, `owners`), equal-split default, mentor-assigned official points (`1–10,000`), removal of active task deadlines/start dates/overdue badges, and concise labels (`Task Requests`, `Approve Task`, `Submit Work`, `Approve Completion`, `Completion Approved`, `Assigned Members`, `Your Preferences`).
+- **Retired Milestones (User Decision):** Removed Milestones from Student/Mentor navigation, Admin tabs, and dashboards; retired milestone mutations (`410 FEATURE_RETIRED`) with safe route redirects and preserved historical data.

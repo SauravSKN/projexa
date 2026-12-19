@@ -14,11 +14,15 @@ npm run seed:demo
 ## 2. Starting the Application
 
 ```powershell
-npm run dev
+cd D:\projexa-rebuild
+$env:PORT='5055'
+$env:CLIENT_PORT='5177'
+$env:WEB_ORIGIN='http://localhost:5177'
+node scripts/dev.mjs
 ```
 
-- **Frontend URL:** `http://localhost:5173` (or `CLIENT_PORT` if overridden)
-- **Backend API URL:** `http://localhost:5000` (health check: `GET /api/v1/health`)
+- **Frontend URL:** `http://localhost:5177`
+- **Backend API URL:** `http://127.0.0.1:5055/api/v1` (health check: `GET /api/v1/health`)
 
 ## 3. Verified Demo Credentials
 
