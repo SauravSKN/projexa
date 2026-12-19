@@ -1,4 +1,4 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { clsx } from 'clsx';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Info, Loader2, Search, X } from 'lucide-react';
@@ -15,6 +15,7 @@ const buttonVariants = cva(
       variant: {
         primary: 'bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]',
         secondary: 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-ink)] hover:bg-[var(--bg-subtle)]',
+        danger: 'bg-[#B42318] text-white hover:bg-[#912018]',
         ghost: 'text-[var(--text-ink)] hover:bg-[var(--bg-subtle)]',
       },
       size: {
@@ -80,11 +81,19 @@ export function Badge({
   );
 }
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({
+  className,
+  invalid,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }) {
   return (
     <input
+      aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] focus-visible:border-[var(--accent-primary)] focus-visible:outline-none',
+        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] focus-visible:outline-none',
+        invalid
+          ? 'border-[#B42318] focus-visible:border-[#B42318]'
+          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)]',
         className,
       )}
       {...props}
@@ -92,12 +101,17 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   );
 }
 
-export function PasswordInput({ className, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+export function PasswordInput({
+  className,
+  invalid,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { invalid?: boolean }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
       <Input
         {...props}
+        invalid={invalid}
         type={visible ? 'text' : 'password'}
         className={cn('pr-10', className)}
       />
@@ -114,11 +128,20 @@ export function PasswordInput({ className, ...props }: Omit<InputHTMLAttributes<
   );
 }
 
-export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({
+  className,
+  children,
+  invalid,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }) {
   return (
     <select
+      aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] focus-visible:border-[var(--accent-primary)] focus-visible:outline-none',
+        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] focus-visible:outline-none',
+        invalid
+          ? 'border-[#B42318] focus-visible:border-[#B42318]'
+          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)]',
         className,
       )}
       {...props}
@@ -128,17 +151,25 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   );
 }
 
-export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export const Textarea = forwardRef<
+  HTMLTextAreaElement,
+  TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }
+>(function Textarea({ className, invalid, ...props }, ref) {
   return (
     <textarea
+      ref={ref}
+      aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'min-h-[5rem] w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] focus-visible:border-[var(--accent-primary)] focus-visible:outline-none',
+        'min-h-[5rem] w-full rounded-lg border bg-[var(--bg-surface)] p-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] focus-visible:outline-none',
+        invalid
+          ? 'border-[#B42318] focus-visible:border-[#B42318]'
+          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)]',
         className,
       )}
       {...props}
     />
   );
-}
+});
 
 export function SearchField({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return (
@@ -149,44 +180,114 @@ export function SearchField({ className, ...props }: InputHTMLAttributes<HTMLInp
   );
 }
 
+const modalStack: string[] = [];
+
+const MODAL_SIZE_CLASS = {
+  sm: 'max-w-md',
+  md: 'max-w-lg',
+  lg: 'max-w-2xl',
+  xl: 'max-w-4xl',
+} as const;
+
 export function Modal({
   open,
   onClose,
   title,
   description,
+  size = 'md',
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   description?: string;
+  size?: keyof typeof MODAL_SIZE_CLASS;
   children: ReactNode;
 }) {
+  const modalId = useId();
+  const titleId = `${modalId}-title`;
+  const descId = `${modalId}-desc`;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) return;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modalStack.push(modalId);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusTimer = window.setTimeout(() => {
+      const container = dialogRef.current;
+      if (!container) return;
+      if (!container.contains(document.activeElement)) {
+        const firstFocusable = container.querySelector<HTMLElement>(
+          'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        firstFocusable?.focus();
+      }
+    }, 0);
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (modalStack[modalStack.length - 1] !== modalId) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCloseRef.current();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onKeyDown);
+      const idx = modalStack.lastIndexOf(modalId);
+      if (idx !== -1) modalStack.splice(idx, 1);
+      if (modalStack.length === 0) {
+        document.body.style.overflow = prevOverflow;
+      }
+      previousFocusRef.current?.focus();
+    };
+  }, [open, modalId]);
 
   if (!open) return null;
 
+  const stackIndex = Math.max(0, modalStack.indexOf(modalId));
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div className="fixed inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-6 shadow-xl">
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--border-warm)] pb-3">
-          <div>
-            <h2 id="modal-title" className="text-lg font-semibold text-[var(--text-ink)]">{title}</h2>
-            {description && <p className="mt-0.5 text-xs text-[var(--text-muted)]">{description}</p>}
+    <div
+      className="fixed inset-0 flex items-center justify-center p-3 sm:p-4"
+      style={{ zIndex: 50 + stackIndex * 10 }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      aria-describedby={description ? descId : undefined}
+    >
+      <div className="fixed inset-0 bg-black/40" onClick={() => onCloseRef.current()} />
+      <div
+        ref={dialogRef}
+        className={cn(
+          'relative z-10 flex max-h-[90vh] w-full flex-col rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 shadow-xl sm:p-6',
+          MODAL_SIZE_CLASS[size],
+        )}
+      >
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border-warm)] pb-3">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-lg font-semibold text-[var(--text-ink)]">
+              {title}
+            </h2>
+            {description && (
+              <p id={descId} className="mt-0.5 text-xs text-[var(--text-muted)]">
+                {description}
+              </p>
+            )}
           </div>
-          <Button type="button" variant="ghost" size="icon" aria-label="Close dialog" onClick={onClose}>
+          <Button type="button" variant="ghost" size="icon" aria-label="Close dialog" onClick={() => onCloseRef.current()}>
             <X size={18} />
           </Button>
         </div>
-        <div className="mt-4">{children}</div>
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">{children}</div>
       </div>
     </div>
   );
@@ -223,20 +324,34 @@ export function Field({
   label,
   htmlFor,
   hint,
+  error,
+  required,
   children,
 }: {
   label: string;
   htmlFor?: string;
   hint?: string;
+  error?: string;
+  required?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="block text-sm font-medium text-[var(--text-ink)]">
         {label}
+        {required && (
+          <span className="ml-0.5 text-[#B42318]" aria-hidden>
+            *
+          </span>
+        )}
       </label>
       {children}
-      {hint && <p className="text-xs text-[var(--text-muted)]">{hint}</p>}
+      {error && (
+        <p role="alert" className="text-xs font-medium text-[#B42318]">
+          {error}
+        </p>
+      )}
+      {hint && !error && <p className="text-xs text-[var(--text-muted)]">{hint}</p>}
     </div>
   );
 }
