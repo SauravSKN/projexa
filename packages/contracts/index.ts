@@ -257,6 +257,13 @@ export interface StudentDashboardResponse {
     pendingProposalsCount?: number;
     overdueCount: number;
     upcoming: DashboardTaskItem[];
+    evidenceSummary?: {
+      submitted: number;
+      pending: number;
+      corrections: number;
+      verified: number;
+      reverification: number;
+    };
   };
   approvals: {
     available: boolean;
@@ -547,7 +554,7 @@ export interface StudentTeamWorkspaceResponse {
   } | null;
 }
 
-export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task';
+export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence';
 export type NotificationPriority = 'normal' | 'important' | 'urgent';
 
 export interface NotificationItem {
@@ -885,6 +892,17 @@ export interface TaskCompletionReviewItem {
   summary: string | null;
   feedback: string | null;
   createdAt: string;
+  selectedEvidence?: Array<{
+    versionId: string;
+    evidenceId: string;
+    title: string;
+    number: number;
+    category: EvidenceCategory;
+    decision: 'verified' | 'corrections' | 'rejected' | null;
+    currentlyEligible: boolean;
+    requiresReverification: boolean;
+    submittedByName: string;
+  }>;
 }
 
 export interface OfficialTask {
@@ -1013,6 +1031,7 @@ export interface TaskWorkspace {
   mentorName: string;
   members: Array<{ id: string; name: string; enrollment: string | null; isLeader: boolean }>;
   tasks: OfficialTask[];
+  evidenceItems?: EvidenceItem[];
   proposals: TaskProposal[];
   todos: PersonalTodo[];
   history: TaskActivityEvent[];
@@ -1056,6 +1075,131 @@ export interface MentorDashboardResponse {
   tasksRequiringReassignment: number;
   pendingProjectReviews: number;
   totalTeams: number;
+  pendingEvidenceReviews?: number;
+  evidenceRequiringReverification?: number;
+  recentlyVerifiedEvidence?: number;
+  evidenceCorrectionsAwaitingResubmission?: number;
+}
+
+export const EVIDENCE_CATEGORIES = [
+  'Source Code',
+  'UI / UX Design',
+  'Documentation',
+  'Testing',
+  'Research',
+  'Database',
+  'Deployment',
+  'Other',
+] as const;
+
+export type EvidenceCategory = (typeof EVIDENCE_CATEGORIES)[number];
+export type EvidenceKind = 'individual' | 'collaborative';
+export type EvidenceState = 'draft' | 'submitted' | 'corrections' | 'verified' | 'rejected';
+
+export interface EvidenceFileItem {
+  id: string;
+  evidenceId: string;
+  filename: string;
+  contentType: string;
+  bytes: number;
+  checksum: string;
+  uploaderName: string;
+  createdAt: string;
+  readyAt: string | null;
+}
+
+export interface EvidenceVersionItem {
+  id: string;
+  evidenceId: string;
+  taskId: string;
+  number: number;
+  taskCertification: string;
+  taskRevision: number;
+  body: {
+    title: string;
+    description: string;
+    category: EvidenceCategory;
+    kind: EvidenceKind;
+    contributors: Array<{ id: string; name: string }>;
+    links: string[];
+  };
+  submittedBy: string;
+  submittedByName: string;
+  submittedAt: string;
+  decision: 'verified' | 'corrections' | 'rejected' | null;
+  reason: string | null;
+  feedback: string | null;
+  reviewerName: string | null;
+  reviewedAt: string | null;
+  currentlyEligible: boolean;
+  requiresReverification: boolean;
+  files: EvidenceFileItem[];
+}
+
+export interface EvidenceItem {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  taskState: OfficialTaskState;
+  taskCertification: string;
+  projectId: string;
+  projectCode: string | null;
+  projectTitle: string;
+  teamId: string;
+  teamName: string;
+  sessionLabel: string;
+  department: string;
+  mentorName: string;
+  creatorId: string;
+  creatorName: string;
+  kind: EvidenceKind;
+  category: EvidenceCategory;
+  title: string;
+  description: string;
+  contributors: Array<{ id: string; name: string }>;
+  links: string[];
+  state: EvidenceState;
+  revision: number;
+  lastVersion: number;
+  currentlyEligible: boolean;
+  requiresReverification: boolean;
+  latestDecision: 'verified' | 'corrections' | 'rejected' | null;
+  latestFeedback: string | null;
+  latestReason: string | null;
+  updatedByName: string;
+  updatedAt: string;
+  draftFiles: EvidenceFileItem[];
+  versions: EvidenceVersionItem[];
+}
+
+export interface EvidenceListResponse {
+  items: EvidenceItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasNext: boolean;
+}
+
+export interface AdminEvidenceMonitoringResponse {
+  stats: {
+    submitted: number;
+    pendingReviews: number;
+    verified: number;
+    correctionsRequired: number;
+    rejected: number;
+    currentlyEligible: number;
+    requiresReverification: number;
+  };
+  items: EvidenceItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasNext: boolean;
+  facets: {
+    mentors: Array<{ id: string; fullName: string }>;
+    departments: string[];
+    sessions: AcademicSessionOption[];
+  };
 }
 
 export type ApiEnvelope<T> =

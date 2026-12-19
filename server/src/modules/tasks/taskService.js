@@ -290,6 +290,34 @@ async function validateTargets(db, ctx, body, targetTaskId) {
   }
 }
 
+async function attachCompletionEvidence(db, taskId, completionReviewId, rawIds) {
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    throw invalid('Select at least one submitted or verified evidence version before submitting task completion.');
+  }
+  const uniqueIds = [...new Set(rawIds.map((id) => uuidParam(id, 'Evidence Version ID')))];
+  if (uniqueIds.length > 25) {
+    throw invalid('Select at most 25 evidence versions.');
+  }
+  const verRes = await db.query(
+    `select ev.id
+     from projexa.evidence_versions ev
+     join projexa.evidence_items ei on ei.id = ev.evidence_id
+     where ev.id = any($1::uuid[])
+       and ev.task_id = $2
+       and ei.state <> 'draft'`,
+    [uniqueIds, taskId],
+  );
+  if (verRes.rows.length !== uniqueIds.length) {
+    throw invalid('Selected evidence versions must be submitted or verified items belonging to this task.');
+  }
+  for (const vid of uniqueIds) {
+    await db.query(
+      `insert into projexa.task_completion_evidence(completion_review_id, evidence_version_id) values($1, $2)`,
+      [completionReviewId, vid],
+    );
+  }
+}
+
 export function createTaskService(pool) {
   async function withTx(fn) {
     const db = await pool.connect();
@@ -367,7 +395,11 @@ export function createTaskService(pool) {
            (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state = 'in_review') as "pendingCompletionReviews",
            (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state in ('todo', 'in_progress', 'in_review')) as "approvedActiveTasks",
            (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state not in ('completed', 'cancelled') and ot.due_on < projexa.institution_date()) as "overdueTasks",
-           (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state <> 'cancelled' and ot.needs_reassignment = true) as "tasksRequiringReassignment"`,
+           (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state <> 'cancelled' and ot.needs_reassignment = true) as "tasksRequiringReassignment",
+           (select count(*)::int from projexa.evidence_items ei join projexa.projects p on p.id = ei.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ei.state = 'submitted') as "pendingEvidenceReviews",
+           (select count(*)::int from projexa.evidence_items ei join projexa.official_tasks ot on ot.id = ei.task_id join projexa.projects p on p.id = ei.project_id join projexa.teams t on t.id = p.team_id join projexa.evidence_versions ev on ev.evidence_id = ei.id and ev.number = ei.last_version join projexa.evidence_reviews er on er.version_id = ev.id where t.mentor_id = $1 and er.decision = 'verified' and ev.task_certification <> ot.certification and ot.state <> 'cancelled') as "evidenceRequiringReverification",
+           (select count(*)::int from projexa.evidence_items ei join projexa.projects p on p.id = ei.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ei.state = 'verified') as "recentlyVerifiedEvidence",
+           (select count(*)::int from projexa.evidence_items ei join projexa.projects p on p.id = ei.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ei.state = 'corrections') as "evidenceCorrectionsAwaitingResubmission"`,
         [actor.id],
       );
       return res.rows[0];
@@ -430,7 +462,27 @@ export function createTaskService(pool) {
              u.full_name as "actorName",
              r.summary,
              r.feedback,
-             r.created_at::text as "createdAt"
+             r.created_at::text as "createdAt",
+             coalesce((
+               select jsonb_agg(jsonb_build_object(
+                 'versionId', ev.id,
+                 'evidenceId', ei.id,
+                 'title', ev.body->>'title',
+                 'number', ev.number,
+                 'category', ev.body->>'category',
+                 'decision', er.decision,
+                 'currentlyEligible', (er.decision = 'verified' and ev.task_certification = ot.certification and ot.state <> 'cancelled'),
+                 'requiresReverification', (er.decision = 'verified' and ev.task_certification <> ot.certification and ot.state <> 'cancelled'),
+                 'submittedByName', sb.full_name
+               ))
+               from projexa.task_completion_evidence tce
+               join projexa.evidence_versions ev on ev.id = tce.evidence_version_id
+               join projexa.evidence_items ei on ei.id = ev.evidence_id
+               join projexa.official_tasks ot on ot.id = r.task_id
+               join projexa.profiles sb on sb.id = ev.submitted_by
+               left join projexa.evidence_reviews er on er.version_id = ev.id
+               where tce.completion_review_id = r.id
+             ), '[]'::jsonb) as "selectedEvidence"
            from projexa.task_completion_reviews r
            join projexa.profiles u on u.id = r.actor_id
            where r.project_id = $1
@@ -793,6 +845,14 @@ export function createTaskService(pool) {
           }
 
           const summary = cleanString(input.summary, 2000) || 'Work completed and submitted for mentor review.';
+          const revIns = await db.query(
+            `insert into projexa.task_completion_reviews(task_id, project_id, action, actor_id, summary)
+             values($1, $2, 'submitted', $3, $4)
+             returning id`,
+            [identity, ctx.id, actor.id, summary],
+          );
+          await attachCompletionEvidence(db, identity, revIns.rows[0].id, input.evidenceVersionIds);
+
           await db.query(
             `update projexa.official_tasks
              set state = 'in_review',
@@ -805,16 +865,19 @@ export function createTaskService(pool) {
              where id = $1`,
             [identity, summary, actor.id],
           );
-          await db.query(
-            `insert into projexa.task_completion_reviews(task_id, project_id, action, actor_id, summary)
-             values($1, $2, 'submitted', $3, $4)`,
-            [identity, ctx.id, actor.id, summary],
-          );
           await recordTaskEvent(db, actor, ctx, {
             taskId: identity,
             kind: 'TASK_COMPLETION_SUBMITTED',
             summary: `Completion submitted for mentor review · ${t.body.title}`,
-            extra: { summary },
+            extra: { summary, evidenceVersionIds: input.evidenceVersionIds },
+          });
+          await recordAuditEvent(db, {
+            actorId: actor.id,
+            actorRole: actor.role,
+            teamId: ctx.team_id,
+            action: 'TASK_COMPLETION_SUBMITTED',
+            reason: `Submitted completion for "${t.body.title}" with ${(input.evidenceVersionIds ?? []).length} evidence version(s).`,
+            metadata: { projectId: ctx.id, taskId: identity, evidenceVersionIds: input.evidenceVersionIds },
           });
           await notifyTaskUsers(db, ctx, [ctx.mentor_id], {
             eventType: 'TASK_COMPLETION_SUBMITTED',
@@ -985,6 +1048,15 @@ export function createTaskService(pool) {
             const nextPos = index + 1;
             if (itemId === identity) {
               if (dest === 'in_review' && t.state !== 'in_review') {
+                const revIns = await db.query(
+                  `insert into projexa.task_completion_reviews(task_id, project_id, action, actor_id, summary)
+                   values($1, $2, 'submitted', $3, $4)
+                   returning id`,
+                  [itemId, ctx.id, actor.id, completionSummary],
+                );
+                if (actor.role === 'student') {
+                  await attachCompletionEvidence(db, itemId, revIns.rows[0].id, input.evidenceVersionIds);
+                }
                 await db.query(
                   `update projexa.official_tasks
                    set state = 'in_review',
@@ -997,11 +1069,6 @@ export function createTaskService(pool) {
                        updated_at = now()
                    where id = $1`,
                   [itemId, nextPos, completionSummary, actor.id],
-                );
-                await db.query(
-                  `insert into projexa.task_completion_reviews(task_id, project_id, action, actor_id, summary)
-                   values($1, $2, 'submitted', $3, $4)`,
-                  [itemId, ctx.id, actor.id, completionSummary],
                 );
               } else {
                 await db.query(

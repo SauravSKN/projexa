@@ -43,7 +43,7 @@ export function createStudentDashboardService(pool) {
       const hasTeams = tables.has('teams') && tables.has('team_memberships');
       const hasProjects = hasTeams && tables.has('projects');
       const hasTasks = hasProjects && tables.has('official_tasks');
-      const hasEvidence = hasTasks && tables.has('evidence_drafts');
+      const hasEvidence = hasTasks && tables.has('evidence_items') && tables.has('evidence_versions') && tables.has('evidence_reviews');
       const hasMilestones = hasProjects && tables.has('milestones');
       const hasMeetings = hasTeams && tables.has('meetings') && tables.has('meeting_teams');
       const hasAttendance = hasMeetings && tables.has('attendance');
@@ -176,8 +176,14 @@ export function createStudentDashboardService(pool) {
                ${hasCompletionCols ? 'ot.completion_feedback' : 'null::text'} as "completionFeedback",
                ${hasEvidence
                  ? `exists(
-                      select 1 from projexa.evidence_drafts ed
-                      where ed.task_id = ot.id and ed.state = 'verified'
+                      select 1
+                      from projexa.evidence_items ei
+                      join projexa.evidence_versions ev on ev.evidence_id = ei.id and ev.number = ei.last_version
+                      join projexa.evidence_reviews er on er.version_id = ev.id
+                      where ei.task_id = ot.id
+                        and ei.state = 'verified'
+                        and ev.task_certification = ot.certification
+                        and er.decision = 'verified'
                     )`
                  : 'false'} as eligible
              from projexa.official_tasks ot
@@ -214,6 +220,26 @@ export function createStudentDashboardService(pool) {
           t.taskOwners.some((owner) => owner.id === actor.id && owner.share > 0),
         );
 
+        let evidenceSummary = undefined;
+        if (hasEvidence) {
+          const evRes = await pool.query(
+            `select
+               count(*) filter (where ei.state <> 'draft')::int as submitted,
+               count(*) filter (where ei.state = 'submitted')::int as pending,
+               count(*) filter (where ei.state = 'corrections')::int as corrections,
+               count(*) filter (where ei.state = 'verified' and ev.task_certification = ot.certification and ot.state <> 'cancelled')::int as verified,
+               count(*) filter (where er.decision = 'verified' and ev.task_certification <> ot.certification and ot.state <> 'cancelled')::int as reverification
+             from projexa.evidence_items ei
+             join projexa.official_tasks ot on ot.id = ei.task_id
+             left join projexa.evidence_versions ev on ev.evidence_id = ei.id and ev.number = ei.last_version
+             left join projexa.evidence_reviews er on er.version_id = ev.id
+             where ei.project_id = $1
+               and (ei.creator_id = $2 or ei.contributors @> jsonb_build_array($2::text))`,
+            [projectData.id, actor.id],
+          );
+          evidenceSummary = evRes.rows[0];
+        }
+
         tasksSection = {
           available: true,
           total: myTasks.length,
@@ -235,6 +261,7 @@ export function createStudentDashboardService(pool) {
               overdue,
               points,
             })),
+          ...(evidenceSummary ? { evidenceSummary } : {}),
         };
       }
 

@@ -447,10 +447,33 @@ test('execution, private checklist isolation, completion submission, mentor comp
       .send({ action: 'move', id: task.id, revision: task.revision, state: 'completed' })
       .expect(403);
 
-    // Student submits completion -> in_review
+    // Student creates & submits evidence before submitting completion (Option C)
+    const evDraft = await s1
+      .post(`/api/v1/tasks/${task.id}/evidence`)
+      .send({
+        title: 'Auth PR & Test Output',
+        description: 'Implemented authentication endpoints and integration tests.',
+        category: 'Source Code',
+        kind: 'individual',
+        links: ['https://github.com/SauravSKN/projexa/pull/1'],
+      })
+      .expect(201);
+    const evSub = await s1
+      .post(`/api/v1/evidence/${evDraft.body.data.id}/submit`)
+      .send({ revision: 1 })
+      .expect(200);
+    const evVerId = evSub.body.data.versionId;
+
+    // Student submits completion -> in_review with selected evidence version
     await s1
       .post(`/api/v1/tasks/${projectId}/actions`)
-      .send({ action: 'submitCompletion', id: task.id, revision: task.revision, summary: 'Implemented auth & tests.' })
+      .send({
+        action: 'submitCompletion',
+        id: task.id,
+        revision: task.revision,
+        summary: 'Implemented auth & tests.',
+        evidenceVersionIds: [evVerId],
+      })
       .expect(200);
 
     // Mentor requests completion corrections -> returns to in_progress
@@ -468,7 +491,13 @@ test('execution, private checklist isolation, completion submission, mentor comp
     // Student resubmits completion & Mentor certifies completion
     await s1
       .post(`/api/v1/tasks/${projectId}/actions`)
-      .send({ action: 'submitCompletion', id: task.id, revision: task.revision, summary: 'Added negative login test.' })
+      .send({
+        action: 'submitCompletion',
+        id: task.id,
+        revision: task.revision,
+        summary: 'Added negative login test.',
+        evidenceVersionIds: [evVerId],
+      })
       .expect(200);
 
     task = (await m1.get(`/api/v1/tasks/${projectId}`).expect(200)).body.data.tasks[0];

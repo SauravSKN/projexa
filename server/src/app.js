@@ -18,6 +18,9 @@ import { teamRoutes } from './modules/teams/teamRoutes.js';
 import { createTeamService } from './modules/teams/teamService.js';
 import { taskRoutes } from './modules/tasks/taskRoutes.js';
 import { createTaskService } from './modules/tasks/taskService.js';
+import { evidenceFilePolicy } from './modules/evidence/evidenceFilePolicy.js';
+import { evidenceRoutes } from './modules/evidence/evidenceRoutes.js';
+import { createEvidenceService } from './modules/evidence/evidenceService.js';
 
 export function createApp({ pool, identity, config, storage = null }) {
   const app = express();
@@ -49,6 +52,9 @@ export function createApp({ pool, identity, config, storage = null }) {
       return next();
     }
     if (/^\/projects\/[^/]+\/documents$/.test(req.path) && req.method === 'POST') {
+      return next();
+    }
+    if (/^\/evidence\/[^/]+\/files$/.test(req.path) && req.method === 'PUT') {
       return next();
     }
     if (!req.is('application/json') && req.headers['content-length'] && req.headers['content-length'] !== '0') {
@@ -106,6 +112,10 @@ export function createApp({ pool, identity, config, storage = null }) {
 
   const taskService = createTaskService(pool);
   app.use('/api/v1', taskRoutes(taskService, access));
+
+  const evPolicy = evidenceFilePolicy(config);
+  const evidenceService = createEvidenceService(pool, storage, evPolicy);
+  app.use('/api/v1', evidenceRoutes(evidenceService, access, evPolicy));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 

@@ -1099,6 +1099,7 @@ export function createProjectService(pool, storage = null) {
         const eventType = eventMap[decision];
 
         let activeTaskCount = 0;
+        let evidenceImpact = { evidenceCount: 0, pendingEvidenceReviews: 0, verifiedEvidenceCount: 0 };
         const otTable = await db.query(
           `select 1 from information_schema.tables where table_schema = 'projexa' and table_name = 'official_tasks'`,
         );
@@ -1108,6 +1109,21 @@ export function createProjectService(pool, storage = null) {
             [project.id],
           );
           activeTaskCount = otRes.rows[0]?.cnt ?? 0;
+        }
+        const evTable = await db.query(
+          `select 1 from information_schema.tables where table_schema = 'projexa' and table_name = 'evidence_items'`,
+        );
+        if (evTable.rows.length > 0) {
+          const evRes = await db.query(
+            `select
+               count(*) filter (where state <> 'draft')::int as "evidenceCount",
+               count(*) filter (where state = 'submitted')::int as "pendingEvidenceReviews",
+               count(*) filter (where state = 'verified')::int as "verifiedEvidenceCount"
+             from projexa.evidence_items
+             where project_id = $1`,
+            [project.id],
+          );
+          evidenceImpact = evRes.rows[0] ?? evidenceImpact;
         }
 
         await db.query(
@@ -1119,7 +1135,7 @@ export function createProjectService(pool, storage = null) {
             actor.id,
             eventType,
             `${actor.fullName} ${decision === 'approved' ? 'approved' : decision === 'corrections' ? 'requested corrections on' : 'rejected'} project modification request.${decision === 'approved' && activeTaskCount > 0 ? ` (${activeTaskCount} active certified task(s) remain aligned to review.)` : ''}`,
-            JSON.stringify({ modificationId: mod.id, newVersionId, activeTaskCount }),
+            JSON.stringify({ modificationId: mod.id, newVersionId, activeTaskCount, ...evidenceImpact }),
           ],
         );
         await recordAuditEvent(db, {
