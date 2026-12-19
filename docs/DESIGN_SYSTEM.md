@@ -21,3 +21,4 @@ PROJEXA uses **one** unified Warm Studio design system across all three roles (`
 - **Body:** `DM Sans Variable` (`--font-body`) with `tabular-nums` for statistics
 - **Accessibility:** Visible 2px focus rings (`:focus-visible`), skip-to-content link, Escape-to-close mobile drawer, text labels paired with status colors, and `prefers-reduced-motion` support.
 - **Responsive Shell:** Collapsible desktop sidebar (`w-64` / `w-16`) and mobile slide-over drawer.
+- **Standardized Modals & Inline Validation (Phase 03.10.1):** Shared `Modal` (`sm` / `md` / `lg` / `xl`) with sticky header, internal body scrolling, stack-aware Escape/z-index, focus restoration, in-modal `<Notice tone="error">`, `<Field required error={...}>` with `#B42318` invalid borders, and `Button variant="danger"` for destructive actions.

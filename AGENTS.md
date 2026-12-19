@@ -10,6 +10,11 @@
 - **Single Application Shell:** Use one unified Warm Studio shell (`client/src/layouts/AppShell.tsx`). Never reintroduce V1/V2 shell splits or UI-switching flags.
 - **Retired Milestones:** Standalone Milestones & Planning is retired from active navigation and mutations (`410 FEATURE_RETIRED`) by user decision (Phase 03.9.2); historical milestone tables remain preserved read-only.
 - **Simplified Workflows (Phase 03.9.2):** Student meeting requests are reason-only; student task proposals use 3 fields (`title`, `description`, `owners`) with mentor-assigned official points and no active task deadlines.
+- **Standardized Modals, Inline Validation & Error Placement (Phase 03.10.1):**
+  - Every dialog must use the shared `Modal` (`sm` | `md` | `lg` | `xl`) in `client/src/components/ui.tsx` with sticky headers, internal scrolling, body scroll lock, stack-aware Escape handling, and focus restoration.
+  - Modal-specific errors must render **inside** the active modal via `<Notice tone="error">` — never behind overlays or as page-level `<ErrorState>`.
+  - Field-level validation errors must render directly below the relevant input using `<Field required error={...}>` and `invalid` input borders, clearing as the user corrects the input.
+  - Failed form submissions must preserve user input and keep the dialog open; destructive confirmations must use `Button variant="danger"`.
 
 ## 2. Technology Stack
 
