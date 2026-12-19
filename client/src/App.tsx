@@ -6,6 +6,7 @@ import { AccountProfilePage } from './pages/AccountProfilePage';
 import { AdminAccountsPage } from './pages/AdminAccountsPage';
 import { AdminTeamsPage } from './pages/AdminTeamsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { FinalSubmissionPage } from './pages/FinalSubmissionPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { MeetingsWorkspacePage } from './pages/MeetingsWorkspacePage';
@@ -64,6 +65,7 @@ export function App() {
             <Route path="meetings" element={<MeetingsWorkspacePage role="student" />} />
             <Route path="schedule" element={<MeetingsWorkspacePage role="student" />} />
             <Route path="progress" element={<ProgressWorkspacePage role="student" />} />
+            <Route path="final-submission" element={<FinalSubmissionPage role="student" />} />
             <Route path="profile" element={<StudentProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>
@@ -90,6 +92,7 @@ export function App() {
             <Route path="schedule" element={<MeetingsWorkspacePage role="mentor" />} />
             <Route path="progress" element={<ProgressWorkspacePage role="mentor" />} />
             <Route path="evaluation" element={<ProgressWorkspacePage role="mentor" />} />
+            <Route path="final-submissions" element={<FinalSubmissionPage role="mentor" />} />
             <Route path="profile" element={<AccountProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>
@@ -110,6 +113,7 @@ export function App() {
             <Route path="projects" element={<AdminTeamsPage defaultTab="teams" />} />
             <Route path="teams" element={<AdminTeamsPage defaultTab="teams" />} />
             <Route path="tasks/:projectId" element={<TaskWorkspacePage role="admin" />} />
+            <Route path="final-submissions/:projectId" element={<FinalSubmissionPage role="admin" />} />
             <Route path="milestones/:projectId" element={<Navigate to="/admin/projects" replace />} />
             <Route path="reports" element={<WorkspacePlaceholderPage title="Policies & Reports" description="Evaluation policies and institutional reports." />} />
             <Route path="settings" element={<AdminTeamsPage defaultTab="audit" />} />

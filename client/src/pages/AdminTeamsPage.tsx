@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CalendarDays, ChartNoAxesCombined, ClipboardList, Eye, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChartNoAxesCombined, ClipboardList, Eye, FileCheck2, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type {
   AdminAuditHistoryResponse,
   AdminEvidenceMonitoringResponse,
+  AdminFinalSubmissionsMonitoringResponse,
   AdminMeetingsMonitoringResponse,
   AdminProgressMonitoringResponse,
   AdminProjectsMonitoringResponse,
@@ -27,7 +28,7 @@ import {
 import { api, messageFor } from '../services/api';
 import { OtherTeamsProgressSection } from './ProgressWorkspacePage';
 
-type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'meetings' | 'progress' | 'unassigned' | 'incomplete' | 'audit';
+type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'meetings' | 'progress' | 'final_submissions' | 'unassigned' | 'incomplete' | 'audit';
 
 const ALLOCATION_LABELS: Record<string, { label: string; tone: 'neutral' | 'accent' | 'danger' | 'success' }> = {
   no_team: { label: 'No team', tone: 'neutral' },
@@ -87,6 +88,11 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
   const [progressData, setProgressData] = useState<AdminProgressMonitoringResponse | null>(null);
   const [progressLoading, setProgressLoading] = useState(false);
   const [progressError, setProgressError] = useState('');
+
+  // Final submissions monitoring
+  const [finalSubData, setFinalSubData] = useState<AdminFinalSubmissionsMonitoringResponse | null>(null);
+  const [finalSubLoading, setFinalSubLoading] = useState(false);
+  const [finalSubError, setFinalSubError] = useState('');
 
   const loadMonitoring = useCallback(
     (signal?: AbortSignal) => {
@@ -282,6 +288,39 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
     return () => controller.abort();
   }, [tab, loadMeetings]);
 
+  const loadFinalSubmissions = useCallback(
+    (signal?: AbortSignal) => {
+      setFinalSubLoading(true);
+      setFinalSubError('');
+      const params = new URLSearchParams({
+        search,
+        mentorId,
+        department,
+        sessionId,
+        state: stateFilter,
+      });
+      api
+        .adminFinalSubmissionsMonitoring(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setFinalSubData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setFinalSubError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setFinalSubLoading(false);
+        });
+    },
+    [search, mentorId, department, sessionId, stateFilter],
+  );
+
+  useEffect(() => {
+    if (tab !== 'final_submissions') return;
+    const controller = new AbortController();
+    loadFinalSubmissions(controller.signal);
+    return () => controller.abort();
+  }, [tab, loadFinalSubmissions]);
+
   const loadProgress = useCallback(
     (signal?: AbortSignal) => {
       setProgressLoading(true);
@@ -370,6 +409,14 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         <Button variant={tab === 'progress' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('progress')}>
           <ChartNoAxesCombined size={14} aria-hidden />
           Progress ({progressData?.stats.totalTeams ?? 0})
+        </Button>
+        <Button
+          variant={tab === 'final_submissions' ? 'primary' : 'secondary'}
+          size="sm"
+          onClick={() => setTab('final_submissions')}
+        >
+          <FileCheck2 size={14} aria-hidden />
+          Final Submissions ({finalSubData?.stats.totalProjects ?? 0})
         </Button>
         <Button
           variant={tab === 'unassigned' ? 'primary' : 'secondary'}
@@ -949,6 +996,96 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
               </div>
             )}
           </Modal>
+        </div>
+      )}
+
+      {tab === 'final_submissions' && (
+        <div className="space-y-4">
+          {finalSubData?.stats && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
+              {[
+                ['Approved Projects', finalSubData.stats.totalProjects],
+                ['Not Started', finalSubData.stats.notStarted],
+                ['Draft', finalSubData.stats.draft],
+                ['Pending Review', finalSubData.stats.submitted],
+                ['Corrections', finalSubData.stats.corrections],
+                ['Approved', finalSubData.stats.approved],
+              ].map(([label, val]) => (
+                <Card key={String(label)} className="px-3 py-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)]">{label}</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--text-ink)]">{val}</p>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {finalSubError ? (
+            <ErrorState message={finalSubError} onRetry={() => loadFinalSubmissions()} />
+          ) : finalSubLoading && !finalSubData ? (
+            <LoadingState label="Loading final submissions..." />
+          ) : !finalSubData || finalSubData.items.length === 0 ? (
+            <EmptyState
+              title="No final submissions found"
+              description="Approved projects and their final submission status appear here for read-only oversight."
+            />
+          ) : (
+            <Card className="overflow-x-auto p-0">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Project &amp; Team</th>
+                    <th className="px-4 py-3">Mentor</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Versions</th>
+                    <th className="px-4 py-3 text-right">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-warm)]">
+                  {finalSubData.items.map((item) => (
+                    <tr key={item.projectId}>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[var(--text-ink)]">
+                          {item.projectCode} · {item.projectTitle}
+                        </div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          {item.groupNumber ? `${item.groupNumber} · ` : ''}
+                          {item.teamName} · {item.department}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">{item.mentorName ?? 'Unassigned'}</td>
+                      <td className="px-4 py-3">
+                        <Badge
+                          tone={
+                            item.state === 'approved'
+                              ? 'success'
+                              : item.state === 'corrections'
+                                ? 'danger'
+                                : item.state === 'submitted'
+                                  ? 'accent'
+                                  : 'neutral'
+                          }
+                        >
+                          {item.state.replace('_', ' ')}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        {item.versionCount} version(s)
+                        {item.approvedVersionNumber ? ` · Approved v${item.approvedVersionNumber}` : ''}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          to={`/admin/final-submissions/${item.projectId}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-warm)] px-2.5 py-1.5 text-xs font-semibold hover:bg-[var(--bg-canvas)]"
+                        >
+                          <Eye size={14} aria-hidden /> View
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
         </div>
       )}
 

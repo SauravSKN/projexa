@@ -6,6 +6,7 @@ import {
   CheckCheck,
   ClipboardCheck,
   ClipboardList,
+  FileCheck2,
   FileText,
   FolderOpen,
   Home,
@@ -39,6 +40,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Tasks & Evidence', to: '/student/work', icon: ClipboardList },
     { label: 'Meetings & Attendance', to: '/student/meetings', icon: CalendarDays },
     { label: 'Progress & Reports', to: '/student/progress', icon: ChartNoAxesCombined },
+    { label: 'Final Submission', to: '/student/final-submission', icon: FileCheck2 },
     { label: 'Profile', to: '/student/profile', icon: UserRound },
   ],
   mentor: [
@@ -49,6 +51,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Review Inbox', to: '/mentor/reviews', icon: ClipboardCheck },
     { label: 'Meetings & Attendance', to: '/mentor/meetings', icon: CalendarDays },
     { label: 'Progress & Evaluation', to: '/mentor/progress', icon: ChartNoAxesCombined },
+    { label: 'Final Submissions', to: '/mentor/final-submissions', icon: FileCheck2 },
   ],
   admin: [
     { label: 'Overview', to: '/admin/home', icon: Home },

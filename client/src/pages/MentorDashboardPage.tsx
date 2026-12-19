@@ -128,6 +128,24 @@ export function MentorDashboardPage() {
       to: '/mentor/meetings',
       icon: CheckCircle2,
     },
+    {
+      label: 'Final Submissions Pending',
+      value: data.finalSubmissionsPending ?? 0,
+      to: '/mentor/final-submissions',
+      icon: ClipboardCheck,
+    },
+    {
+      label: 'Final Submissions Corrections',
+      value: data.finalSubmissionsCorrections ?? 0,
+      to: '/mentor/final-submissions',
+      icon: AlertTriangle,
+    },
+    {
+      label: 'Final Submissions Approved',
+      value: data.finalSubmissionsApproved ?? 0,
+      to: '/mentor/final-submissions',
+      icon: CheckCircle2,
+    },
   ];
 
   return (

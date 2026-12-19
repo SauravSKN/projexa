@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  FileCheck2,
   FolderOpen,
   UsersRound,
 } from 'lucide-react';
@@ -493,6 +494,49 @@ export function StudentDashboardPage() {
           )}
         </Card>
       </div>
+
+      {data.finalSubmission?.available && (
+        <Card className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <FileCheck2 size={17} aria-hidden className="text-[var(--accent-primary)]" />
+              <h2 className="text-base font-semibold text-[var(--text-ink)]">Final Submission</h2>
+              <Badge
+                tone={
+                  data.finalSubmission.state === 'approved'
+                    ? 'success'
+                    : data.finalSubmission.state === 'corrections'
+                      ? 'danger'
+                      : data.finalSubmission.state === 'submitted'
+                        ? 'accent'
+                        : 'neutral'
+                }
+              >
+                {data.finalSubmission.state === 'not_started'
+                  ? 'Not started'
+                  : data.finalSubmission.state === 'corrections'
+                    ? 'Corrections Required'
+                    : data.finalSubmission.state === 'submitted'
+                      ? 'Pending Review'
+                      : data.finalSubmission.state === 'approved'
+                        ? `Approved${data.finalSubmission.approvedVersionNumber ? ` v${data.finalSubmission.approvedVersionNumber}` : ''}`
+                        : 'Draft'}
+              </Badge>
+            </div>
+            <p className="text-xs text-[var(--text-muted)]">
+              {data.finalSubmission.missingRequiredCount > 0
+                ? `${data.finalSubmission.missingRequiredCount} mandatory item(s) missing in draft.`
+                : 'All mandatory submission items attached.'}
+            </p>
+          </div>
+          <Link
+            to="/student/final-submission"
+            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-warm)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--bg-canvas)]"
+          >
+            Open Final Submission <ArrowUpRight size={14} aria-hidden />
+          </Link>
+        </Card>
+      )}
 
       {data.otherTeamsProgress && <OtherTeamsProgressSection items={data.otherTeamsProgress} />}
     </div>

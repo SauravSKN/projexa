@@ -3,6 +3,7 @@ import type {
   AcademicSessionOption,
   AdminAuditHistoryResponse,
   AdminEvidenceMonitoringResponse,
+  AdminFinalSubmissionsMonitoringResponse,
   AdminMeetingsMonitoringResponse,
   AdminMilestonesMonitoringResponse,
   AdminProgressMonitoringResponse,
@@ -15,6 +16,8 @@ import type {
   DirectoryStudentItem,
   EvidenceItem,
   EvidenceListResponse,
+  FinalSubmissionProjectSummary,
+  FinalSubmissionWorkspace,
   HealthResponse,
   ImportResult,
   ImportRow,
@@ -22,6 +25,7 @@ import type {
   MeProfileResponse,
   MeetingsWorkspace,
   MentorDashboardResponse,
+  MentorFinalSubmissionsQueueResponse,
   MentorProjectsResponse,
   MentorTeamDetail,
   MilestoneProjectSummary,
@@ -361,4 +365,77 @@ export const api = {
     request<OtherTeamProgressItem[]>('/progress/other-teams', { signal }),
   adminProgressMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
     request<AdminProgressMonitoringResponse>(`/admin/progress?${params.toString()}`, { signal }),
+
+  listFinalSubmissions: (signal?: AbortSignal) =>
+    request<FinalSubmissionProjectSummary[]>('/final-submissions', { signal }),
+  getFinalSubmissionWorkspace: (projectId: string, signal?: AbortSignal) =>
+    request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}`, { signal }),
+  saveFinalSubmissionDraft: (
+    projectId: string,
+    body: { revision: number; summary: string; repositoryUrl: string; demoUrl: string; videoUrl: string },
+  ) =>
+    request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/draft`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  uploadFinalSubmissionFile: async (projectId: string, file: File, requirementId?: string | null) => {
+    const res = await fetch(`/api/v1/final-submissions/${projectId}/files`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Document-Name': encodeURIComponent(file.name),
+        ...(requirementId ? { 'X-Requirement-Id': requirementId } : {}),
+      },
+      body: await file.arrayBuffer(),
+    });
+    const payload = await res.json().catch(() => null);
+    if (!res.ok || !payload?.success) {
+      throw new Error(payload?.error?.message ?? 'Unable to upload file.');
+    }
+    return payload.data as FinalSubmissionWorkspace;
+  },
+  removeFinalSubmissionFile: (projectId: string, fileId: string) =>
+    request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/files/${fileId}`, {
+      method: 'DELETE',
+    }),
+  finalSubmissionFileUrl: (projectId: string, fileId: string, preview = false) =>
+    `/api/v1/final-submissions/${projectId}/files/${fileId}${preview ? '?preview=true' : ''}`,
+  submitFinalSubmission: (projectId: string, revision?: number) =>
+    request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/submit`, {
+      method: 'POST',
+      body: JSON.stringify(revision !== undefined ? { revision } : {}),
+    }),
+  reviewFinalSubmission: (
+    projectId: string,
+    body: { versionId: string; decision: 'approved' | 'corrections'; feedback?: string },
+  ) =>
+    request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/review`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  addFinalSubmissionRequirement: (
+    projectId: string,
+    body: { name: string; instructions?: string; isRequired?: boolean; acceptedFormats?: string[] },
+  ) =>
+    request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/requirements`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateFinalSubmissionRequirement: (
+    projectId: string,
+    requirementId: string,
+    body: { name?: string; instructions?: string; isRequired?: boolean; retire?: boolean },
+  ) =>
+    request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/requirements/${requirementId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  mentorFinalSubmissionsQueue: (params?: URLSearchParams, signal?: AbortSignal) =>
+    request<MentorFinalSubmissionsQueueResponse>(
+      `/mentor/final-submissions${params?.toString() ? `?${params.toString()}` : ''}`,
+      { signal },
+    ),
+  adminFinalSubmissionsMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminFinalSubmissionsMonitoringResponse>(`/admin/final-submissions?${params.toString()}`, { signal }),
 };
