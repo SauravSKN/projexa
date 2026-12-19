@@ -487,6 +487,67 @@ export function createStudentDashboardService(pool) {
 
       const stage = resolveStudentStage({ team: teamData, project: projectData });
 
+      // Final Submission status summary
+      let finalSubmissionSection = {
+        available: false,
+        state: 'unavailable',
+        missingRequiredCount: 0,
+        latestVersionNumber: null,
+        approvedVersionNumber: null,
+      };
+      if (tables.has('final_submissions') && projectData && projectData.state === 'approved') {
+        const fsRes = await pool.query(
+          `select fs.id, fs.state, fs.draft_repository_url,
+                  lv.version_number as "latestVersionNumber",
+                  av.version_number as "approvedVersionNumber"
+           from projexa.final_submissions fs
+           left join projexa.final_submission_versions lv on lv.id = fs.latest_version_id
+           left join projexa.final_submission_versions av on av.id = fs.approved_version_id
+           where fs.project_id = $1`,
+          [projectData.id],
+        );
+        const fsRow = fsRes.rows[0];
+        if (!fsRow) {
+          finalSubmissionSection = {
+            available: true,
+            state: 'not_started',
+            missingRequiredCount: 3,
+            latestVersionNumber: null,
+            approvedVersionNumber: null,
+          };
+        } else {
+          const reqs = (
+            await pool.query(
+              `select id, kind, is_required from projexa.final_submission_requirements where submission_id = $1 and retired_at is null and is_required = true`,
+              [fsRow.id],
+            )
+          ).rows;
+          const files = (
+            await pool.query(
+              `select requirement_id from projexa.final_submission_files where submission_id = $1 and in_draft = true`,
+              [fsRow.id],
+            )
+          ).rows;
+          let missingRequiredCount = 0;
+          for (const r of reqs) {
+            if (r.kind === 'link') {
+              if (!fsRow.draft_repository_url || !fsRow.draft_repository_url.startsWith('https://')) {
+                missingRequiredCount += 1;
+              }
+            } else if (!files.some((f) => f.requirement_id === r.id)) {
+              missingRequiredCount += 1;
+            }
+          }
+          finalSubmissionSection = {
+            available: true,
+            state: fsRow.state,
+            missingRequiredCount,
+            latestVersionNumber: fsRow.latestVersionNumber ?? null,
+            approvedVersionNumber: fsRow.approvedVersionNumber ?? null,
+          };
+        }
+      }
+
       return {
         student: {
           id: actor.id,
@@ -513,6 +574,7 @@ export function createStudentDashboardService(pool) {
         },
         milestone: milestoneSection,
         meetings: meetingsSection,
+        finalSubmission: finalSubmissionSection,
         otherTeamsProgress,
         activity: activitySection,
       };

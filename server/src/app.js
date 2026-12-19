@@ -27,6 +27,9 @@ import { meetingRoutes } from './modules/meetings/meetingRoutes.js';
 import { createMeetingService } from './modules/meetings/meetingService.js';
 import { progressRoutes } from './modules/progress/progressRoutes.js';
 import { createProgressService } from './modules/progress/progressService.js';
+import { finalSubmissionRoutes } from './modules/finalSubmissions/finalSubmissionRoutes.js';
+import { createFinalSubmissionService } from './modules/finalSubmissions/finalSubmissionService.js';
+import { finalSubmissionFilePolicy } from './modules/finalSubmissions/finalSubmissionValidation.js';
 
 export function createApp({ pool, identity, config, storage = null }) {
   const app = express();
@@ -64,6 +67,9 @@ export function createApp({ pool, identity, config, storage = null }) {
       return next();
     }
     if (/^\/meetings\/[^/]+\/attachments$/.test(req.path) && req.method === 'PUT') {
+      return next();
+    }
+    if (/^\/final-submissions\/[^/]+\/files$/.test(req.path) && req.method === 'PUT') {
       return next();
     }
     if (!req.is('application/json') && req.headers['content-length'] && req.headers['content-length'] !== '0') {
@@ -134,6 +140,10 @@ export function createApp({ pool, identity, config, storage = null }) {
 
   const progressService = createProgressService(pool);
   app.use('/api/v1', progressRoutes(progressService, access));
+
+  const finalSubPolicy = finalSubmissionFilePolicy(config);
+  const finalSubmissionService = createFinalSubmissionService(pool, storage, finalSubPolicy);
+  app.use('/api/v1', finalSubmissionRoutes(finalSubmissionService, access, finalSubPolicy));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 

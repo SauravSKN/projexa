@@ -410,6 +410,9 @@ export function createTaskService(pool) {
            )) as "meetingsAwaitingAttendance",
            (select count(*)::int from projexa.attendance_correction_requests acr join projexa.meetings mt on mt.id = acr.meeting_id join projexa.teams t on t.id = mt.team_id where t.mentor_id = $1 and acr.state = 'pending') as "pendingAttendanceCorrections",
            (select count(*)::int from projexa.meetings mt join projexa.teams t on t.id = mt.team_id where t.mentor_id = $1 and mt.state = 'completed') as "recentCompletedMeetings",
+           (select count(*)::int from projexa.final_submissions fs join projexa.teams t on t.id = fs.team_id where t.mentor_id = $1 and fs.state = 'submitted') as "finalSubmissionsPending",
+           (select count(*)::int from projexa.final_submissions fs join projexa.teams t on t.id = fs.team_id where t.mentor_id = $1 and fs.state = 'corrections') as "finalSubmissionsCorrections",
+           (select count(*)::int from projexa.final_submissions fs join projexa.teams t on t.id = fs.team_id where t.mentor_id = $1 and fs.state = 'approved') as "finalSubmissionsApproved",
            (select case when count(*) > 0 then round((count(*) filter (where ai.status = 'present')::numeric / count(*)) * 100, 2)::float else null end
             from projexa.attendance_inputs ai join projexa.teams t on t.id = ai.team_id where t.mentor_id = $1 and ai.eligible_record = true) as "teamAttendancePercent"`,
         [actor.id],

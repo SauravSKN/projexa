@@ -21,6 +21,7 @@ export function resolveNotificationMeta(eventType) {
   else if (type.startsWith('EVIDENCE_')) category = 'evidence';
   else if (type.startsWith('MILESTONE_')) category = 'milestone';
   else if (type.startsWith('MEETING_') || type.startsWith('ATTENDANCE_')) category = 'meeting';
+  else if (type.startsWith('FINAL_SUBMISSION_')) category = 'final_submission';
 
   let priority = 'normal';
   if (
@@ -64,6 +65,12 @@ export function resolveNotificationMeta(eventType) {
       'ATTENDANCE_CORRECTION_APPROVED',
       'ATTENDANCE_CORRECTION_REJECTED',
       'ATTENDANCE_CORRECTED',
+      'FINAL_SUBMISSION_RECEIVED',
+      'FINAL_SUBMISSION_UPDATED',
+      'FINAL_SUBMISSION_CORRECTIONS_REQUESTED',
+      'FINAL_SUBMISSION_APPROVED',
+      'FINAL_SUBMISSION_REQ_ADDED',
+      'FINAL_SUBMISSION_REQ_CHANGED',
     ].includes(type)
   ) {
     priority = 'important';
@@ -118,7 +125,7 @@ export function createNotificationService(pool) {
       const safePage = Math.max(1, Number(page) || 1);
       const safeSize = Math.min(50, Math.max(1, Number(pageSize) || 20));
       const offset = (safePage - 1) * safeSize;
-      const validCategories = ['team', 'student_requests', 'account', 'academic_updates', 'project', 'task', 'evidence', 'milestone', 'meeting'];
+      const validCategories = ['team', 'student_requests', 'account', 'academic_updates', 'project', 'task', 'evidence', 'milestone', 'meeting', 'final_submission'];
       const safeCategory = validCategories.includes(category) ? category : '';
       const where = `
         where recipient_id = $1
