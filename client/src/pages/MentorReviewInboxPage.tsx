@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, ClipboardCheck, Download, History, MessageSquareWarning, XCircle } from 'lucide-react';
-import type { MentorProjectsResponse, ProjectDetail } from '../../../packages/contracts';
+import { CheckCircle2, ClipboardCheck, Download, Eye, History, MessageSquareWarning, XCircle } from 'lucide-react';
+import type { MentorProjectsResponse, ProjectDetail, ProjectVersionItem } from '../../../packages/contracts';
 import {
   Badge,
   Button,
@@ -43,8 +43,12 @@ export function MentorReviewInboxPage() {
   const [feedback, setFeedback] = useState('');
   const [modalError, setModalError] = useState('');
 
-  // History modal
+  // History & full proposal modals
   const [historyProject, setHistoryProject] = useState<ProjectDetail | null>(null);
+  const [fullProposalView, setFullProposalView] = useState<{
+    project: ProjectDetail;
+    version: ProjectVersionItem;
+  } | null>(null);
 
   const loadQueue = useCallback(
     (signal?: AbortSignal) => {
@@ -196,6 +200,16 @@ export function MentorReviewInboxPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-2">
+                    {activeVer && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setFullProposalView({ project: proj, version: activeVer })}
+                      >
+                        <Eye size={14} aria-hidden />
+                        View Full Proposal
+                      </Button>
+                    )}
                     <Button variant="secondary" size="sm" onClick={() => setHistoryProject(proj)}>
                       <History size={14} aria-hidden />
                       Versions ({proj.versions.length})
@@ -386,18 +400,28 @@ export function MentorReviewInboxPage() {
         {historyProject && (
           <div className="divide-y divide-[var(--border-warm)] text-xs">
             {historyProject.versions.map((v) => (
-              <div key={v.id} className="space-y-1 py-3">
-                <div className="flex items-center justify-between gap-2">
+              <div key={v.id} className="space-y-1.5 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-[var(--text-ink)]">
                     v{v.number} — {v.proposal.title}
                   </span>
-                  {v.isApproved ? (
-                    <Badge tone="success">Approved</Badge>
-                  ) : v.decision ? (
-                    <Badge tone="neutral">{v.decision}</Badge>
-                  ) : (
-                    <Badge tone="accent">Pending</Badge>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {v.isApproved ? (
+                      <Badge tone="success">Approved</Badge>
+                    ) : v.decision ? (
+                      <Badge tone="neutral">{v.decision}</Badge>
+                    ) : (
+                      <Badge tone="accent">Pending</Badge>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setFullProposalView({ project: historyProject, version: v })}
+                    >
+                      <Eye size={13} aria-hidden />
+                      View Full Proposal
+                    </Button>
+                  </div>
                 </div>
                 <p className="text-[var(--text-muted)]">
                   Submitted by {v.submittedByName} · {new Date(v.submittedAt).toLocaleString()}
@@ -405,6 +429,155 @@ export function MentorReviewInboxPage() {
                 {v.feedback && <p className="text-[var(--text-ink)]">Feedback: {v.feedback}</p>}
               </div>
             ))}
+          </div>
+        )}
+      </Modal>
+
+      {/* Full Submitted Proposal Modal (Immutable Version) */}
+      <Modal
+        open={fullProposalView !== null}
+        onClose={() => setFullProposalView(null)}
+        title={
+          fullProposalView
+            ? `v${fullProposalView.version.number} — ${fullProposalView.version.proposal.title}`
+            : 'Full Submitted Proposal'
+        }
+        description={
+          fullProposalView
+            ? `${fullProposalView.project.projectCode} · ${fullProposalView.project.teamName} · Submitted by ${fullProposalView.version.submittedByName} on ${new Date(fullProposalView.version.submittedAt).toLocaleString()}`
+            : ''
+        }
+      >
+        {fullProposalView && (
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="neutral">Version v{fullProposalView.version.number}</Badge>
+              {fullProposalView.version.isApproved ? (
+                <Badge tone="success">Approved</Badge>
+              ) : fullProposalView.version.decision ? (
+                <Badge tone="neutral">{fullProposalView.version.decision}</Badge>
+              ) : (
+                <Badge tone="accent">Awaiting Review</Badge>
+              )}
+              <span className="text-[var(--text-muted)]">
+                Submitted by {fullProposalView.version.submittedByName} ·{' '}
+                {new Date(fullProposalView.version.submittedAt).toLocaleString()}
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg bg-[var(--bg-canvas)] p-3">
+                <p className="font-semibold text-[var(--text-muted)]">Project Title</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm font-semibold text-[var(--text-ink)]">
+                  {fullProposalView.version.proposal.title}
+                </p>
+              </div>
+              <div className="rounded-lg bg-[var(--bg-canvas)] p-3">
+                <p className="font-semibold text-[var(--text-muted)]">Project Domain</p>
+                <p className="mt-1 whitespace-pre-wrap text-[var(--text-ink)]">
+                  {fullProposalView.version.proposal.domain}
+                </p>
+              </div>
+            </div>
+
+            {(
+              [
+                ['Technology Stack', fullProposalView.version.proposal.technology],
+                ['Abstract', fullProposalView.version.proposal.abstract],
+                ['Problem Statement', fullProposalView.version.proposal.problem],
+                ['Objectives', fullProposalView.version.proposal.objectives],
+                ['Proposed Solution', fullProposalView.version.proposal.solution],
+                ['Project Scope', fullProposalView.version.proposal.scope],
+                ['Expected Outcomes', fullProposalView.version.proposal.outcomes],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="rounded-lg bg-[var(--bg-canvas)] p-3">
+                <p className="font-semibold text-[var(--text-muted)]">{label}</p>
+                <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[var(--text-ink)]">{value || '—'}</p>
+              </div>
+            ))}
+
+            <div className="rounded-lg border border-[var(--border-warm)] p-3">
+              <p className="font-semibold text-[var(--text-muted)]">
+                Supporting Documents ({fullProposalView.version.attachments.length})
+              </p>
+              {fullProposalView.version.attachments.length === 0 ? (
+                <p className="mt-1 text-[var(--text-muted)]">No supporting documents attached to this version.</p>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  {fullProposalView.version.attachments.map((att) => (
+                    <div
+                      key={att.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--bg-canvas)] px-3 py-2"
+                    >
+                      <span className="font-medium text-[var(--text-ink)]">{att.filename}</span>
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={att.downloadUrl}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="inline-flex items-center gap-1 rounded border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2.5 py-1 font-semibold text-[var(--text-ink)] hover:border-[var(--accent-primary)]"
+                        >
+                          <Eye size={12} aria-hidden />
+                          Preview
+                        </a>
+                        <a
+                          href={att.downloadUrl}
+                          download={att.filename}
+                          className="inline-flex items-center gap-1 rounded border border-[var(--border-warm)] bg-[var(--bg-surface)] px-2.5 py-1 font-semibold text-[var(--accent-primary)] hover:border-[var(--accent-primary)]"
+                        >
+                          <Download size={12} aria-hidden />
+                          Download
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {fullProposalView.project.state === 'awaiting_review' && fullProposalView.version.isPending && (
+              <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border-warm)] pt-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    const target = fullProposalView.project;
+                    setFullProposalView(null);
+                    openReviewModal(target, 'rejected', 'proposal');
+                  }}
+                >
+                  <XCircle size={14} aria-hidden />
+                  Reject
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    const target = fullProposalView.project;
+                    setFullProposalView(null);
+                    openReviewModal(target, 'corrections', 'proposal');
+                  }}
+                >
+                  <MessageSquareWarning size={14} aria-hidden />
+                  Request Corrections
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={busy || !(fullProposalView.project.readiness?.isReady ?? true)}
+                  onClick={() => {
+                    const target = fullProposalView.project;
+                    setFullProposalView(null);
+                    openReviewModal(target, 'approved', 'proposal');
+                  }}
+                >
+                  <CheckCircle2 size={14} aria-hidden />
+                  Approve Proposal
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </Modal>
