@@ -63,6 +63,7 @@ export function taskBody(input = {}, complete = false) {
     share: o?.share,
   }));
   data.dependencies = [...new Set((input.dependencies ?? []).map((d) => uuidParam(d, 'Dependency ID')))];
+  data.milestoneId = input.milestoneId ? uuidParam(input.milestoneId, 'Milestone ID') : null;
 
   if (
     data.owners.length > 4 ||

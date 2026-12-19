@@ -184,6 +184,7 @@ export function createStudentDashboardService(pool) {
                         and ei.state = 'verified'
                         and ev.task_certification = ot.certification
                         and er.decision = 'verified'
+                        and (ot.reopened_at is null or er.reviewed_at >= ot.reopened_at)
                     )`
                  : 'false'} as eligible
              from projexa.official_tasks ot
@@ -337,18 +338,38 @@ export function createStudentDashboardService(pool) {
         };
       }
 
-      // Current milestone
-      let milestoneSection = { available: false, current: null };
+      // Current milestone & summary
+      let milestoneSection = { available: false, current: null, summary: null };
       if (hasMilestones && projectData) {
         const msRes = await pool.query(
-          `select id, title, state::text as state, due_on::text as "dueOn"
-           from projexa.milestones
-           where project_id = $1
-           order by (state::text = 'approved') asc, due_on asc nulls last, id asc
-           limit 1`,
-          [projectData.id],
+          `select m.id, m.title, m.state::text as state, m.due_on::text as "dueOn", m.position,
+                  m.needs_reassessment as "needsReassessment",
+                  (m.due_on is not null and m.due_on < $2::date and m.state::text not in ('completed', 'in_review')) as overdue,
+                  coalesce((select sum(ot.points)::int from projexa.milestone_tasks mt join projexa.official_tasks ot on ot.id = mt.task_id where mt.milestone_id = m.id and ot.state <> 'cancelled'), 0) as "totalPoints",
+                  coalesce((select sum(ot.points)::int from projexa.milestone_tasks mt join projexa.official_tasks ot on ot.id = mt.task_id where mt.milestone_id = m.id and ot.state = 'completed'), 0) as "certifiedPoints",
+                  (select count(*)::int from projexa.milestone_tasks mt join projexa.official_tasks ot on ot.id = mt.task_id where mt.milestone_id = m.id and ot.state <> 'cancelled') as "taskCount"
+           from projexa.milestones m
+           where m.project_id = $1
+           order by (m.state::text = 'completed') asc, m.position asc, m.due_on asc nulls last, m.id asc`,
+          [projectData.id, institutionDate],
         );
-        milestoneSection = { available: true, current: msRes.rows[0] ?? null };
+        const allMs = msRes.rows.map((m) => ({
+          ...m,
+          progressPercent: m.totalPoints > 0 ? Math.round((m.certifiedPoints / m.totalPoints) * 100) : null,
+        }));
+        const current = allMs.find((m) => m.state !== 'completed') ?? allMs[0] ?? null;
+        milestoneSection = {
+          available: true,
+          current,
+          summary: {
+            total: allMs.length,
+            upcoming: allMs.filter((m) => m.state === 'upcoming').length,
+            inProgress: allMs.filter((m) => ['in_progress', 'reopened', 'corrections'].includes(m.state)).length,
+            inReview: allMs.filter((m) => m.state === 'in_review').length,
+            completed: allMs.filter((m) => m.state === 'completed').length,
+            overdue: allMs.filter((m) => m.overdue).length,
+          },
+        };
       }
 
       // Pending approvals / invitations / corrections (distinct from unread notifications)

@@ -215,14 +215,18 @@ export function createEvidenceService(pool, storage, policy) {
       const canSeeDraftFiles =
         actor.role === 'student' && (row.creator_id === actor.id || contributorIds.includes(actor.id));
       const rawVersions = versionsByEv.get(row.id) ?? [];
+      const reopenedAfterReview = (reviewedAt) =>
+        Boolean(row.task_reopened_at && reviewedAt && new Date(reviewedAt).getTime() < new Date(row.task_reopened_at).getTime());
       const versions = rawVersions.map((v) => {
+        const wasReopened = reopenedAfterReview(v.reviewedAt);
         const eligible =
           v.decision === 'verified' &&
           v.taskCertification === row.task_certification &&
-          row.task_state !== 'cancelled';
+          row.task_state !== 'cancelled' &&
+          !wasReopened;
         const requiresReverification =
           v.decision === 'verified' &&
-          v.taskCertification !== row.task_certification &&
+          (v.taskCertification !== row.task_certification || wasReopened) &&
           row.task_state !== 'cancelled';
         return {
           ...v,
@@ -826,6 +830,7 @@ export function createEvidenceService(pool, storage, policy) {
       const res = await pool.query(
         `select ei.*,
                 t.title as task_title, t.state as task_state, t.certification as task_certification,
+                t.reopened_at::text as task_reopened_at,
                 coalesce(v.proposal->>'title', p.title, tm.name) as project_title, p.project_code,
                 tm.id as team_id, tm.name as team_name,
                 s.label as session_label, s.department,
@@ -910,6 +915,7 @@ export function createEvidenceService(pool, storage, policy) {
       const res = await pool.query(
         `select ei.*,
                 t.title as task_title, t.state as task_state, t.certification as task_certification,
+                t.reopened_at::text as task_reopened_at,
                 coalesce(v.proposal->>'title', p.title, tm.name) as project_title, p.project_code,
                 tm.id as team_id, tm.name as team_name,
                 s.label as session_label, s.department,

@@ -1126,6 +1126,31 @@ export function createProjectService(pool, storage = null) {
           evidenceImpact = evRes.rows[0] ?? evidenceImpact;
         }
 
+        let milestoneImpact = {
+          milestoneCount: 0,
+          completedMilestoneCount: 0,
+          activeMilestoneCount: 0,
+          pendingMilestoneReviews: 0,
+          milestonesRequiringReassessment: 0,
+        };
+        const msTable = await db.query(
+          `select 1 from information_schema.tables where table_schema = 'projexa' and table_name = 'milestones'`,
+        );
+        if (msTable.rows.length > 0) {
+          const msRes = await db.query(
+            `select
+               count(*)::int as "milestoneCount",
+               count(*) filter (where state = 'completed')::int as "completedMilestoneCount",
+               count(*) filter (where state <> 'completed')::int as "activeMilestoneCount",
+               count(*) filter (where state = 'in_review')::int as "pendingMilestoneReviews",
+               count(*) filter (where needs_reassessment = true)::int as "milestonesRequiringReassessment"
+             from projexa.milestones
+             where project_id = $1`,
+            [project.id],
+          );
+          milestoneImpact = msRes.rows[0] ?? milestoneImpact;
+        }
+
         await db.query(
           `insert into projexa.workflow_events(team_id, project_id, actor_id, kind, summary, details)
            values($1, $2, $3, $4, $5, $6::jsonb)`,
@@ -1135,7 +1160,7 @@ export function createProjectService(pool, storage = null) {
             actor.id,
             eventType,
             `${actor.fullName} ${decision === 'approved' ? 'approved' : decision === 'corrections' ? 'requested corrections on' : 'rejected'} project modification request.${decision === 'approved' && activeTaskCount > 0 ? ` (${activeTaskCount} active certified task(s) remain aligned to review.)` : ''}`,
-            JSON.stringify({ modificationId: mod.id, newVersionId, activeTaskCount, ...evidenceImpact }),
+            JSON.stringify({ modificationId: mod.id, newVersionId, activeTaskCount, ...evidenceImpact, ...milestoneImpact }),
           ],
         );
         await recordAuditEvent(db, {

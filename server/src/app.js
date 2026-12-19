@@ -21,6 +21,8 @@ import { createTaskService } from './modules/tasks/taskService.js';
 import { evidenceFilePolicy } from './modules/evidence/evidenceFilePolicy.js';
 import { evidenceRoutes } from './modules/evidence/evidenceRoutes.js';
 import { createEvidenceService } from './modules/evidence/evidenceService.js';
+import { milestoneRoutes } from './modules/milestones/milestoneRoutes.js';
+import { createMilestoneService } from './modules/milestones/milestoneService.js';
 
 export function createApp({ pool, identity, config, storage = null }) {
   const app = express();
@@ -116,6 +118,9 @@ export function createApp({ pool, identity, config, storage = null }) {
   const evPolicy = evidenceFilePolicy(config);
   const evidenceService = createEvidenceService(pool, storage, evPolicy);
   app.use('/api/v1', evidenceRoutes(evidenceService, access, evPolicy));
+
+  const milestoneService = createMilestoneService(pool);
+  app.use('/api/v1', milestoneRoutes(milestoneService, access));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 

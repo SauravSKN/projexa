@@ -554,7 +554,7 @@ export interface StudentTeamWorkspaceResponse {
   } | null;
 }
 
-export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence';
+export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence' | 'milestone';
 export type NotificationPriority = 'normal' | 'important' | 'urgent';
 
 export interface NotificationItem {
@@ -1079,6 +1079,13 @@ export interface MentorDashboardResponse {
   evidenceRequiringReverification?: number;
   recentlyVerifiedEvidence?: number;
   evidenceCorrectionsAwaitingResubmission?: number;
+  activeMilestones?: number;
+  overdueMilestones?: number;
+  pendingMilestoneProposals?: number;
+  pendingMilestoneModifications?: number;
+  pendingMilestoneExtensions?: number;
+  pendingMilestoneCompletions?: number;
+  milestonesRequiringReassessment?: number;
 }
 
 export const EVIDENCE_CATEGORIES = [
@@ -1191,6 +1198,217 @@ export interface AdminEvidenceMonitoringResponse {
     requiresReverification: number;
   };
   items: EvidenceItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasNext: boolean;
+  facets: {
+    mentors: Array<{ id: string; fullName: string }>;
+    departments: string[];
+    sessions: AcademicSessionOption[];
+  };
+}
+
+export type MilestoneProposalState = 'draft' | 'submitted' | 'corrections' | 'approved' | 'rejected' | 'cancelled';
+export type MilestoneState = 'upcoming' | 'in_progress' | 'in_review' | 'corrections' | 'completed' | 'reopened';
+
+export interface MilestoneBody {
+  title: string;
+  description: string;
+  outcomes: string;
+  startsOn: string;
+  dueOn: string;
+  position: number;
+  taskIds: string[];
+  dependencyIds: string[];
+}
+
+export interface MilestoneLinkedTask {
+  id: string;
+  title: string;
+  state: OfficialTaskState;
+  points: number;
+  dueOn: string | null;
+  certification: string;
+  completionCertification: string | null;
+  evidenceEligible: boolean;
+  evidenceCount: number;
+  verifiedEvidenceCount: number;
+}
+
+export interface MilestonePrerequisite {
+  id: string;
+  title: string;
+  state: MilestoneState;
+  needsReassessment: boolean;
+  dueOn: string | null;
+}
+
+export interface MilestoneCompletionSubmission {
+  id: string;
+  milestoneId: string;
+  approvedVersionId: string;
+  submittedBy: string;
+  submittedByName: string;
+  summary: string;
+  outcomesAchieved: string;
+  limitations: string;
+  taskCertifications: Array<{ taskId: string; title: string; points: number; certification: string; completionCertification: string | null }>;
+  evidenceVersions: Array<{ versionId: string; evidenceId: string; title: string; number: number; decision: string | null }>;
+  submittedAt: string;
+  decision: 'approved' | 'corrections' | null;
+  feedback: string | null;
+  reviewerName: string | null;
+  reviewedAt: string | null;
+}
+
+export interface MilestoneExtensionRequest {
+  id: string;
+  milestoneId: string;
+  milestoneTitle: string;
+  currentDueOn: string | null;
+  requestedDueOn: string;
+  approvedDueOn: string | null;
+  reason: string;
+  state: 'pending' | 'approved' | 'corrections' | 'rejected';
+  requestedByName: string;
+  reviewedByName: string | null;
+  decisionReason: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface MilestoneProposalVersion {
+  id: string;
+  proposalId: string;
+  revision: number;
+  body: MilestoneBody;
+  actorName: string;
+  parentVersionId: string | null;
+  isMentorModified: boolean;
+  changeSummary: string | null;
+  createdAt: string;
+  decision: 'approved' | 'corrections' | 'rejected' | null;
+  reason: string | null;
+  reviewerName: string | null;
+  decidedAt: string | null;
+}
+
+export interface MilestoneProposal {
+  id: string;
+  projectId: string;
+  targetMilestoneId: string | null;
+  origin: 'student_proposal' | 'mentor_created';
+  state: MilestoneProposalState;
+  revision: number;
+  draft: MilestoneBody;
+  reason: string | null;
+  authorId: string;
+  authorName: string;
+  updatedAt: string;
+  versions: MilestoneProposalVersion[];
+}
+
+export interface OfficialMilestone {
+  id: string;
+  projectId: string;
+  approvedVersionId: string;
+  origin: 'student_proposal' | 'mentor_created';
+  originatorName: string;
+  title: string;
+  description: string;
+  outcomes: string;
+  startsOn: string | null;
+  dueOn: string | null;
+  position: number;
+  state: MilestoneState;
+  needsReassessment: boolean;
+  revision: number;
+  totalPoints: number;
+  certifiedPoints: number;
+  progressPercent: number | null;
+  taskCount: number;
+  certifiedTaskCount: number;
+  overdue: boolean;
+  blocked: boolean;
+  readyForCompletion: boolean;
+  tasks: MilestoneLinkedTask[];
+  prerequisites: MilestonePrerequisite[];
+  completions: MilestoneCompletionSubmission[];
+  extensions: MilestoneExtensionRequest[];
+  versions: MilestoneProposalVersion[];
+  completedAt: string | null;
+  completedByName: string | null;
+  reopenedAt: string | null;
+  reopenedByName: string | null;
+  reopenReason: string | null;
+}
+
+export interface MilestoneProjectSummary {
+  id: string;
+  projectCode: string | null;
+  title: string;
+  team: string;
+  groupNumber: string | null;
+  session: string;
+  department: string;
+  mentorName: string;
+  totalMilestones: number;
+  completedMilestones: number;
+  inReviewMilestones: number;
+  pendingProposals: number;
+  pendingExtensions: number;
+  overdueMilestones: number;
+  needsReassessment: number;
+}
+
+export interface MilestoneWorkspace {
+  id: string;
+  projectCode: string | null;
+  title: string;
+  teamId: string;
+  team: string;
+  groupNumber: string | null;
+  sessionLabel: string;
+  department: string;
+  mentorName: string;
+  isLeader: boolean;
+  institutionDate: string;
+  readiness: { isReady: boolean; blockers: string[]; memberCount: number };
+  milestones: OfficialMilestone[];
+  proposals: MilestoneProposal[];
+  availableTasks: Array<{ id: string; title: string; state: OfficialTaskState; points: number; milestoneId: string | null }>;
+  pendingTaskProposals: Array<{ id: string; title: string; state: string; milestoneId: string | null }>;
+  linkHistory: Array<{ id: string; milestoneId: string; action: string; reason: string | null; actorName: string; createdAt: string }>;
+  history: Array<{ kind: string; summary: string; reason: string | null; actor: string; createdAt: string; details: Record<string, unknown> }>;
+  role: Role;
+  actor: string;
+}
+
+export interface AdminMilestonesMonitoringResponse {
+  stats: {
+    totalMilestones: number;
+    upcoming: number;
+    inProgress: number;
+    completed: number;
+    pendingCompletionReviews: number;
+    overdue: number;
+    blocked: number;
+    pendingProposals: number;
+    pendingExtensions: number;
+    needsReassessment: number;
+  };
+  items: Array<
+    OfficialMilestone & {
+      projectCode: string | null;
+      projectTitle: string;
+      teamName: string;
+      mentorName: string;
+      department: string;
+      sessionLabel: string;
+      pendingExtension: boolean;
+    }
+  >;
   total: number;
   page: number;
   pageSize: number;
