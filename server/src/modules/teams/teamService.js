@@ -1118,6 +1118,24 @@ export function createTeamService(pool) {
           [target.id, reason, actor.id],
         );
 
+        const mpCheck = await db.query(
+          `select 1 from information_schema.tables where table_schema = 'projexa' and table_name = 'meeting_participants'`,
+        );
+        if (mpCheck.rows.length > 0) {
+          await db.query(
+            `update projexa.meeting_participants mp
+             set removed_at = now(), removed_reason = $3
+             from projexa.meetings m
+             where mp.meeting_id = m.id
+               and m.team_id = $1
+               and mp.student_id = $2
+               and mp.removed_at is null
+               and m.state = 'scheduled'
+               and m.starts_at > now()`,
+            [team.id, sId, reason],
+          );
+        }
+
         const remainingIds = memRes.rows.filter((m) => m.student_id !== sId).map((m) => m.student_id);
         const isIncomplete = remainingIds.length < 2;
 
@@ -1643,6 +1661,23 @@ export function createTeamService(pool) {
              where id = $1`,
             [activeTarget.id, reqRow.reason, actor.id],
           );
+          const mpCheck = await db.query(
+            `select 1 from information_schema.tables where table_schema = 'projexa' and table_name = 'meeting_participants'`,
+          );
+          if (mpCheck.rows.length > 0) {
+            await db.query(
+              `update projexa.meeting_participants mp
+               set removed_at = now(), removed_reason = $3
+               from projexa.meetings m
+               where mp.meeting_id = m.id
+                 and m.team_id = $1
+                 and mp.student_id = $2
+                 and mp.removed_at is null
+                 and m.state = 'scheduled'
+                 and m.starts_at > now()`,
+              [team.id, reqRow.student_id, reqRow.reason],
+            );
+          }
           const remainingIds = memRes.rows.filter((m) => m.student_id !== reqRow.student_id).map((m) => m.student_id);
           await db.query(
             `insert into projexa.workflow_events(team_id, actor_id, kind, summary)

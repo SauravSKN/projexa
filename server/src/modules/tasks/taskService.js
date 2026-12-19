@@ -406,7 +406,18 @@ export function createTaskService(pool) {
            (select count(*)::int from projexa.milestone_proposals mp join projexa.projects p on p.id = mp.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and mp.state = 'submitted' and mp.target_milestone_id is not null) as "pendingMilestoneModifications",
            (select count(*)::int from projexa.milestone_extension_requests me join projexa.projects p on p.id = me.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and me.state = 'pending') as "pendingMilestoneExtensions",
            (select count(*)::int from projexa.milestones ms join projexa.projects p on p.id = ms.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ms.state = 'in_review') as "pendingMilestoneCompletions",
-           (select count(*)::int from projexa.milestones ms join projexa.projects p on p.id = ms.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ms.needs_reassessment = true) as "milestonesRequiringReassessment"`,
+           (select count(*)::int from projexa.milestones ms join projexa.projects p on p.id = ms.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ms.needs_reassessment = true) as "milestonesRequiringReassessment",
+           (select count(*)::int from projexa.meetings mt join projexa.teams t on t.id = mt.team_id where t.mentor_id = $1 and mt.state = 'scheduled' and mt.ends_at > now()) as "upcomingMeetings",
+           (select count(*)::int from projexa.meetings mt join projexa.teams t on t.id = mt.team_id where t.mentor_id = $1 and mt.state = 'scheduled' and (mt.starts_at at time zone 'Asia/Kolkata')::date = projexa.institution_date()) as "todaysMeetings",
+           (select count(*)::int from projexa.meeting_requests mr join projexa.teams t on t.id = mr.team_id where t.mentor_id = $1 and mr.state = 'pending') as "pendingMeetingRequests",
+           (select count(*)::int from projexa.meetings mt join projexa.teams t on t.id = mt.team_id where t.mentor_id = $1 and mt.state <> 'cancelled' and mt.starts_at <= now() and exists(
+             select 1 from projexa.meeting_participants mp left join projexa.meeting_attendance ma on ma.meeting_id = mp.meeting_id and ma.student_id = mp.student_id
+             where mp.meeting_id = mt.id and mp.removed_at is null and ma.status is null
+           )) as "meetingsAwaitingAttendance",
+           (select count(*)::int from projexa.attendance_correction_requests acr join projexa.meetings mt on mt.id = acr.meeting_id join projexa.teams t on t.id = mt.team_id where t.mentor_id = $1 and acr.state = 'pending') as "pendingAttendanceCorrections",
+           (select count(*)::int from projexa.meetings mt join projexa.teams t on t.id = mt.team_id where t.mentor_id = $1 and mt.state = 'completed') as "recentCompletedMeetings",
+           (select case when count(*) > 0 then round((count(*) filter (where ai.status = 'present')::numeric / count(*)) * 100, 2)::float else null end
+            from projexa.attendance_inputs ai join projexa.teams t on t.id = ai.team_id where t.mentor_id = $1 and ai.eligible_record = true) as "teamAttendancePercent"`,
         [actor.id],
       );
       return res.rows[0];

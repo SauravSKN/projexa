@@ -45,8 +45,8 @@ export function createStudentDashboardService(pool) {
       const hasTasks = hasProjects && tables.has('official_tasks');
       const hasEvidence = hasTasks && tables.has('evidence_items') && tables.has('evidence_versions') && tables.has('evidence_reviews');
       const hasMilestones = hasProjects && tables.has('milestones');
-      const hasMeetings = hasTeams && tables.has('meetings') && tables.has('meeting_teams');
-      const hasAttendance = hasMeetings && tables.has('attendance');
+      const hasMeetings = hasTeams && tables.has('meetings') && tables.has('meeting_participants');
+      const hasAttendance = hasMeetings && tables.has('meeting_attendance');
       const hasActivity = hasTeams && tables.has('workflow_events');
 
       let teamData = null;
@@ -272,60 +272,72 @@ export function createStudentDashboardService(pool) {
       let myAttendanceRows = [];
 
       if (hasMeetings && teamData) {
-        const meetRes = await pool.query(
-          `select
-             m.id,
-             m.title,
-             m.starts_at::text as "startsAt",
-             m.ends_at::text as "endsAt",
-             m.state::text as state,
-             m.location
-           from projexa.meetings m
-           join projexa.meeting_teams mt on mt.meeting_id = m.id
-           where mt.team_id = $1 and m.state::text = 'scheduled' and m.ends_at > now()
-           order by m.starts_at asc
-           limit 1`,
-          [teamData.id],
-        );
+        const [meetRes, countsRes] = await Promise.all([
+          pool.query(
+            `select
+               m.id,
+               m.title,
+               m.starts_at::text as "startsAt",
+               m.ends_at::text as "endsAt",
+               m.state::text as state,
+               m.mode,
+               m.venue as location
+             from projexa.meetings m
+             join projexa.meeting_participants mp on mp.meeting_id = m.id
+             where m.team_id = $1
+               and mp.student_id = $2
+               and mp.removed_at is null
+               and m.state::text = 'scheduled'
+               and m.ends_at > now()
+             order by m.starts_at asc`,
+            [teamData.id, actor.id],
+          ),
+          pool.query(
+            `select
+               (select count(*)::int from projexa.meeting_requests mr where mr.team_id = $1 and mr.requested_by = $2 and mr.state in ('pending', 'corrections')) as "pendingRequestsCount",
+               (select count(*)::int from projexa.attendance_correction_requests acr join projexa.meetings m on m.id = acr.meeting_id where m.team_id = $1 and acr.student_id = $2 and acr.state = 'pending') as "pendingCorrectionsCount",
+               (select count(*)::int from projexa.meeting_action_items ai join projexa.meetings m on m.id = ai.meeting_id where m.team_id = $1 and ai.task_proposal_id is null and (ai.assignee_ids @> jsonb_build_array($2::text) or jsonb_array_length(ai.assignee_ids) = 0)) as "actionItemsCount"`,
+            [teamData.id, actor.id],
+          ),
+        ]);
 
         let attendanceSummary = null;
         if (hasAttendance) {
           const attRes = await pool.query(
-            `select a.student_id, a.status::text as status, false as has_pending_correction
-             from projexa.attendance a
-             join projexa.meetings m on m.id = a.meeting_id
-             join projexa.meeting_teams mt on mt.meeting_id = m.id
-             where mt.team_id = $1 and m.state::text = 'completed'`,
+            `select ai.student_id, ai.status::text as status, ai.has_pending_correction
+             from projexa.attendance_inputs ai
+             where ai.team_id = $1 and ai.meeting_state = 'completed'`,
             [teamData.id],
           );
-          teamAttendanceRows = attRes.rows;
-          myAttendanceRows = teamAttendanceRows.filter((r) => r.student_id === actor.id);
+          teamAttendanceRows = attRes.rows.filter((r) => r.status === 'present' || r.status === 'absent');
+          myAttendanceRows = attRes.rows.filter((r) => r.student_id === actor.id);
 
           let present = 0;
           let absent = 0;
-          let excused = 0;
           let notRecorded = 0;
           for (const row of myAttendanceRows) {
             if (row.status === 'present') present += 1;
             else if (row.status === 'absent') absent += 1;
-            else if (row.status === 'excused') excused += 1;
-            else if (row.status === 'not_recorded') notRecorded += 1;
+            else notRecorded += 1;
           }
-          const recorded = present + absent;
-          const eligible = recorded + notRecorded;
+          const eligible = present + absent;
           attendanceSummary = {
             present,
             absent,
-            excused,
+            excused: 0,
             notRecorded,
             eligible,
-            percent: recorded > 0 ? percent(present, recorded) : null,
+            percent: eligible > 0 ? percent(present, eligible) : null,
           };
         }
 
         meetingsSection = {
           available: true,
           nextMeeting: meetRes.rows[0] ?? null,
+          upcomingCount: meetRes.rows.length,
+          pendingRequestsCount: countsRes.rows[0]?.pendingRequestsCount ?? 0,
+          pendingCorrectionsCount: countsRes.rows[0]?.pendingCorrectionsCount ?? 0,
+          actionItemsCount: countsRes.rows[0]?.actionItemsCount ?? 0,
           attendanceSummary,
         };
       }
