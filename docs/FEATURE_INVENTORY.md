@@ -96,3 +96,9 @@
 
 - **Authoritative Calculation (`progress-v1`):** 40/40/20 weighted model, integer-rational arithmetic, completion-pinned task credit, fixed task-linked evidence opportunity & capped collaborative attribution, Present/Absent attendance, `N/A` without weight redistribution, and automatic recalculation.
 - **Workspaces & Dashboards (`/student/progress`, `/mentor/progress`, `/mentor/evaluation`, `/admin/teams` Progress tab):** Individual & Team overview, task/evidence/attendance breakdowns, remaining & overdue work, pending reviews, objective Students Requiring Attention indicators, Mentor team comparison & member inspection, immutable `progress_snapshots` history, **Internal Team Progress**, and **Other Teams Progress** across Student/Mentor/Admin dashboards.
+
+## Phase 03.9.1 — Stabilization & Realistic Demo Data
+
+- **Runtime Stability:** Resolved `uuid = text` SQL parameter typing error affecting `/student/work` (`GET /api/v1/tasks`) and analogous queries in evidence, dashboard, and team services; verified HTTP `200` across all empty/incomplete academic states.
+- **Development Demo Seed (`npm run seed:demo`):** Idempotent, non-destructive seed creating `Team Alpha` (Mentor 1, `student1..4` including Kabir Patel), `Team Nexus` (Mentor 1, `demo.nexus1..4`), `Team Innovators` (Mentor 2, `demo.innov1..4`), and `demo.unassigned`, with 24 official tasks, 12 extra proposals, 18 evidence items + real PDF/PNG files, 9 milestones, 9 meetings, notifications, and progress snapshots.
+- **Regression & Workflow Verification:** Added `server/tests/stabilization.test.js` covering the `uuid = text` regression, empty-state safety, demo seed idempotency/preservation, and an integrated 18-step academic workflow.
