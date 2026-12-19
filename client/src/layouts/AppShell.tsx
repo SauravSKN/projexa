@@ -39,7 +39,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Team & Project', to: '/student/project', icon: FolderOpen },
     { label: 'Tasks & Evidence', to: '/student/work', icon: ClipboardList },
     { label: 'Milestones', to: '/student/milestones', icon: Flag },
-    { label: 'Schedule', to: '/student/schedule', icon: CalendarDays },
+    { label: 'Meetings & Attendance', to: '/student/meetings', icon: CalendarDays },
     { label: 'Progress & Reports', to: '/student/progress', icon: ChartNoAxesCombined },
     { label: 'Profile', to: '/student/profile', icon: UserRound },
   ],
@@ -50,7 +50,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Tasks & Kanban', to: '/mentor/tasks', icon: ClipboardList },
     { label: 'Milestones', to: '/mentor/milestones', icon: Flag },
     { label: 'Review Inbox', to: '/mentor/reviews', icon: ClipboardCheck },
-    { label: 'Schedule', to: '/mentor/schedule', icon: CalendarDays },
+    { label: 'Meetings & Attendance', to: '/mentor/meetings', icon: CalendarDays },
     { label: 'Evaluation & Reports', to: '/mentor/evaluation', icon: ChartNoAxesCombined },
   ],
   admin: [

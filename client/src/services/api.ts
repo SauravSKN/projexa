@@ -3,6 +3,7 @@ import type {
   AcademicSessionOption,
   AdminAuditHistoryResponse,
   AdminEvidenceMonitoringResponse,
+  AdminMeetingsMonitoringResponse,
   AdminMilestonesMonitoringResponse,
   AdminProjectsMonitoringResponse,
   AdminTasksMonitoringResponse,
@@ -17,6 +18,7 @@ import type {
   ImportRow,
   LeadershipWillingness,
   MeProfileResponse,
+  MeetingsWorkspace,
   MentorDashboardResponse,
   MentorProjectsResponse,
   MentorTeamDetail,
@@ -315,4 +317,28 @@ export const api = {
     request<Record<string, unknown> | null>(`/milestones/${projectId}/actions`, { method: 'POST', body }),
   adminMilestonesMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
     request<AdminMilestonesMonitoringResponse>(`/admin/milestones?${params.toString()}`, { signal }),
+  meetingsWorkspace: (params?: URLSearchParams, signal?: AbortSignal) =>
+    request<MeetingsWorkspace>(`/meetings${params?.toString() ? `?${params.toString()}` : ''}`, { signal }),
+  meetingAction: (body: Record<string, unknown>) =>
+    request<Record<string, unknown> | null>('/meetings/actions', { method: 'POST', body }),
+  meetingUploadAttachment: async (meetingId: string, file: File) => {
+    const res = await fetch(`/api/v1/meetings/${meetingId}/attachments`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Document-Name': encodeURIComponent(file.name),
+      },
+      body: await file.arrayBuffer(),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new ApiError(res.status, json?.error?.code ?? 'UPLOAD_FAILED', json?.error?.message ?? 'Upload failed.');
+    }
+    return json.data as { id: string; originalName: string; mimeType: string; sizeBytes: number; createdAt: string };
+  },
+  meetingAttachmentUrl: (meetingId: string, attachmentId: string, preview = false) =>
+    `/api/v1/meetings/${meetingId}/attachments/${attachmentId}${preview ? '?preview=true' : ''}`,
+  adminMeetingsMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminMeetingsMonitoringResponse>(`/admin/meetings?${params.toString()}`, { signal }),
 };

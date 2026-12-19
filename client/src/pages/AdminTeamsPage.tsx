@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ClipboardList, Eye, Flag, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ClipboardList, Eye, Flag, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type {
   AdminAuditHistoryResponse,
   AdminEvidenceMonitoringResponse,
+  AdminMeetingsMonitoringResponse,
   AdminMilestonesMonitoringResponse,
   AdminProjectsMonitoringResponse,
   AdminTasksMonitoringResponse,
@@ -25,7 +26,7 @@ import {
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
 
-type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'milestones' | 'unassigned' | 'incomplete' | 'audit';
+type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'milestones' | 'meetings' | 'unassigned' | 'incomplete' | 'audit';
 
 const ALLOCATION_LABELS: Record<string, { label: string; tone: 'neutral' | 'accent' | 'danger' | 'success' }> = {
   no_team: { label: 'No team', tone: 'neutral' },
@@ -80,6 +81,11 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
   const [milestonesData, setMilestonesData] = useState<AdminMilestonesMonitoringResponse | null>(null);
   const [milestonesLoading, setMilestonesLoading] = useState(false);
   const [milestonesError, setMilestonesError] = useState('');
+
+  // Meetings monitoring
+  const [meetingsData, setMeetingsData] = useState<AdminMeetingsMonitoringResponse | null>(null);
+  const [meetingsLoading, setMeetingsLoading] = useState(false);
+  const [meetingsError, setMeetingsError] = useState('');
 
   const loadMonitoring = useCallback(
     (signal?: AbortSignal) => {
@@ -275,6 +281,39 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
     return () => controller.abort();
   }, [tab, loadMilestones]);
 
+  const loadMeetings = useCallback(
+    (signal?: AbortSignal) => {
+      setMeetingsLoading(true);
+      setMeetingsError('');
+      const params = new URLSearchParams({
+        search,
+        mentorId,
+        department,
+        sessionId,
+        state: stateFilter,
+      });
+      api
+        .adminMeetingsMonitoring(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setMeetingsData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setMeetingsError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setMeetingsLoading(false);
+        });
+    },
+    [search, mentorId, department, sessionId, stateFilter],
+  );
+
+  useEffect(() => {
+    if (tab !== 'meetings') return;
+    const controller = new AbortController();
+    loadMeetings(controller.signal);
+    return () => controller.abort();
+  }, [tab, loadMeetings]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -326,6 +365,10 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         <Button variant={tab === 'milestones' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('milestones')}>
           <Flag size={14} aria-hidden />
           Milestones ({milestonesData?.stats.totalMilestones ?? 0})
+        </Button>
+        <Button variant={tab === 'meetings' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('meetings')}>
+          <CalendarDays size={14} aria-hidden />
+          Meetings ({meetingsData?.stats.totalMeetings ?? 0})
         </Button>
         <Button
           variant={tab === 'unassigned' ? 'primary' : 'secondary'}
@@ -989,6 +1032,91 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
                         >
                           <Eye size={14} aria-hidden /> Open Roadmap
                         </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {tab === 'meetings' && (
+        <div className="space-y-4">
+          {meetingsData?.stats && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {[
+                ['Total Meetings', meetingsData.stats.totalMeetings],
+                ['Scheduled', meetingsData.stats.scheduled],
+                ['Completed', meetingsData.stats.completed],
+                ['Cancelled', meetingsData.stats.cancelled],
+                ['Attendance Pending', meetingsData.stats.attendancePending],
+                [
+                  'Institution Attendance',
+                  meetingsData.stats.institutionAttendancePercent != null
+                    ? `${meetingsData.stats.institutionAttendancePercent}%`
+                    : 'N/A',
+                ],
+              ].map(([label, val]) => (
+                <Card key={String(label)} className="px-3 py-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)]">{label}</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--text-ink)]">{val}</p>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {meetingsError ? (
+            <ErrorState message={meetingsError} onRetry={() => loadMeetings()} />
+          ) : meetingsLoading && !meetingsData ? (
+            <LoadingState label="Loading institutional meetings..." />
+          ) : !meetingsData || meetingsData.items.length === 0 ? (
+            <EmptyState
+              title="No meetings recorded"
+              description="Scheduled and completed team meetings appear here for read-only oversight."
+            />
+          ) : (
+            <Card className="overflow-x-auto p-0">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Meeting &amp; Schedule</th>
+                    <th className="px-4 py-3">Team &amp; Mentor</th>
+                    <th className="px-4 py-3">Mode &amp; Status</th>
+                    <th className="px-4 py-3">Attendance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-warm)]">
+                  {meetingsData.items.map((m) => (
+                    <tr key={m.id}>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[var(--text-ink)]">{m.title}</div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          {m.dateIst} at {m.startTimeIst} IST
+                          {m.projectTitle ? ` · ${m.projectTitle}` : ''}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-[var(--text-ink)]">{m.teamName}</div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          {m.mentorName} · {m.department} ({m.sessionLabel})
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1.5">
+                          <Badge tone="neutral">{m.mode}</Badge>
+                          <Badge tone={m.state === 'completed' ? 'success' : m.state === 'cancelled' ? 'danger' : 'accent'}>
+                            {m.state}
+                          </Badge>
+                          {m.attendancePending && <Badge tone="accent">Pending Attendance</Badge>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs tabular-nums text-[var(--text-ink)]">
+                        {m.presentCount} Present · {m.absentCount} Absent / {m.expectedCount} Expected
+                        <div className="text-[var(--text-muted)]">
+                          Rate: {m.teamAttendancePercent != null ? `${m.teamAttendancePercent}%` : 'N/A'}
+                        </div>
                       </td>
                     </tr>
                   ))}

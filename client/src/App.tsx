@@ -8,6 +8,7 @@ import { AdminTeamsPage } from './pages/AdminTeamsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
+import { MeetingsWorkspacePage } from './pages/MeetingsWorkspacePage';
 import { MentorDashboardPage } from './pages/MentorDashboardPage';
 import { MentorReviewInboxPage } from './pages/MentorReviewInboxPage';
 import { MentorStudentDirectoryPage } from './pages/MentorStudentDirectoryPage';
@@ -60,7 +61,8 @@ export function App() {
             <Route path="work/:projectId" element={<TaskWorkspacePage role="student" />} />
             <Route path="milestones" element={<MilestoneWorkspacePage role="student" />} />
             <Route path="milestones/:projectId" element={<MilestoneWorkspacePage role="student" />} />
-            <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Academic calendar, meetings, journals, and attendance." />} />
+            <Route path="meetings" element={<MeetingsWorkspacePage role="student" />} />
+            <Route path="schedule" element={<MeetingsWorkspacePage role="student" />} />
             <Route path="progress" element={<WorkspacePlaceholderPage title="Progress & Reports" description="Provisional 40/40/20 evaluation and student reports." />} />
             <Route path="profile" element={<StudentProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
@@ -84,7 +86,8 @@ export function App() {
             <Route path="milestones" element={<MilestoneWorkspacePage role="mentor" />} />
             <Route path="milestones/:projectId" element={<MilestoneWorkspacePage role="mentor" />} />
             <Route path="reviews" element={<MentorReviewInboxPage />} />
-            <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Meetings, attendance recording, and academic calendar." />} />
+            <Route path="meetings" element={<MeetingsWorkspacePage role="mentor" />} />
+            <Route path="schedule" element={<MeetingsWorkspacePage role="mentor" />} />
             <Route path="evaluation" element={<WorkspacePlaceholderPage title="Evaluation & Reports" description="Provisional progress analytics and mentor-scoped exports." />} />
             <Route path="profile" element={<AccountProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />

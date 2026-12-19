@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, ClipboardCheck, ClipboardList, Clock, FolderOpen, UsersRound } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock, FolderOpen, UsersRound } from 'lucide-react';
 import type { MentorDashboardResponse } from '../../../packages/contracts';
 import { Card, ErrorState, LoadingState } from '../components/ui';
 import { api, messageFor } from '../services/api';
@@ -126,6 +126,36 @@ export function MentorDashboardPage() {
       value: data.totalTeams,
       to: '/mentor/teams',
       icon: UsersRound,
+    },
+    {
+      label: 'Upcoming Meetings',
+      value: data.upcomingMeetings ?? 0,
+      to: '/mentor/meetings',
+      icon: CalendarDays,
+    },
+    {
+      label: 'Pending Meeting Requests',
+      value: data.pendingMeetingRequests ?? 0,
+      to: '/mentor/meetings',
+      icon: Clock,
+    },
+    {
+      label: 'Meetings Awaiting Attendance',
+      value: data.meetingsAwaitingAttendance ?? 0,
+      to: '/mentor/meetings',
+      icon: ClipboardCheck,
+    },
+    {
+      label: 'Attendance Corrections',
+      value: data.pendingAttendanceCorrections ?? 0,
+      to: '/mentor/meetings',
+      icon: AlertTriangle,
+    },
+    {
+      label: 'Team Attendance',
+      value: data.teamAttendancePercent != null ? `${data.teamAttendancePercent}%` : 'N/A',
+      to: '/mentor/meetings',
+      icon: CheckCircle2,
     },
   ];
 

@@ -15,6 +15,7 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   task: 'Tasks & Kanban',
   evidence: 'Evidence',
   milestone: 'Milestones & Planning',
+  meeting: 'Meetings & Attendance',
 };
 
 const PRIORITY_META: Record<NotificationPriority, { label: string; tone: 'neutral' | 'accent' | 'danger' }> = {
