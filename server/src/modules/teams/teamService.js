@@ -1152,7 +1152,7 @@ export function createTeamService(pool) {
              where p.id = ot.project_id
                and p.team_id = $1
                and ot.state in ('todo', 'in_progress', 'in_review')
-               and ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $2::text))
+               and ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $2::uuid::text))
              returning ot.id, ot.project_id, ot.title`,
             [team.id, sId],
           );

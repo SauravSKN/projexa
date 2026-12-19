@@ -39,7 +39,7 @@ const PROJECT_SUMMARY_SQL = `
       where ot.project_id = p.id
         and ot.state not in ('completed', 'cancelled')
         and ot.due_on < projexa.institution_date()
-        and ($2 <> 'student' or ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $1::text)))
+        and ($2 <> 'student' or ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $1::uuid::text)))
     ) as overdue,
     (
       select count(distinct dep.task_id)::int
@@ -57,14 +57,14 @@ const PROJECT_SUMMARY_SQL = `
       from projexa.official_tasks ot
       where ot.project_id = p.id
         and ot.state <> 'cancelled'
-        and ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $1::text))
+        and ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $1::uuid::text))
     ) as assigned,
     (
       select count(*)::int
       from projexa.official_tasks ot
       where ot.project_id = p.id
         and ot.state = 'completed'
-        and ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $1::text))
+        and ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $1::uuid::text))
     ) as "myCompleted",
     coalesce((
       select jsonb_agg(x)
@@ -74,7 +74,7 @@ const PROJECT_SUMMARY_SQL = `
         where ot.project_id = p.id
           and ot.state not in ('completed', 'cancelled')
           and ot.due_on >= projexa.institution_date()
-          and ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $1::text))
+          and ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $1::uuid::text))
         order by ot.due_on asc, ot.id asc
         limit 3
       ) x
@@ -369,10 +369,10 @@ export function createTaskService(pool) {
       if (actor.role === 'student') {
         scopeSql = `exists (
           select 1 from projexa.team_memberships tm
-          where tm.team_id = t.id and tm.student_id = $1 and tm.ended_at is null
+          where tm.team_id = t.id and tm.student_id = $1::uuid and tm.ended_at is null
         )`;
       } else if (actor.role === 'mentor') {
-        scopeSql = 't.mentor_id = $1';
+        scopeSql = 't.mentor_id = $1::uuid';
       } else if (actor.role !== 'admin') {
         throw forbidden();
       }

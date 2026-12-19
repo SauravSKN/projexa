@@ -236,7 +236,7 @@ export function createStudentDashboardService(pool) {
              left join projexa.evidence_versions ev on ev.evidence_id = ei.id and ev.number = ei.last_version
              left join projexa.evidence_reviews er on er.version_id = ev.id
              where ei.project_id = $1
-               and (ei.creator_id = $2 or ei.contributors @> jsonb_build_array($2::text))`,
+               and (ei.creator_id = $2::uuid or ei.contributors @> jsonb_build_array($2::uuid::text))`,
             [projectData.id, actor.id],
           );
           evidenceSummary = evRes.rows[0];
@@ -297,7 +297,7 @@ export function createStudentDashboardService(pool) {
             `select
                (select count(*)::int from projexa.meeting_requests mr where mr.team_id = $1 and mr.requested_by = $2 and mr.state in ('pending', 'corrections')) as "pendingRequestsCount",
                (select count(*)::int from projexa.attendance_correction_requests acr join projexa.meetings m on m.id = acr.meeting_id where m.team_id = $1 and acr.student_id = $2 and acr.state = 'pending') as "pendingCorrectionsCount",
-               (select count(*)::int from projexa.meeting_action_items ai join projexa.meetings m on m.id = ai.meeting_id where m.team_id = $1 and ai.task_proposal_id is null and (ai.assignee_ids @> jsonb_build_array($2::text) or jsonb_array_length(ai.assignee_ids) = 0)) as "actionItemsCount"`,
+               (select count(*)::int from projexa.meeting_action_items ai join projexa.meetings m on m.id = ai.meeting_id where m.team_id = $1::uuid and ai.task_proposal_id is null and (ai.assignee_ids @> jsonb_build_array($2::uuid::text) or jsonb_array_length(ai.assignee_ids) = 0)) as "actionItemsCount"`,
             [teamData.id, actor.id],
           ),
         ]);

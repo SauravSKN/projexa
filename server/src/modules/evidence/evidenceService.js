@@ -902,12 +902,12 @@ export function createEvidenceService(pool, storage, policy) {
 
       const draftVisibilitySql =
         actor.role === 'student'
-          ? `(ei.state <> 'draft' or ei.creator_id = $1 or (ei.kind = 'collaborative' and ei.contributors @> jsonb_build_array($1::text)))`
+          ? `(ei.state <> 'draft' or ei.creator_id = $1::uuid or (ei.kind = 'collaborative' and ei.contributors @> jsonb_build_array($1::uuid::text)))`
           : `ei.state <> 'draft'`;
 
       const personalScopeSql =
         scope === 'personal' && actor.role === 'student'
-          ? `and (ei.creator_id = $1 or ei.contributors @> jsonb_build_array($1::text))`
+          ? `and (ei.creator_id = $1::uuid or ei.contributors @> jsonb_build_array($1::uuid::text))`
           : '';
 
       const queueScopeSql = scope === 'queue' ? `and ei.state = 'submitted'` : '';
@@ -938,7 +938,7 @@ export function createEvidenceService(pool, storage, policy) {
            ${queueScopeSql}
            and ($2::uuid is null or ei.task_id = $2)
            and ($3::uuid is null or ei.project_id = $3)
-           and ($4::uuid is null or ei.creator_id = $4 or ei.contributors @> jsonb_build_array($4::text))
+           and ($4::uuid is null or ei.creator_id = $4::uuid or ei.contributors @> jsonb_build_array($4::uuid::text))
            and ($5::text = '' or ei.category = $5)
            and ($6::text = '' or ei.kind = $6)
            and ($7::text = '' or ei.state = $7)
