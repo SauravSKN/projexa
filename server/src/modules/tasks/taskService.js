@@ -8,6 +8,7 @@ import {
   cleanString,
   commentInput,
   requiresEvidenceFromText,
+  studentProposalBody,
   subtaskInput,
   taskBody,
 } from './taskValidation.js';
@@ -395,19 +396,11 @@ export function createTaskService(pool) {
            (select count(*)::int from projexa.task_proposals tp join projexa.projects p on p.id = tp.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and tp.state = 'submitted') as "pendingProposalReviews",
            (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state = 'in_review') as "pendingCompletionReviews",
            (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state in ('todo', 'in_progress', 'in_review')) as "approvedActiveTasks",
-           (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state not in ('completed', 'cancelled') and ot.due_on < projexa.institution_date()) as "overdueTasks",
            (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state <> 'cancelled' and ot.needs_reassignment = true) as "tasksRequiringReassignment",
            (select count(*)::int from projexa.evidence_items ei join projexa.projects p on p.id = ei.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ei.state = 'submitted') as "pendingEvidenceReviews",
            (select count(*)::int from projexa.evidence_items ei join projexa.official_tasks ot on ot.id = ei.task_id join projexa.projects p on p.id = ei.project_id join projexa.teams t on t.id = p.team_id join projexa.evidence_versions ev on ev.evidence_id = ei.id and ev.number = ei.last_version join projexa.evidence_reviews er on er.version_id = ev.id where t.mentor_id = $1 and er.decision = 'verified' and ev.task_certification <> ot.certification and ot.state <> 'cancelled') as "evidenceRequiringReverification",
            (select count(*)::int from projexa.evidence_items ei join projexa.projects p on p.id = ei.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ei.state = 'verified') as "recentlyVerifiedEvidence",
            (select count(*)::int from projexa.evidence_items ei join projexa.projects p on p.id = ei.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ei.state = 'corrections') as "evidenceCorrectionsAwaitingResubmission",
-           (select count(*)::int from projexa.milestones ms join projexa.projects p on p.id = ms.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ms.state <> 'completed') as "activeMilestones",
-           (select count(*)::int from projexa.milestones ms join projexa.projects p on p.id = ms.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ms.state not in ('completed', 'in_review') and ms.due_on < projexa.institution_date()) as "overdueMilestones",
-           (select count(*)::int from projexa.milestone_proposals mp join projexa.projects p on p.id = mp.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and mp.state = 'submitted' and mp.target_milestone_id is null) as "pendingMilestoneProposals",
-           (select count(*)::int from projexa.milestone_proposals mp join projexa.projects p on p.id = mp.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and mp.state = 'submitted' and mp.target_milestone_id is not null) as "pendingMilestoneModifications",
-           (select count(*)::int from projexa.milestone_extension_requests me join projexa.projects p on p.id = me.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and me.state = 'pending') as "pendingMilestoneExtensions",
-           (select count(*)::int from projexa.milestones ms join projexa.projects p on p.id = ms.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ms.state = 'in_review') as "pendingMilestoneCompletions",
-           (select count(*)::int from projexa.milestones ms join projexa.projects p on p.id = ms.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ms.needs_reassessment = true) as "milestonesRequiringReassessment",
            (select count(*)::int from projexa.meetings mt join projexa.teams t on t.id = mt.team_id where t.mentor_id = $1 and mt.state = 'scheduled' and mt.ends_at > now()) as "upcomingMeetings",
            (select count(*)::int from projexa.meetings mt join projexa.teams t on t.id = mt.team_id where t.mentor_id = $1 and mt.state = 'scheduled' and (mt.starts_at at time zone 'Asia/Kolkata')::date = projexa.institution_date()) as "todaysMeetings",
            (select count(*)::int from projexa.meeting_requests mr join projexa.teams t on t.id = mr.team_id where t.mentor_id = $1 and mr.state = 'pending') as "pendingMeetingRequests",
@@ -746,7 +739,7 @@ export function createTaskService(pool) {
             if (old.state === 'cancelled') throw conflict('Cancelled tasks cannot be modified.');
             initialBody = { ...old.body, ...(input.body ?? {}) };
           }
-          const body = taskBody(initialBody, false);
+          const body = studentProposalBody(initialBody, false, actor.id);
           const qRes = await db.query(
             `insert into projexa.task_proposals(project_id, target_id, draft, author)
              values($1, $2, $3::jsonb, $4)
@@ -815,20 +808,9 @@ export function createTaskService(pool) {
               requiresEvidenceFromText(body.evidence),
               JSON.stringify(body.owners),
               actor.id,
-              body.milestoneId ?? null,
+              null,
             ],
           );
-          if (body.milestoneId) {
-            const msValid = await db.query(
-              `select id from projexa.milestones where id = $1 and project_id = $2`,
-              [body.milestoneId, ctx.id],
-            );
-            if (msValid.rows.length === 0) throw invalid('Selected milestone does not belong to this project.');
-            await db.query(
-              `insert into projexa.milestone_tasks(project_id, milestone_id, task_id) values($1, $2, $3) on conflict do nothing`,
-              [ctx.id, body.milestoneId, taskId],
-            );
-          }
 
           for (const dep of body.dependencies) {
             await db.query(`insert into projexa.task_dependencies(project_id, task_id, prerequisite) values($1, $2, $3)`, [
@@ -1414,7 +1396,7 @@ export function createTaskService(pool) {
             throw conflict('This task proposal is locked while pending review or already approved.');
           }
           const isSubmit = action === 'submit';
-          const body = taskBody(input.body ?? q.draft, isSubmit);
+          const body = studentProposalBody(input.body ?? q.draft, isSubmit, actor.id);
           await validateTargets(db, ctx, body, key);
 
           if (isSubmit) {
@@ -1486,7 +1468,13 @@ export function createTaskService(pool) {
         let nextProposalRevision = q.revision + 1;
 
         if (dbDecision === 'certified') {
-          cert = taskBody(isModifyApprove ? input.body : origVersion.body, true);
+          const mergedApproveBody = {
+            ...(origVersion.body ?? {}),
+            ...(input.body && typeof input.body === 'object' ? input.body : {}),
+            ...(input.points !== undefined ? { points: input.points } : {}),
+            ...(input.owners !== undefined ? { owners: input.owners } : {}),
+          };
+          cert = taskBody(mergedApproveBody, true);
           await validateTargets(db, ctx, cert, key);
 
           if (isModifyApprove) {
@@ -1572,20 +1560,9 @@ export function createTaskService(pool) {
                 requiresEvidenceFromText(cert.evidence),
                 JSON.stringify(cert.owners),
                 q.author,
-                cert.milestoneId ?? null,
+                null,
               ],
             );
-            if (cert.milestoneId) {
-              const msValid = await db.query(
-                `select id from projexa.milestones where id = $1 and project_id = $2`,
-                [cert.milestoneId, ctx.id],
-              );
-              if (msValid.rows.length === 0) throw invalid('Selected milestone does not belong to this project.');
-              await db.query(
-                `insert into projexa.milestone_tasks(project_id, milestone_id, task_id) values($1, $2, $3) on conflict do nothing`,
-                [ctx.id, cert.milestoneId, key],
-              );
-            }
           }
 
           await db.query(`delete from projexa.task_dependencies where task_id = $1`, [key]);

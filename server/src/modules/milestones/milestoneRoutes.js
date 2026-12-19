@@ -24,13 +24,14 @@ export function milestoneRoutes(milestoneService, access) {
     }
   });
 
-  router.post('/milestones/:projectId/actions', ...guard, writeLimit, async (req, res, next) => {
-    try {
-      const data = await milestoneService.executeAction(req.user, req.params.projectId, req.body ?? {});
-      res.json({ success: true, data: data ?? null });
-    } catch (err) {
-      next(err);
-    }
+  router.post('/milestones/:projectId/actions', ...guard, writeLimit, (_req, res) => {
+    res.status(410).json({
+      success: false,
+      error: {
+        code: 'FEATURE_RETIRED',
+        message: 'Milestones have been retired from active use. Historical milestone records remain preserved.',
+      },
+    });
   });
 
   router.get('/admin/milestones', ...guard, access.administrator, async (req, res, next) => {

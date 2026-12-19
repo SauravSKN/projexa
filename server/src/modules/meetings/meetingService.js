@@ -869,7 +869,7 @@ export function createMeetingService(pool, storage = null) {
           requireMentor('Only the assigned mentor can directly schedule meetings.');
           const ctx = await loadTeamContext(db, actor, input.teamId, { forWrite: true, lock: true });
           const body = meetingScheduleBody(input.body ?? input);
-          const { projectId, milestoneId } = await validateProjectAndMilestone(db, ctx, body.projectId, body.milestoneId);
+          const { projectId } = await validateProjectAndMilestone(db, ctx, body.projectId, null);
 
           const activeMembers = await getActiveMemberIds(db, ctx.id);
           const activeSet = new Set(activeMembers);
@@ -899,7 +899,7 @@ export function createMeetingService(pool, storage = null) {
               ctx.session_id,
               ctx.id,
               projectId,
-              milestoneId,
+              null,
               actor.id,
               body.title,
               body.agenda,
@@ -964,31 +964,37 @@ export function createMeetingService(pool, storage = null) {
           requireStudent('Only active students can submit meeting requests.');
           const ctx = await loadTeamContext(db, actor, input.teamId, { forWrite: true, lock: true });
           const body = studentMeetingRequestBody(input.body ?? input);
-          const { projectId, milestoneId } = await validateProjectAndMilestone(db, ctx, body.projectId, body.milestoneId);
+          const { projectId } = await validateProjectAndMilestone(db, ctx, body.projectId, null);
+
+          // Prevent accidental duplicate pending submissions with the same reason
+          const dupCheck = await db.query(
+            `select id from projexa.meeting_requests
+             where team_id = $1 and requested_by = $2 and state = 'pending' and lower(btrim(reason)) = lower(btrim($3))
+             limit 1`,
+            [ctx.id, actor.id, body.reason],
+          );
+          if (dupCheck.rows.length > 0) {
+            throw conflict('You already have a pending meeting request with this reason.');
+          }
+
           const activeMembers = await getActiveMemberIds(db, ctx.id);
           const participantIds = body.scope === 'individual' ? [actor.id] : activeMembers;
 
           const ins = await db.query(
             `insert into projexa.meeting_requests(
                team_id, project_id, milestone_id, requested_by, scope, state,
-               title, agenda, meeting_date, start_time, duration_minutes, mode, venue, instructions, participant_ids
+               title, agenda, reason, meeting_date, start_time, duration_minutes, mode, venue, instructions, participant_ids
              )
-             values($1, $2, $3, $4, $5, 'pending', $6, $7, $8::date, $9, $10, $11, $12, $13, $14::jsonb)
+             values($1, $2, null, $3, $4, 'pending', $5, $6, $7, null, null, null, null, '', '', $8::jsonb)
              returning id, revision`,
             [
               ctx.id,
               projectId,
-              milestoneId,
               actor.id,
               body.scope,
               body.title,
               body.agenda,
-              body.meetingDate,
-              body.startTime,
-              body.durationMinutes,
-              body.mode,
-              body.venue,
-              body.instructions,
+              body.reason,
               JSON.stringify(participantIds),
             ],
           );
@@ -1005,13 +1011,13 @@ export function createMeetingService(pool, storage = null) {
             actorRole: actor.role,
             teamId: ctx.id,
             action: 'MEETING_REQUEST_SUBMITTED',
-            reason: `Requested ${body.scope} ${body.mode} meeting "${body.title}" for ${body.meetingDate} ${body.startTime} IST.`,
+            reason: `Requested a meeting: "${body.reason}".`,
             metadata: { requestId: reqRow.id, teamId: ctx.id, scope: body.scope },
           });
           await notifyMeetingUsers(db, [ctx.mentor_id], {
             eventType: 'MEETING_REQUEST_SUBMITTED',
             title: 'New meeting request',
-            message: `${actor.fullName} requested a ${body.scope} meeting "${body.title}" on ${body.meetingDate} at ${body.startTime} IST.`,
+            message: `${actor.fullName} requested a meeting: "${body.reason}".`,
             meetingId: reqRow.id,
             hrefRoleMap: { [ctx.mentor_id]: `/mentor/meetings?request=${reqRow.id}` },
             priority: 'important',
@@ -1050,32 +1056,24 @@ export function createMeetingService(pool, storage = null) {
             throw conflict('Only requests with corrections requested can be resubmitted.');
           }
           const body = studentMeetingRequestBody(input.body ?? input);
-          const { projectId, milestoneId } = await validateProjectAndMilestone(db, ctx, body.projectId, body.milestoneId);
+          const { projectId } = await validateProjectAndMilestone(db, ctx, body.projectId, null);
           const activeMembers = await getActiveMemberIds(db, ctx.id);
           const participantIds = body.scope === 'individual' ? [actor.id] : activeMembers;
           const nextRev = reqRow.revision + 1;
 
           await db.query(
             `update projexa.meeting_requests
-             set project_id = $2, milestone_id = $3, scope = $4, state = 'pending', revision = $5,
-                 title = $6, agenda = $7, meeting_date = $8::date, start_time = $9,
-                 duration_minutes = $10, mode = $11, venue = $12, instructions = $13,
-                 participant_ids = $14::jsonb, updated_at = now()
+             set project_id = $2, milestone_id = null, scope = $3, state = 'pending', revision = $4,
+                 title = $5, agenda = $6, reason = $7, participant_ids = $8::jsonb, updated_at = now()
              where id = $1`,
             [
               reqRow.id,
               projectId,
-              milestoneId,
               body.scope,
               nextRev,
               body.title,
               body.agenda,
-              body.meetingDate,
-              body.startTime,
-              body.durationMinutes,
-              body.mode,
-              body.venue,
-              body.instructions,
+              body.reason,
               JSON.stringify(participantIds),
             ],
           );
@@ -1151,38 +1149,26 @@ export function createMeetingService(pool, storage = null) {
             return { id: reqRow.id, state: decision, revision: nextRev };
           }
 
-          // Approve or Modify & Approve -> creates one confirmed official meeting
+          // Approve or Modify & Approve -> creates one confirmed official meeting using mentor-supplied schedule
           const isMod = decision === 'modify_approve';
-          const mergedInput = isMod
-            ? {
-                title: input.body?.title ?? reqRow.title,
-                agenda: input.body?.agenda ?? reqRow.agenda,
-                instructions: input.body?.instructions ?? reqRow.instructions,
-                mode: input.body?.mode ?? reqRow.mode,
-                venue: input.body?.venue ?? reqRow.venue,
-                meetingDate: input.body?.meetingDate ?? new Date(reqRow.meeting_date).toISOString().slice(0, 10),
-                startTime: input.body?.startTime ?? reqRow.start_time,
-                durationMinutes: input.body?.durationMinutes ?? reqRow.duration_minutes,
-                projectId: input.body?.projectId !== undefined ? input.body.projectId : reqRow.project_id,
-                milestoneId: input.body?.milestoneId !== undefined ? input.body.milestoneId : reqRow.milestone_id,
-                participantIds: input.body?.participantIds ?? reqRow.participant_ids,
-              }
-            : {
-                title: reqRow.title,
-                agenda: reqRow.agenda,
-                instructions: reqRow.instructions,
-                mode: reqRow.mode,
-                venue: reqRow.venue,
-                meetingDate: new Date(reqRow.meeting_date).toISOString().slice(0, 10),
-                startTime: reqRow.start_time,
-                durationMinutes: reqRow.duration_minutes,
-                projectId: reqRow.project_id,
-                milestoneId: reqRow.milestone_id,
-                participantIds: reqRow.participant_ids,
-              };
+          const fallbackDate = reqRow.meeting_date ? new Date(reqRow.meeting_date).toISOString().slice(0, 10) : null;
+          const src = input.body && typeof input.body === 'object' ? input.body : {};
+          const mergedInput = {
+            title: src.title ?? reqRow.title,
+            agenda: src.agenda ?? reqRow.reason ?? reqRow.agenda ?? '',
+            instructions: src.instructions ?? reqRow.instructions ?? '',
+            mode: src.mode ?? reqRow.mode,
+            venue: src.venue ?? reqRow.venue,
+            meetingDate: src.meetingDate ?? fallbackDate,
+            startTime: src.startTime ?? reqRow.start_time,
+            durationMinutes: src.durationMinutes ?? reqRow.duration_minutes,
+            projectId: src.projectId !== undefined ? src.projectId : reqRow.project_id,
+            milestoneId: null,
+            participantIds: src.participantIds ?? reqRow.participant_ids,
+          };
 
           const body = meetingScheduleBody(mergedInput);
-          const { projectId, milestoneId } = await validateProjectAndMilestone(db, ctx, body.projectId, body.milestoneId);
+          const { projectId } = await validateProjectAndMilestone(db, ctx, body.projectId, null);
           const activeMembers = await getActiveMemberIds(db, ctx.id);
           const activeSet = new Set(activeMembers);
           const participantIds = body.participantIds.length ? body.participantIds : [reqRow.requested_by];
@@ -1208,7 +1194,7 @@ export function createMeetingService(pool, storage = null) {
               ctx.session_id,
               ctx.id,
               projectId,
-              milestoneId,
+              null,
               reqRow.id,
               actor.id,
               body.title,
@@ -1309,7 +1295,7 @@ export function createMeetingService(pool, storage = null) {
             milestoneId: input.body?.milestoneId !== undefined ? input.body.milestoneId : mtg.milestone_id,
             participantIds: input.body?.participantIds,
           });
-          const { projectId, milestoneId } = await validateProjectAndMilestone(db, ctx, body.projectId, body.milestoneId);
+          const { projectId } = await validateProjectAndMilestone(db, ctx, body.projectId, null);
 
           const curPartsRes = await db.query(
             `select student_id from projexa.meeting_participants where meeting_id = $1 and removed_at is null`,
@@ -1355,7 +1341,7 @@ export function createMeetingService(pool, storage = null) {
               body.startsAt.toISOString(),
               body.endsAt.toISOString(),
               projectId,
-              milestoneId,
+              null,
             ],
           );
 

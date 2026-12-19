@@ -223,7 +223,6 @@ export function createProgressService(pool) {
     const tasks = projectApproved && teamRow.projectId ? (inputs.tasksByProject.get(teamRow.projectId) ?? []) : [];
     const attendance = inputs.attendanceByTeam.get(teamRow.id) ?? [];
     const members = inputs.membersByTeam.get(teamRow.id) ?? [];
-    const milestones = teamRow.projectId ? (inputs.milestonesByProject.get(teamRow.projectId) ?? []) : [];
     const pending = teamRow.projectId ? (inputs.pendingByProject.get(teamRow.projectId) ?? {}) : {};
 
     const teamCalc = calculateAuthoritativeProgress({ tasks, attendance, studentId: null, pending });
@@ -235,7 +234,6 @@ export function createProgressService(pool) {
     const teammates = members.map((m) => {
       const mCalc = calculateAuthoritativeProgress({ tasks, attendance, studentId: m.student_id, pending });
       const attentionReasons = [];
-      if (mCalc.counts.overdueTasks > 0) attentionReasons.push(`${mCalc.counts.overdueTasks} overdue task(s)`);
       if (mCalc.counts.reverificationEvidence > 0) {
         attentionReasons.push(`${mCalc.counts.reverificationEvidence} evidence awaiting reverification`);
       }
@@ -263,20 +261,13 @@ export function createProgressService(pool) {
       };
     });
 
-    const currentMs = milestones.find((ms) => ms.state !== 'completed') ?? milestones[0] ?? null;
-
     return {
       teamRow,
       stage,
       teamCalc,
       teammates,
-      milestoneSummary: {
-        total: milestones.length,
-        completed: milestones.filter((ms) => ms.state === 'completed').length,
-        currentTitle: currentMs?.title ?? null,
-        currentProgressPercent: currentMs?.progressPercent ?? null,
-      },
       taskDetails: includeTaskDetails ? teamCalc._taskDetails : undefined,
+      milestoneSummary: null,
     };
   }
 

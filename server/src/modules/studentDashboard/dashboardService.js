@@ -45,7 +45,6 @@ export function createStudentDashboardService(pool) {
       const hasProjects = hasTeams && tables.has('projects');
       const hasTasks = hasProjects && tables.has('official_tasks');
       const hasEvidence = hasTasks && tables.has('evidence_items') && tables.has('evidence_versions') && tables.has('evidence_reviews');
-      const hasMilestones = hasProjects && tables.has('milestones');
       const hasMeetings = hasTeams && tables.has('meetings') && tables.has('meeting_participants');
       const hasAttendance = hasMeetings && tables.has('meeting_attendance');
       const hasActivity = hasTeams && tables.has('workflow_events');
@@ -215,7 +214,7 @@ export function createStudentDashboardService(pool) {
           evidenceOwners: Array.isArray(r.evidenceOwners) ? r.evidenceOwners : [],
           completionFeedback: r.completionFeedback ?? null,
           eligible: Boolean(r.eligible),
-          overdue: Boolean(r.dueOn && r.dueOn < institutionDate && r.state !== 'completed'),
+          overdue: false,
         }));
 
         const myTasks = scoredTasks.filter((t) =>
@@ -428,39 +427,8 @@ export function createStudentDashboardService(pool) {
         };
       }
 
-      // Current milestone & summary
-      let milestoneSection = { available: false, current: null, summary: null };
-      if (hasMilestones && projectData) {
-        const msRes = await pool.query(
-          `select m.id, m.title, m.state::text as state, m.due_on::text as "dueOn", m.position,
-                  m.needs_reassessment as "needsReassessment",
-                  (m.due_on is not null and m.due_on < $2::date and m.state::text not in ('completed', 'in_review')) as overdue,
-                  coalesce((select sum(ot.points)::int from projexa.milestone_tasks mt join projexa.official_tasks ot on ot.id = mt.task_id where mt.milestone_id = m.id and ot.state <> 'cancelled'), 0) as "totalPoints",
-                  coalesce((select sum(ot.points)::int from projexa.milestone_tasks mt join projexa.official_tasks ot on ot.id = mt.task_id where mt.milestone_id = m.id and ot.state = 'completed'), 0) as "certifiedPoints",
-                  (select count(*)::int from projexa.milestone_tasks mt join projexa.official_tasks ot on ot.id = mt.task_id where mt.milestone_id = m.id and ot.state <> 'cancelled') as "taskCount"
-           from projexa.milestones m
-           where m.project_id = $1
-           order by (m.state::text = 'completed') asc, m.position asc, m.due_on asc nulls last, m.id asc`,
-          [projectData.id, institutionDate],
-        );
-        const allMs = msRes.rows.map((m) => ({
-          ...m,
-          progressPercent: m.totalPoints > 0 ? Math.round((m.certifiedPoints / m.totalPoints) * 100) : null,
-        }));
-        const current = allMs.find((m) => m.state !== 'completed') ?? allMs[0] ?? null;
-        milestoneSection = {
-          available: true,
-          current,
-          summary: {
-            total: allMs.length,
-            upcoming: allMs.filter((m) => m.state === 'upcoming').length,
-            inProgress: allMs.filter((m) => ['in_progress', 'reopened', 'corrections'].includes(m.state)).length,
-            inReview: allMs.filter((m) => m.state === 'in_review').length,
-            completed: allMs.filter((m) => m.state === 'completed').length,
-            overdue: allMs.filter((m) => m.overdue).length,
-          },
-        };
-      }
+      // Milestones retired in Phase 03.9.2 (preserved historically in DB)
+      const milestoneSection = { available: false, current: null, summary: null };
 
       // Pending approvals / invitations / corrections (distinct from unread notifications)
       const approvalItems = [];

@@ -29,7 +29,68 @@ export function cleanDate(value) {
 
 export function requiresEvidenceFromText(evidenceText) {
   const norm = String(evidenceText ?? '').trim().toLowerCase();
-  return norm !== '' && !['none', 'n/a', 'not required'].includes(norm);
+  return !['none', 'n/a', 'not required'].includes(norm);
+}
+
+export function equalSplitOwners(ownerIds = []) {
+  const uniqueIds = [...new Set((ownerIds ?? []).filter(Boolean))];
+  if (uniqueIds.length === 0) return [];
+  const base = Math.floor(100 / uniqueIds.length);
+  let rem = 100 - base * uniqueIds.length;
+  return uniqueIds.map((id) => {
+    const share = base + (rem > 0 ? 1 : 0);
+    if (rem > 0) rem -= 1;
+    return { id, share };
+  });
+}
+
+function normalizeOwners(rawOwners, fallbackUserId = null, autoSplit = false) {
+  const list = Array.isArray(rawOwners) ? rawOwners : [];
+  if (list.length === 0 && fallbackUserId) {
+    return [{ id: uuidParam(fallbackUserId, 'Owner ID'), share: 100 }];
+  }
+  const parsed = list.map((o) => {
+    if (typeof o === 'string') return { id: uuidParam(o, 'Owner ID'), share: null };
+    return { id: uuidParam(o?.id, 'Owner ID'), share: o?.share ?? null };
+  });
+  if (autoSplit || parsed.some((o) => !Number.isInteger(o.share))) {
+    return equalSplitOwners(parsed.map((o) => o.id));
+  }
+  return parsed;
+}
+
+export function studentProposalBody(input = {}, complete = false, fallbackUserId = null) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw invalid('Supply task details.');
+  }
+  const title = cleanString(input.title, 160);
+  const description = cleanString(input.description, 3000);
+  if (complete) {
+    if (title.length < 3) throw invalid('Enter a task title (minimum 3 characters).');
+    if (description.length < 3) throw invalid('Enter a short task description (minimum 3 characters).');
+  }
+  const owners = normalizeOwners(input.owners, fallbackUserId, true);
+  if (owners.length > 4 || new Set(owners.map((o) => o.id)).size !== owners.length) {
+    throw invalid('Select 1 to 4 unique active team members.');
+  }
+  if (complete && owners.length < 1) {
+    throw invalid('Select at least one team member.');
+  }
+  return {
+    title,
+    description,
+    outcome: cleanString(input.outcome, 3000),
+    effort: cleanString(input.effort, 3000),
+    deliverables: cleanString(input.deliverables, 3000),
+    evidence: cleanString(input.evidence, 3000),
+    priority: TASK_PRIORITIES.includes(input.priority) ? input.priority : 'normal',
+    start: '',
+    due: '',
+    points: 0,
+    owners,
+    dependencies: [],
+    milestoneId: null,
+  };
 }
 
 export function taskBody(input = {}, complete = false) {
@@ -49,21 +110,18 @@ export function taskBody(input = {}, complete = false) {
     throw invalid('Start date cannot be after the due date.');
   }
 
-  data.points = input.points ?? 0;
+  data.points = Number(input.points ?? 0);
   if (!Number.isSafeInteger(data.points) || data.points < 0 || data.points > 10000) {
-    throw invalid('Enter whole points from 1 to 10,000 for certification.');
+    throw invalid('Enter whole points from 1 to 10,000 for approval.');
   }
 
   if (!Array.isArray(input.owners ?? []) || !Array.isArray(input.dependencies ?? [])) {
     throw invalid('Supply owner and dependency lists.');
   }
 
-  data.owners = (input.owners ?? []).map((o) => ({
-    id: uuidParam(o?.id, 'Owner ID'),
-    share: o?.share,
-  }));
+  data.owners = normalizeOwners(input.owners ?? [], null, false);
   data.dependencies = [...new Set((input.dependencies ?? []).map((d) => uuidParam(d, 'Dependency ID')))];
-  data.milestoneId = input.milestoneId ? uuidParam(input.milestoneId, 'Milestone ID') : null;
+  data.milestoneId = null;
 
   if (
     data.owners.length > 4 ||
@@ -75,14 +133,14 @@ export function taskBody(input = {}, complete = false) {
   }
 
   if (complete) {
-    if (TASK_FIELDS.some((k) => !data[k])) {
-      throw invalid('Complete every academic field before submitting or certifying.');
+    if (data.title.length < 3) {
+      throw invalid('Enter a task title (minimum 3 characters).');
+    }
+    if (data.description.length < 3) {
+      throw invalid('Enter a short task description (minimum 3 characters).');
     }
     if (data.points < 1) {
-      throw invalid('Enter whole points from 1 to 10,000.');
-    }
-    if (!data.due) {
-      throw invalid('A due date is required.');
+      throw invalid('Assign whole task points (1 to 10,000) before approving.');
     }
     const totalShare = data.owners.reduce((sum, o) => sum + o.share, 0);
     if (totalShare !== 100) {

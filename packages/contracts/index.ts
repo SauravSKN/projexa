@@ -1076,7 +1076,7 @@ export interface MentorDashboardResponse {
   pendingProposalReviews: number;
   pendingCompletionReviews: number;
   approvedActiveTasks: number;
-  overdueTasks: number;
+  overdueTasks?: number;
   tasksRequiringReassignment: number;
   pendingProjectReviews: number;
   totalTeams: number;
@@ -1624,10 +1624,11 @@ export interface MeetingRequest {
   revision: number;
   title: string;
   agenda: string;
-  meetingDate: string;
-  startTime: string;
-  durationMinutes: number;
-  mode: MeetingMode;
+  reason?: string;
+  meetingDate: string | null;
+  startTime: string | null;
+  durationMinutes: number | null;
+  mode: MeetingMode | null;
   venue: string;
   instructions: string;
   participantIds: string[];
@@ -1849,12 +1850,12 @@ export interface ProgressWorkspaceTeamDetail {
   projectId: string | null;
   projectTitle: string | null;
   stage: StudentStage;
-  milestoneSummary: {
+  milestoneSummary?: {
     total: number;
     completed: number;
     currentTitle: string | null;
     currentProgressPercent: number | null;
-  };
+  } | null;
   teamProgress: AuthoritativeProgressResult;
   teammates: TeammateProgressSummary[];
   teamHistory: ProgressSnapshotItem[];

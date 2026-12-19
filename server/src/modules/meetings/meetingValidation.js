@@ -92,9 +92,6 @@ export function meetingScheduleBody(input = {}) {
     throw invalid('Meeting title must be at least 3 characters.');
   }
   const agenda = cleanText(input.agenda, 3000);
-  if (agenda.length < 3) {
-    throw invalid('Meeting agenda or purpose must be at least 3 characters.');
-  }
   const instructions = cleanText(input.instructions, 2000);
   const mode = input.mode;
   const venue = validateVenue(mode, input.venue);
@@ -126,48 +123,27 @@ export function meetingScheduleBody(input = {}) {
 }
 
 export function studentMeetingRequestBody(input = {}) {
-  const scope = input.scope === 'individual' ? 'individual' : input.scope === 'team' ? 'team' : null;
-  if (!scope) {
-    throw invalid('Choose individual or team meeting scope.');
+  const reason = cleanText(input.reason ?? input.agenda ?? input.title, 1000);
+  if (reason.length < 5) {
+    throw invalid('Provide a short reason for requesting this meeting (minimum 5 characters).');
   }
-  const title = cleanText(input.title, 160);
-  if (title.length < 3) {
-    throw invalid('Meeting title must be at least 3 characters.');
-  }
-  const agenda = cleanText(input.agenda, 3000);
-  if (agenda.length < 3) {
-    throw invalid('Meeting purpose or agenda must be at least 3 characters.');
-  }
-  const mode = input.mode;
-  if (!['online', 'offline'].includes(mode)) {
-    throw invalid('Choose online or offline meeting mode.');
-  }
-  const rawVenue = cleanText(input.venue, 1000);
-  let venue = rawVenue;
-  if (rawVenue) {
-    venue = validateVenue(mode, rawVenue);
-  }
-  const instructions = cleanText(input.instructions, 2000);
-  const { dateStr, timeStr, duration } = parseIstSchedule(
-    input.meetingDate,
-    input.startTime,
-    input.durationMinutes,
-  );
+  const scope = input.scope === 'individual' ? 'individual' : 'team';
+  const title = cleanText(input.title, 160) || reason.slice(0, 120);
   const projectId = input.projectId ? uuidParam(input.projectId, 'Project ID') : null;
-  const milestoneId = input.milestoneId ? uuidParam(input.milestoneId, 'Milestone ID') : null;
 
   return {
     scope,
+    reason,
     title,
-    agenda,
-    instructions,
-    mode,
-    venue,
-    meetingDate: dateStr,
-    startTime: timeStr,
-    durationMinutes: duration,
+    agenda: reason,
+    instructions: '',
+    mode: null,
+    venue: '',
+    meetingDate: null,
+    startTime: null,
+    durationMinutes: null,
     projectId,
-    milestoneId,
+    milestoneId: null,
   };
 }
 
