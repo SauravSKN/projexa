@@ -477,7 +477,9 @@ export function MentorStudentDirectoryPage() {
                           </p>
                         </div>
                       </div>
-                      <Badge tone={meta.tone}>{meta.label}</Badge>
+                      <Badge tone={meta.tone}>
+                        {student.availability === 'available' ? 'Eligible' : student.eligibilityLabel || meta.label}
+                      </Badge>
                     </div>
 
                     <p className="text-xs text-[var(--text-muted)]">
@@ -485,6 +487,11 @@ export function MentorStudentDirectoryPage() {
                         .filter(Boolean)
                         .join(' · ') || 'Academic info pending'}
                     </p>
+                    {student.ineligibilityReason && (
+                      <p className="text-xs font-medium text-[#8B261D]">
+                        Status: {student.ineligibilityReason}
+                      </p>
+                    )}
                     {student.currentTeam && (
                       <p className="text-xs font-medium text-[var(--text-ink)]">
                         Team: {student.currentTeam.groupNumber ? `${student.currentTeam.groupNumber} · ` : ''}

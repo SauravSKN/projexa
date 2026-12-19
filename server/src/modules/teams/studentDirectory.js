@@ -6,6 +6,7 @@ const BASE_DIRECTORY_SQL = `
     p.id,
     p.full_name as "fullName",
     p.email,
+    p.status::text as "accountStatus",
     p.created_at as "registeredAt",
     sa.enrollment,
     sa.roll_number as "rollNumber",
@@ -16,6 +17,9 @@ const BASE_DIRECTORY_SQL = `
     s.code as "sessionCode",
     s.label as "sessionLabel",
     s.academic_year as "academicYear",
+    s.department as "sessionDepartment",
+    s.eligible_batches as "sessionEligibleBatches",
+    s.state::text as "sessionState",
     coalesce(sp.technical_skills, '{}'::text[]) as "technicalSkills",
     coalesce(sp.programming_languages, '{}'::text[]) as "programmingLanguages",
     coalesce(sp.soft_skills, '{}'::text[]) as "softSkills",
@@ -94,9 +98,53 @@ const PAGE_SIZE = 24;
 
 export function createStudentDirectory(pool, storage = null) {
   function withAvatarUrl(row) {
+    const reasons = [];
+    let eligibilityLabel = 'Eligible';
+    if (row.availability === 'on_team') {
+      eligibilityLabel = 'Already in a team';
+      reasons.push(row.currentTeam?.name ? `Already in a team (${row.currentTeam.name})` : 'Already in a team');
+    } else if (row.availability === 'accepted_invite') {
+      eligibilityLabel = 'Accepted draft invitation';
+      reasons.push('Accepted a draft team invitation');
+    } else if (row.availability === 'pending_invite') {
+      eligibilityLabel = 'Invitation pending';
+      reasons.push('Invitation pending');
+    } else if (row.availability === 'ineligible') {
+      if (row.accountStatus !== 'active') {
+        reasons.push('Inactive account');
+      } else if (!row.sessionId) {
+        reasons.push('No academic session assigned');
+      } else {
+        if (row.sessionState !== 'active') {
+          reasons.push('Academic session is not active');
+        }
+        const stuDept = (row.department ?? '').trim().toLowerCase();
+        const sesDept = (row.sessionDepartment ?? '').trim().toLowerCase();
+        if (stuDept !== sesDept) {
+          reasons.push('Department not eligible for this session');
+        }
+        const stuBatch = (row.batch ?? '').trim().toUpperCase();
+        const eligibleBatches = Array.isArray(row.sessionEligibleBatches) ? row.sessionEligibleBatches : [];
+        if (stuBatch && !eligibleBatches.includes(stuBatch)) {
+          reasons.push('Batch not eligible for this session');
+        }
+      }
+      if (reasons.length === 0) reasons.push('Not eligible for this session');
+      eligibilityLabel = reasons[0];
+    }
+
+    const clean = { ...row };
+    delete clean.accountStatus;
+    delete clean.sessionDepartment;
+    delete clean.sessionEligibleBatches;
+    delete clean.sessionState;
+
     return {
-      ...row,
+      ...clean,
       avatarUrl: row.hasAvatar ? `/api/v1/mentor/directory/${row.id}/avatar` : null,
+      eligibilityLabel,
+      ineligibilityReason: reasons[0] ?? null,
+      ineligibilityReasons: reasons,
     };
   }
 
