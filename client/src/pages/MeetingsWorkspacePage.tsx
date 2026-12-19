@@ -234,29 +234,29 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       setFormTeamId(r?.teamId ?? defaultTeam?.id ?? '');
       setFormScope(r?.scope ?? 'team');
       setFormTitle(r?.title ?? '');
-      setFormAgenda(r?.agenda ?? '');
-      setFormInstructions(r?.instructions ?? '');
-      setFormDate(r?.meetingDate ?? ws?.institutionDate ?? '');
-      setFormTime(r?.startTime ?? '11:00');
-      setFormDuration(String(r?.durationMinutes ?? 30));
-      setFormMode(r?.mode ?? 'offline');
-      setFormVenue(r?.venue ?? '');
-      setFormMilestoneId(r?.milestoneId ?? '');
+      setFormAgenda(r?.reason ?? r?.agenda ?? '');
+      setFormInstructions('');
+      setFormDate(ws?.institutionDate ?? '');
+      setFormTime('11:00');
+      setFormDuration('30');
+      setFormMode('online');
+      setFormVenue('');
+      setFormMilestoneId('');
       setFormReason('');
     } else if (cfg.kind === 'modifyApprove') {
       const r = cfg.req;
       setFormTeamId(r.teamId);
-      setFormTitle(r.title);
-      setFormAgenda(r.agenda);
-      setFormInstructions(r.instructions);
-      setFormDate(r.meetingDate);
-      setFormTime(r.startTime);
-      setFormDuration(String(r.durationMinutes));
-      setFormMode(r.mode);
-      setFormVenue(r.venue);
-      setFormMilestoneId(r.milestoneId ?? '');
+      setFormTitle(r.title || 'Project Sync');
+      setFormAgenda(r.reason ?? r.agenda ?? '');
+      setFormInstructions(r.instructions ?? '');
+      setFormDate(r.meetingDate ?? ws?.institutionDate ?? '');
+      setFormTime(r.startTime ?? '10:00');
+      setFormDuration(String(r.durationMinutes ?? 45));
+      setFormMode(r.mode ?? 'online');
+      setFormVenue(r.venue ?? '');
+      setFormMilestoneId('');
       setFormParticipants(r.participantIds.length ? r.participantIds : [r.requestedBy]);
-      setFormReason('');
+      setFormReason(r.meetingDate ? '' : 'Scheduled in response to student request');
     } else if (cfg.kind === 'reschedule') {
       const m = cfg.meeting;
       setFormTeamId(m.teamId);
@@ -297,13 +297,14 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
     if (scheduleOpen.kind === 'mentorCreate') {
       ok = await runAction({ action: 'createMeeting', teamId: formTeamId, body }, 'Meeting scheduled.');
     } else if (scheduleOpen.kind === 'studentRequest') {
+      const reqBody = { reason: formAgenda, projectId: team?.projectId ?? null, scope: formScope };
       if (scheduleOpen.req) {
         ok = await runAction(
-          { action: 'resubmitRequest', id: scheduleOpen.req.id, revision: scheduleOpen.req.revision, body },
+          { action: 'resubmitRequest', id: scheduleOpen.req.id, revision: scheduleOpen.req.revision, body: reqBody },
           'Meeting request resubmitted.',
         );
       } else {
-        ok = await runAction({ action: 'createRequest', teamId: formTeamId, body }, 'Meeting request submitted.');
+        ok = await runAction({ action: 'createRequest', teamId: formTeamId, body: reqBody }, 'Meeting request sent.');
       }
     } else if (scheduleOpen.kind === 'modifyApprove') {
       ok = await runAction(
@@ -385,7 +386,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
           </p>
           <h1 className="font-display text-2xl font-bold text-[var(--ink)]">Meetings &amp; Attendance</h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Schedule sessions, mark Present/Absent attendance, record official journals, and convert action items.
+            Schedule meetings, record Present/Absent attendance, and capture optional meeting notes.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -457,7 +458,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               ['meetings', 'Meetings'],
               ['requests', `Requests (${pendingReqCount})`],
               ['attendance', 'Attendance'],
-              ['journals', 'Journals & Actions'],
+              ['journals', 'Meeting Notes'],
               ['calendar', 'Calendar'],
             ] as const
           ).map(([id, label]) => (
@@ -894,14 +895,14 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-semibold text-[#2D211C]">{r.title}</h3>
                       {requestBadge(r.state)}
-                      {modeBadge(r.mode)}
-                      <Badge tone="neutral">{r.scope === 'individual' ? 'Individual' : 'Team'}</Badge>
+                      {r.mode ? modeBadge(r.mode) : null}
                     </div>
                     <p className="mt-1 text-xs text-[#61524B]">
-                      Requested by {r.requestedByName} ({r.teamName}) · {r.meetingDate} at {r.startTime} IST ({r.durationMinutes}m)
+                      Requested by {r.requestedByName} ({r.teamName})
+                      {r.meetingDate ? ` · ${r.meetingDate} at ${r.startTime} IST (${r.durationMinutes}m)` : ''}
                       {r.venue ? ` · ${r.venue}` : ''}
                     </p>
-                    <p className="mt-2 text-sm text-[#2D211C]">{r.agenda}</p>
+                    <p className="mt-2 text-sm text-[#2D211C]">{r.reason || r.agenda}</p>
                     {r.feedback && (
                       <p className="mt-2 rounded-lg bg-[#FFF8DA] px-3 py-1.5 text-xs text-[#2D211C]">
                         <span className="font-medium">Mentor feedback:</span> {r.feedback}
@@ -912,34 +913,26 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                   <div className="flex flex-wrap gap-2">
                     {role === 'mentor' && r.state === 'pending' && (
                       <>
+                        {r.meetingDate && r.mode ? (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                { action: 'reviewRequest', id: r.id, revision: r.revision, decision: 'approve' },
+                                'Meeting request approved and scheduled.',
+                              )
+                            }
+                          >
+                            Approve
+                          </Button>
+                        ) : null}
                         <Button
                           size="sm"
-                          disabled={busy}
-                          onClick={() =>
-                            void runAction(
-                              { action: 'reviewRequest', id: r.id, revision: r.revision, decision: 'approve' },
-                              'Meeting request approved and scheduled.',
-                            )
-                          }
-                        >
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
+                          variant={r.meetingDate ? 'secondary' : 'primary'}
                           onClick={() => openScheduleModal({ kind: 'modifyApprove', req: r })}
                         >
-                          Modify &amp; Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => {
-                            setRejectTarget({ req: r, decision: 'corrections' });
-                            setRejectReason('');
-                          }}
-                        >
-                          Request Changes
+                          {r.meetingDate ? 'Modify & Approve' : 'Schedule Meeting'}
                         </Button>
                         <Button
                           size="sm"
@@ -949,7 +942,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                             setRejectReason('');
                           }}
                         >
-                          Deny
+                          Dismiss
                         </Button>
                       </>
                     )}
@@ -1365,122 +1358,125 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
         onClose={() => setScheduleOpen(null)}
         title={
           scheduleOpen?.kind === 'mentorCreate'
-            ? 'Schedule Official Meeting'
+            ? 'Schedule Meeting'
             : scheduleOpen?.kind === 'modifyApprove'
-              ? 'Modify & Approve Meeting Request'
+              ? 'Schedule Meeting from Request'
               : scheduleOpen?.kind === 'reschedule'
                 ? 'Reschedule Meeting'
                 : 'Request Meeting'
         }
       >
         <div className="space-y-3">
-          {scheduleOpen?.kind === 'mentorCreate' && ws.teams.length > 1 && (
-            <Field label="Team">
-              <Select
-                value={formTeamId}
-                onChange={(e) => {
-                  setFormTeamId(e.target.value);
-                  const t = ws.teams.find((x) => x.id === e.target.value);
-                  setFormParticipants(t?.members.map((m) => m.id) ?? []);
-                }}
-              >
-                {ws.teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-          {scheduleOpen?.kind === 'studentRequest' && (
-            <Field label="Meeting Scope">
-              <Select value={formScope} onChange={(e) => setFormScope(e.target.value as 'individual' | 'team')}>
-                <option value="team">Team Meeting</option>
-                <option value="individual">Individual Meeting</option>
-              </Select>
-            </Field>
-          )}
-          <Field label="Meeting Title">
-            <Input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
-          </Field>
-          <Field label="Agenda / Purpose">
-            <Textarea value={formAgenda} onChange={(e) => setFormAgenda(e.target.value)} rows={2} />
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Date (IST)">
-              <Input type="date" value={formDate} onChange={(e) => setFormDate(e.target.value)} />
-            </Field>
-            <Field label="Start Time (IST)">
-              <Input type="time" value={formTime} onChange={(e) => setFormTime(e.target.value)} />
-            </Field>
-            <Field label="Duration (min)">
-              <Input type="number" min={10} max={480} value={formDuration} onChange={(e) => setFormDuration(e.target.value)} />
-            </Field>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Mode">
-              <Select value={formMode} onChange={(e) => setFormMode(e.target.value as MeetingMode)}>
-                <option value="online">Online (External HTTPS Link)</option>
-                <option value="offline">Offline (Physical Location)</option>
-              </Select>
-            </Field>
-            <Field label={formMode === 'online' ? 'External Meeting URL (https://)' : 'Physical Location'}>
-              <Input
-                value={formVenue}
-                onChange={(e) => setFormVenue(e.target.value)}
-                placeholder={formMode === 'online' ? 'https://meet.google.com/...' : 'Room 304 / Lab B'}
-              />
-            </Field>
-          </div>
-          {activeTeam && activeTeam.milestones.length > 0 && (
-            <Field label="Related Milestone (optional)">
-              <Select value={formMilestoneId} onChange={(e) => setFormMilestoneId(e.target.value)}>
-                <option value="">None</option>
-                {activeTeam.milestones.map((ms) => (
-                  <option key={ms.id} value={ms.id}>
-                    {ms.title}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-          {role === 'mentor' && activeTeam && (
-            <div>
-              <p className="mb-1 text-xs font-medium text-[#4A3B35]">Participants</p>
-              <div className="flex flex-wrap gap-2">
-                {activeTeam.members.map((m) => {
-                  const checked = formParticipants.includes(m.id);
-                  return (
-                    <label key={m.id} className="flex items-center gap-1.5 rounded-lg border border-[#E5DDD5] px-2.5 py-1 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) =>
-                          setFormParticipants((prev) =>
-                            e.target.checked ? [...prev, m.id] : prev.filter((id) => id !== m.id),
-                          )
-                        }
-                      />
-                      {m.name}
-                    </label>
-                  );
-                })}
+          {scheduleOpen?.kind === 'studentRequest' ? (
+            <>
+              <Field label="Reason for meeting">
+                <Textarea
+                  value={formAgenda}
+                  onChange={(e) => setFormAgenda(e.target.value)}
+                  rows={3}
+                  placeholder="Briefly describe what you need to discuss with your mentor..."
+                />
+              </Field>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="secondary" onClick={() => setScheduleOpen(null)}>
+                  Cancel
+                </Button>
+                <Button disabled={busy} onClick={submitScheduleModal}>
+                  Send Request
+                </Button>
               </div>
-            </div>
+            </>
+          ) : (
+            <>
+              {scheduleOpen?.kind === 'mentorCreate' && ws.teams.length > 1 && (
+                <Field label="Team">
+                  <Select
+                    value={formTeamId}
+                    onChange={(e) => {
+                      setFormTeamId(e.target.value);
+                      const t = ws.teams.find((x) => x.id === e.target.value);
+                      setFormParticipants(t?.members.map((m) => m.id) ?? []);
+                    }}
+                  >
+                    {ws.teams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+              <Field label="Meeting Title">
+                <Input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Date (IST)">
+                  <Input type="date" value={formDate} onChange={(e) => setFormDate(e.target.value)} />
+                </Field>
+                <Field label="Start Time (IST)">
+                  <Input type="time" value={formTime} onChange={(e) => setFormTime(e.target.value)} />
+                </Field>
+                <Field label="Duration (min)">
+                  <Input type="number" min={10} max={480} value={formDuration} onChange={(e) => setFormDuration(e.target.value)} />
+                </Field>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Mode">
+                  <Select value={formMode} onChange={(e) => setFormMode(e.target.value as MeetingMode)}>
+                    <option value="online">Online (External HTTPS Link)</option>
+                    <option value="offline">Offline (Physical Location)</option>
+                  </Select>
+                </Field>
+                <Field label={formMode === 'online' ? 'External Meeting URL (https://)' : 'Physical Location'}>
+                  <Input
+                    value={formVenue}
+                    onChange={(e) => setFormVenue(e.target.value)}
+                    placeholder={formMode === 'online' ? 'https://meet.google.com/...' : 'Room 304 / Lab B'}
+                  />
+                </Field>
+              </div>
+              <Field label="Short Agenda (optional)">
+                <Textarea value={formAgenda} onChange={(e) => setFormAgenda(e.target.value)} rows={2} />
+              </Field>
+              {role === 'mentor' && activeTeam && (
+                <div>
+                  <p className="mb-1 text-xs font-medium text-[#4A3B35]">Participants</p>
+                  <div className="flex flex-wrap gap-2">
+                    {activeTeam.members.map((m) => {
+                      const checked = formParticipants.includes(m.id);
+                      return (
+                        <label key={m.id} className="flex items-center gap-1.5 rounded-lg border border-[#E5DDD5] px-2.5 py-1 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setFormParticipants((prev) =>
+                                e.target.checked ? [...prev, m.id] : prev.filter((id) => id !== m.id),
+                              )
+                            }
+                          />
+                          {m.name}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {scheduleOpen?.kind === 'reschedule' && (
+                <Field label="Reschedule Reason">
+                  <Input value={formReason} onChange={(e) => setFormReason(e.target.value)} />
+                </Field>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="secondary" onClick={() => setScheduleOpen(null)}>
+                  Cancel
+                </Button>
+                <Button disabled={busy} onClick={submitScheduleModal}>
+                  {scheduleOpen?.kind === 'reschedule' ? 'Save Schedule' : 'Schedule Meeting'}
+                </Button>
+              </div>
+            </>
           )}
-          {(scheduleOpen?.kind === 'reschedule' || scheduleOpen?.kind === 'modifyApprove') && (
-            <Field label={scheduleOpen.kind === 'reschedule' ? 'Reschedule Reason' : 'Modification Summary'}>
-              <Input value={formReason} onChange={(e) => setFormReason(e.target.value)} />
-            </Field>
-          )}
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="secondary" onClick={() => setScheduleOpen(null)}>
-              Cancel
-            </Button>
-            <Button disabled={busy} onClick={submitScheduleModal}>
-              Save
-            </Button>
-          </div>
         </div>
       </Modal>
 

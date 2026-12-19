@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowUpRight,
   Bell,
   CalendarDays,
@@ -8,7 +7,6 @@ import {
   ClipboardCheck,
   Clock,
   FolderOpen,
-  Milestone,
   UsersRound,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -61,7 +59,7 @@ const STAGE_COPY: Record<
   active: {
     kicker: 'Stage 3 · Active Project',
     title: 'Project execution in progress',
-    subtitle: 'Track certified tasks, verified evidence deliverables, milestones, and scheduled meetings.',
+    subtitle: 'Track your approved tasks, evidence deliverables, and scheduled meetings.',
     actionLabel: 'Open Tasks & Evidence',
     actionTo: '/student/work',
   },
@@ -174,7 +172,7 @@ export function StudentDashboardPage() {
   }
 
   const stageMeta = STAGE_COPY[data.stage];
-  const { student, team, project, progress, tasks, approvals, milestone, meetings, activity } = data;
+  const { student, team, project, progress, tasks, approvals, meetings, activity } = data;
 
   return (
     <div className="space-y-6">
@@ -365,12 +363,10 @@ export function StudentDashboardPage() {
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-ink)]">
               <Clock size={17} aria-hidden className="text-[var(--accent-primary)]" />
-              Personal Tasks & Deadlines
+              My To-Do Tasks
             </h2>
             {tasks.available ? (
-              <Badge tone={tasks.overdueCount > 0 ? 'danger' : 'success'}>
-                {tasks.overdueCount > 0 ? `${tasks.overdueCount} overdue` : `${tasks.total} assigned`}
-              </Badge>
+              <Badge tone="success">{tasks.total} assigned</Badge>
             ) : (
               <Badge tone="neutral">Unavailable</Badge>
             )}
@@ -378,7 +374,7 @@ export function StudentDashboardPage() {
 
           {!tasks.available ? (
             <p className="text-sm text-[var(--text-muted)]">
-              Certified tasks and deadline tracking will populate once the Tasks module is active.
+              Approved tasks will populate once your project is approved.
             </p>
           ) : tasks.upcoming.length === 0 ? (
             <Notice tone="success">No open tasks remaining.</Notice>
@@ -388,19 +384,9 @@ export function StudentDashboardPage() {
                 <li key={task.id} className="flex items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
                     <p className="truncate font-medium text-[var(--text-ink)]">{task.title}</p>
-                    <p className="text-xs text-[var(--text-muted)]">
-                      {task.dueOn ? `Due ${task.dueOn}` : 'No deadline'} · {task.points} pts
-                    </p>
+                    <p className="text-xs text-[var(--text-muted)]">{task.points} pts</p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {task.overdue && (
-                      <Badge tone="danger" className="gap-1">
-                        <AlertTriangle size={12} aria-hidden />
-                        Overdue
-                      </Badge>
-                    )}
-                    <Badge tone="neutral">{task.state.replace('_', ' ')}</Badge>
-                  </div>
+                  <Badge tone="neutral">{task.state.replace('_', ' ')}</Badge>
                 </li>
               ))}
             </ul>
@@ -442,32 +428,8 @@ export function StudentDashboardPage() {
         </Card>
       </div>
 
-      {/* Milestone, Meetings & Attendance, Recent Activity */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-ink)]">
-              <Milestone size={17} aria-hidden className="text-[var(--accent-primary)]" />
-              Current Milestone
-            </h2>
-            <Badge tone="neutral">{milestone.available ? (milestone.current?.state ?? 'None') : 'Unavailable'}</Badge>
-          </div>
-          {!milestone.available ? (
-            <p className="text-sm text-[var(--text-muted)]">
-              Milestone roadmap tracking awaits the Planning & Milestones module.
-            </p>
-          ) : !milestone.current ? (
-            <p className="text-sm text-[var(--text-muted)]">No milestones scheduled yet.</p>
-          ) : (
-            <div className="space-y-1 text-sm">
-              <p className="font-medium text-[var(--text-ink)]">{milestone.current.title}</p>
-              <p className="text-xs text-[var(--text-muted)]">
-                {milestone.current.dueOn ? `Target date: ${milestone.current.dueOn}` : 'No target date'}
-              </p>
-            </div>
-          )}
-        </Card>
-
+      {/* Meetings & Attendance, Recent Activity */}
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-ink)]">

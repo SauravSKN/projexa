@@ -405,12 +405,6 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     <h3 className="text-sm font-semibold text-[var(--text-ink)]">
                       My Assigned Task &amp; Evidence Breakdown ({ws.individualTasks.length})
                     </h3>
-                    {activeTeam.milestoneSummary.currentTitle && (
-                      <Badge tone="neutral">
-                        Milestone: {activeTeam.milestoneSummary.currentTitle} (
-                        {activeTeam.milestoneSummary.currentProgressPercent ?? 'N/A'}%)
-                      </Badge>
-                    )}
                   </div>
                   {ws.individualTasks.length === 0 ? (
                     <p className="text-sm text-[var(--text-muted)]">No official tasks assigned yet.</p>
@@ -431,7 +425,6 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                           <tr key={t.taskId}>
                             <td className="py-2 pr-3 font-medium text-[#2D211C]">
                               {t.title}
-                              {t.overdue && <Badge tone="danger">Overdue</Badge>}
                             </td>
                             <td className="py-2 pr-3 capitalize">{t.state.replace('_', ' ')}</td>
                             <td className="py-2 pr-3 tabular-nums">{t.contributionShare}%</td>
@@ -454,7 +447,7 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                 <ProgressSummaryCard
                   key={team.teamId}
                   title={team.teamName}
-                  subtitle={`${team.projectTitle ?? 'No approved project'} · Milestones: ${team.milestoneSummary.completed}/${team.milestoneSummary.total}`}
+                  subtitle={team.projectTitle ?? 'No approved project'}
                   result={team.teamProgress}
                 />
               ))}

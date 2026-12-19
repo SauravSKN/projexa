@@ -307,7 +307,7 @@ test('Integrated 18-step academic workflow across tasks, evidence, milestones, m
         .expect(200)
     ).body.data.id;
 
-    // 5. Mentor creates milestone linked to task
+    // 5. Retired milestone mutation endpoint returns 410 while task execution proceeds without milestones
     await m1
       .post(`/api/v1/milestones/${projId}/actions`)
       .send({
@@ -323,7 +323,7 @@ test('Integrated 18-step academic workflow across tasks, evidence, milestones, m
           dependencyIds: [],
         },
       })
-      .expect(200);
+      .expect(410);
 
     // 6. Student starts task
     let task = (await s1.get(`/api/v1/tasks/${projId}`).expect(200)).body.data.tasks[0];
@@ -414,6 +414,117 @@ test('Integrated 18-step academic workflow across tasks, evidence, milestones, m
     // 14. Admin read-only monitoring reflects state
     const adminProg = (await admin.get('/api/v1/admin/progress').expect(200)).body.data;
     assert.ok(adminProg.items.some((t) => t.teamId === teamId));
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Phase 03.9.2 simplification: reason-only meeting requests, minimal task proposals, mentor-only points, no deadlines', async () => {
+  const env = await createEnv();
+  try {
+    const m1 = await login(env.app, 'mentor1@projexa.local', 'MentorDev!2026#Change');
+    const s1 = await login(env.app, 'student1@projexa.local', 'StudentDev!2026#Change');
+    const s2 = await login(env.app, 'student2@projexa.local', 'StudentDev!2026#Change');
+
+    const sess = (await env.pool.query(`select id from projexa.academic_sessions where state = 'active' limit 1`)).rows[0].id;
+    const s1Id = (await env.pool.query(`select id from projexa.profiles where email = 'student1@projexa.local'`)).rows[0].id;
+    const s2Id = (await env.pool.query(`select id from projexa.profiles where email = 'student2@projexa.local'`)).rows[0].id;
+
+    const teamId = (await m1.post('/api/v1/mentor/teams').send({ sessionId: sess, name: 'Simple Team', studentIds: [s1Id, s2Id] }).expect(201)).body.data.id;
+    await acceptInvite(s1, 'yes');
+    await acceptInvite(s2, 'no');
+    await m1.post(`/api/v1/mentor/teams/${teamId}/leader`).send({ studentId: s1Id }).expect(200);
+    await m1.post(`/api/v1/mentor/teams/${teamId}/finalize`).expect(200);
+
+    const projId = (
+      await s1
+        .put('/api/v1/student/project/draft')
+        .send({
+          proposal: {
+            title: 'Simplified Workflow App',
+            domain: 'Software Engineering',
+            abstract: 'Testing simplified task proposals and reason-only meeting requests.',
+            problem: 'Excessive required fields slow down student workflows.',
+            objectives: 'Verify minimal inputs with full authorization integrity.',
+            solution: 'Reason-only meeting requests and 3-field task proposals.',
+            technology: 'React, Node.js, PostgreSQL',
+            scope: 'Phase 03.9.2',
+            outcomes: 'Clean workflow.',
+          },
+        })
+        .expect(200)
+    ).body.data.id;
+    const pVer = (await s1.post(`/api/v1/student/project/${projId}/submit`).send({ revision: 1 }).expect(200)).body.data.versionId;
+    await m1.post(`/api/v1/mentor/projects/${projId}/review`).send({ versionId: pVer, decision: 'approved', feedback: 'Approved' }).expect(200);
+
+    // 1. Reason-only student meeting request + duplicate prevention + mentor schedule with optional agenda
+    const reqRes = await s2
+      .post('/api/v1/meetings/actions')
+      .send({ action: 'createRequest', teamId, body: { reason: 'Need clarification on API endpoints.' } })
+      .expect(200);
+    await s2
+      .post('/api/v1/meetings/actions')
+      .send({ action: 'createRequest', teamId, body: { reason: 'Need clarification on API endpoints.' } })
+      .expect(409);
+
+    await m1
+      .post('/api/v1/meetings/actions')
+      .send({
+        action: 'reviewRequest',
+        id: reqRes.body.data.id,
+        revision: 1,
+        decision: 'modify_approve',
+        reason: 'Scheduled for tomorrow morning.',
+        body: {
+          title: 'API Clarification Sync',
+          agenda: '',
+          meetingDate: '2026-12-20',
+          startTime: '10:30',
+          durationMinutes: 30,
+          mode: 'online',
+          venue: 'https://meet.google.com/abc-defg-hij',
+          participantIds: [s1Id, s2Id],
+        },
+      })
+      .expect(200);
+
+    // 2. Minimal student task proposal (3 fields only; student-supplied points: 999 ignored)
+    const tProp = await s2
+      .post(`/api/v1/tasks/${projId}/actions`)
+      .send({
+        action: 'create',
+        body: {
+          title: 'Build Minimal Task',
+          description: 'Implement core endpoint without deadlines.',
+          owners: [s1Id, s2Id],
+          points: 999,
+        },
+      })
+      .expect(200);
+    await s2.post(`/api/v1/tasks/${projId}/actions`).send({ action: 'submit', id: tProp.body.data.id, revision: 1 }).expect(200);
+
+    const tWs = (await m1.get(`/api/v1/tasks/${projId}`).expect(200)).body.data;
+    const propRow = tWs.proposals.find((p) => p.id === tProp.body.data.id);
+    assert.equal(propRow.draft.points, 0); // Student cannot control official points
+    assert.deepEqual(propRow.draft.owners, [{ id: s1Id, share: 50 }, { id: s2Id, share: 50 }]);
+
+    // Mentor must supply points (1..10,000) to approve
+    const verId = tWs.versions.find((v) => v.proposal_id === tProp.body.data.id).id;
+    await m1
+      .post(`/api/v1/tasks/${projId}/actions`)
+      .send({ action: 'review', id: tProp.body.data.id, revision: 2, versionId: verId, decision: 'approve' })
+      .expect(400);
+
+    const approvedTask = await m1
+      .post(`/api/v1/tasks/${projId}/actions`)
+      .send({ action: 'review', id: tProp.body.data.id, revision: 2, versionId: verId, decision: 'approve', points: 50 })
+      .expect(200);
+
+    const wsAfter = (await s2.get(`/api/v1/tasks/${projId}`).expect(200)).body.data;
+    const official = wsAfter.tasks.find((t) => t.id === approvedTask.body.data.id);
+    assert.equal(official.body.points, 50);
+    assert.equal(official.body.due, '');
+    assert.equal(official.state, 'todo');
   } finally {
     await env.cleanup();
   }

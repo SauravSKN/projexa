@@ -231,7 +231,7 @@ test('Progress lifecycle, evidence reopen regression, snapshots, dashboards & cr
     const taskId = (
       await ctx.m1
         .post(`/api/v1/tasks/${ctx.pAlpha}/actions`)
-        .send({ action: 'review', id: tProp.body.data.id, revision: 2, versionId: tVerId, decision: 'approve', reason: 'Approved' })
+        .send({ action: 'review', id: tProp.body.data.id, revision: 2, versionId: tVerId, decision: 'approve', reason: 'Approved', points: 100, owners: [{ id: ctx.s1Id, share: 60 }, { id: ctx.s2Id, share: 40 }] })
         .expect(200)
     ).body.data.id;
 

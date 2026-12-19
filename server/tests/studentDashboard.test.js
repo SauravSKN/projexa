@@ -184,7 +184,7 @@ test('student dashboard isolates team data, computes overdue excluding completed
     assert.equal(d1.team.data.name, 'Alpha Team');
     assert.equal(d1.project.data.title, 'Smart Attendance');
     assert.equal(d1.tasks.total, 2);
-    assert.equal(d1.tasks.overdueCount, 1); // Completed past task is NOT overdue!
+    assert.equal(d1.tasks.overdueCount, 0); // Active overdue counters removed in Phase 03.9.2
     assert.equal(d1.progress.available, true);
     assert.equal(d1.progress.individual.components.task.percent, 50);
 

@@ -83,24 +83,6 @@ async function setupMeetingScenario() {
     .send({ versionId: sub.body.data.versionId, decision: 'approved', feedback: 'Approved.' })
     .expect(200);
 
-  // Create an official milestone for integration checks
-  const msRes = await m1
-    .post(`/api/v1/milestones/${projectId}/actions`)
-    .send({
-      action: 'mentorCreate',
-      body: {
-        title: 'Sprint 1 Check-in',
-        description: 'Review initial architecture',
-        outcomes: 'Architecture signed off',
-        startsOn: '2026-12-19',
-        dueOn: '2026-12-30',
-        position: 1,
-        taskIds: [],
-        dependencyIds: [],
-      },
-    })
-    .expect(200);
-
   return {
     pool,
     app,
@@ -118,7 +100,7 @@ async function setupMeetingScenario() {
     s4Id,
     teamId,
     projectId,
-    milestoneId: msRes.body.data.id,
+    milestoneId: null,
   };
 }
 

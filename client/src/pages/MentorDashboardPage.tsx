@@ -57,12 +57,6 @@ export function MentorDashboardPage() {
       icon: CheckCircle2,
     },
     {
-      label: 'Overdue Tasks',
-      value: data.overdueTasks,
-      to: '/mentor/tasks',
-      icon: Clock,
-    },
-    {
       label: 'Tasks Requiring Reassignment',
       value: data.tasksRequiringReassignment,
       to: '/mentor/tasks',
@@ -91,30 +85,6 @@ export function MentorDashboardPage() {
       value: data.evidenceCorrectionsAwaitingResubmission ?? 0,
       to: '/mentor/tasks',
       icon: Clock,
-    },
-    {
-      label: 'Pending Milestone Proposals',
-      value: (data.pendingMilestoneProposals ?? 0) + (data.pendingMilestoneModifications ?? 0),
-      to: '/mentor/milestones',
-      icon: ClipboardList,
-    },
-    {
-      label: 'Pending Milestone Completions',
-      value: data.pendingMilestoneCompletions ?? 0,
-      to: '/mentor/milestones',
-      icon: ClipboardCheck,
-    },
-    {
-      label: 'Pending Deadline Extensions',
-      value: data.pendingMilestoneExtensions ?? 0,
-      to: '/mentor/milestones',
-      icon: Clock,
-    },
-    {
-      label: 'Active / Overdue Milestones',
-      value: `${data.activeMilestones ?? 0} / ${data.overdueMilestones ?? 0}`,
-      to: '/mentor/milestones',
-      icon: AlertTriangle,
     },
     {
       label: 'Pending Project Reviews',

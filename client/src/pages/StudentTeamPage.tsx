@@ -251,7 +251,7 @@ export function StudentTeamPage() {
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3.5 text-sm">
               <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-                Your Submitted Preferences (Advisory)
+                Your Preferences
               </p>
               <p className="mt-1.5 font-medium text-[var(--text-ink)]">
                 {activeTeam.myPreferences.leadershipWillingness

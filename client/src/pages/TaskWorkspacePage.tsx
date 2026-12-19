@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react';
 import {
   ArrowLeft,
-  CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   Lock,
@@ -417,19 +416,15 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
   if (!workspace) return null;
 
   const shareTotal = editorBody.owners.reduce((sum, o) => sum + o.share, 0);
-  const overdueTasks = myAssignedTasks.filter((t) => t.overdue && t.state !== 'completed');
   const completionCorrectionTasks = myAssignedTasks.filter(
     (t) => t.state === 'in_progress' && Boolean(t.completion_feedback),
   );
   const returnedProposals = workspace.proposals.filter((p) => ['corrections', 'rejected'].includes(p.state));
 
   const openCreateDraft = () => {
-    const members = workspace.members;
-    const base = members.length ? Math.floor(100 / members.length) : 0;
-    const rem = members.length ? 100 - base * members.length : 0;
     setEditorBody({
       ...EMPTY_BODY,
-      owners: members.map((m, idx) => ({ id: m.id, share: base + (idx === 0 ? rem : 0) })),
+      owners: [{ id: workspace.actor, share: 100 }],
     });
     setEditorRecord({});
     setModalError('');
@@ -440,10 +435,8 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
     const members = workspace.members;
     const base = members.length ? Math.floor(100 / members.length) : 0;
     const rem = members.length ? 100 - base * members.length : 0;
-    const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
     setEditorBody({
       ...EMPTY_BODY,
-      due: nextWeek,
       points: 10,
       owners: members.map((m, idx) => ({ id: m.id, share: base + (idx === 0 ? rem : 0) })),
     });
@@ -454,7 +447,11 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
   };
 
   const openProposalEditor = (p: TaskProposal) => {
-    setEditorBody({ ...EMPTY_BODY, ...p.draft });
+    setEditorBody({
+      ...EMPTY_BODY,
+      ...p.draft,
+      points: p.draft.points > 0 ? p.draft.points : (isMentor ? 10 : 0),
+    });
     setEditorRecord({ id: p.id, revision: p.revision });
     setMentorSubtasksText('');
     setReviewReason('');
@@ -609,10 +606,9 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         </Notice>
       )}
 
-      {isStudent && (overdueTasks.length > 0 || completionCorrectionTasks.length > 0 || returnedProposals.length > 0) && (
+      {isStudent && (completionCorrectionTasks.length > 0 || returnedProposals.length > 0) && (
         <Notice tone="info">
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            {overdueTasks.length > 0 && <span>{overdueTasks.length} overdue official task(s).</span>}
             {completionCorrectionTasks.length > 0 && (
               <button type="button" className="font-semibold underline" onClick={() => setActiveTab('mytodo')}>
                 {completionCorrectionTasks.length} task(s) need completion corrections
@@ -646,7 +642,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                 variant={activeTab === 'proposals' ? 'primary' : 'ghost'}
                 onClick={() => setActiveTab('proposals')}
               >
-                Proposal Reviews ({pendingProposals.length})
+                Task Requests ({pendingProposals.length})
               </Button>
               <Button
                 size="sm"
@@ -771,7 +767,6 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                         <Badge tone={PRIORITY_TONE[t.body.priority]}>{t.body.priority}</Badge>
                         <Badge tone="accent">Your share: {myShare}%</Badge>
                         {t.origin === 'mentor_assigned' && <Badge tone="neutral">Mentor Assigned</Badge>}
-                        {t.overdue && <Badge tone="danger">Overdue</Badge>}
                         {t.blocked.length > 0 && <Badge tone="danger">Blocked</Badge>}
                       </div>
                       <h3 className="font-display text-lg font-bold text-[var(--ink)]">{t.body.title}</h3>
@@ -779,7 +774,6 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                     </div>
                     <div className="text-right text-xs text-[var(--muted)]">
                       <div className="font-semibold tabular-nums text-[var(--ink)]">{t.body.points} pts</div>
-                      <div>Due {formatDate(t.body.due)}</div>
                     </div>
                   </div>
 
@@ -815,13 +809,13 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                           disabled={busy}
                           onClick={() => openCompletionModal(t)}
                         >
-                          Submit Completion
+                          Submit Work
                         </Button>
                       )}
-                      {t.state === 'in_review' && <Badge tone="accent">Awaiting Mentor Completion Review</Badge>}
+                      {t.state === 'in_review' && <Badge tone="accent">Awaiting Completion Approval</Badge>}
                       {t.state === 'completed' && (
                         <Badge tone="success">
-                          <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" /> Completion Certified
+                          <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" /> Completion Approved
                         </Badge>
                       )}
                       <Button
@@ -1015,15 +1009,11 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                                 <div className="flex items-center gap-1">
                                   {isStudent && isMine && <Badge tone="accent">Yours</Badge>}
                                   {t.needs_reassignment && <Badge tone="danger">Reassign</Badge>}
-                                  {t.overdue && <Badge tone="danger">Overdue</Badge>}
                                   {t.blocked.length > 0 && <Badge tone="danger">Blocked</Badge>}
                                 </div>
                               </div>
                               <p className="text-sm font-semibold text-[var(--ink)]">{t.body.title}</p>
-                              <div className="mt-2 flex items-center justify-between text-xs text-[var(--muted)]">
-                                <span className="inline-flex items-center gap-1">
-                                  <CalendarDays className="h-3.5 w-3.5" /> {formatDate(t.body.due)}
-                                </span>
+                              <div className="mt-2 flex items-center justify-end text-xs text-[var(--muted)]">
                                 <span className="font-semibold tabular-nums text-[var(--ink)]">{t.body.points} pts</span>
                               </div>
                               <div className="mt-2.5 flex items-center justify-between border-t border-[var(--border)] pt-2">
@@ -1062,7 +1052,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
           ) : (
             <DataTable
               label="Official tasks list"
-              headers={['Task', 'Stage', 'Priority', 'Due Date', 'Points', 'Subtasks', 'Action']}
+              headers={['Task', 'Stage', 'Points', 'Subtasks', 'Action']}
             >
               {filteredTasks.map((t) => (
                 <tr key={t.id}>
@@ -1075,14 +1065,9 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                   <td>
                     <div className="flex flex-wrap items-center gap-1">
                       <Badge tone={STAGE_TONE[t.state]}>{STAGE_LABEL[t.state]}</Badge>
-                      {t.overdue && <Badge tone="danger">Overdue</Badge>}
                       {t.blocked.length > 0 && <Badge tone="danger">Blocked</Badge>}
                     </div>
                   </td>
-                  <td>
-                    <Badge tone={PRIORITY_TONE[t.body.priority]}>{t.body.priority}</Badge>
-                  </td>
-                  <td className="tabular-nums text-sm">{formatDate(t.body.due)}</td>
                   <td className="tabular-nums font-semibold">{t.body.points} pts</td>
                   <td className="text-xs text-[var(--muted)]">
                     {t.subtasks.filter((s) => s.completed).length}/{t.subtasks.length}
@@ -1148,8 +1133,8 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                   </div>
                   <h3 className="font-semibold text-[var(--ink)]">{p.draft.title || 'Untitled Task Proposal'}</h3>
                   <p className="text-xs text-[var(--muted)]">
-                    {p.draft.points || 0} pts · Due {formatDate(p.draft.due)} · Priority {p.draft.priority} · Assignees:{' '}
-                    {p.draft.owners.map((o) => `${memberName(o.id)} (${o.share}%)`).join(', ') || 'Unassigned'}
+                    {p.draft.points > 0 ? `${p.draft.points} pts · ` : ''}
+                    Members: {p.draft.owners.map((o) => memberName(o.id)).join(', ') || 'Unassigned'}
                   </p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={() => openProposalEditor(p)}>
@@ -1385,7 +1370,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                         disabled={busy}
                         onClick={() => requestMoveTask(selectedTask, s)}
                       >
-                        {isStudent && s === 'in_review' ? 'Submit Completion' : `Move to ${STAGE_LABEL[s]}`}
+                        {isStudent && s === 'in_review' ? 'Submit Work' : `Move to ${STAGE_LABEL[s]}`}
                       </Button>
                     ))}
                   </div>
@@ -1427,19 +1412,13 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                     </ul>
                   </div>
                   <div className="rounded-xl border border-[var(--border)] p-3">
-                    <div className="text-xs font-semibold text-[var(--muted)]">Schedule &amp; Prerequisites</div>
+                    <div className="text-xs font-semibold text-[var(--muted)]">Prerequisites</div>
                     <div className="mt-1 text-xs">
-                      <div>
-                        Start: {formatDate(selectedTask.body.start)} · Due: {formatDate(selectedTask.body.due)}
-                      </div>
-                      <div className="mt-1">
-                        Prerequisites:{' '}
-                        {selectedTask.body.dependencies.length === 0
-                          ? 'None'
-                          : selectedTask.body.dependencies
-                              .map((depId) => workspace.tasks.find((x) => x.id === depId)?.body.title ?? depId)
-                              .join(', ')}
-                      </div>
+                      {selectedTask.body.dependencies.length === 0
+                        ? 'None'
+                        : selectedTask.body.dependencies
+                            .map((depId) => workspace.tasks.find((x) => x.id === depId)?.body.title ?? depId)
+                            .join(', ')}
                     </div>
                   </div>
                 </div>
@@ -1892,7 +1871,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                   )
                 }
               >
-                Certify Completion
+                Approve Completion
               </Button>
             </div>
           </div>
@@ -1994,38 +1973,57 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                   />
                 </Field>
               ) : (
-                ACADEMIC_FIELD_LABELS.map(([key, label]) => (
-                  <Field key={key} label={label}>
-                    <Textarea
-                      rows={2}
-                      value={String(editorBody[key] ?? '')}
-                      onChange={(e) => setEditorBody({ ...editorBody, [key]: e.target.value })}
-                    />
-                  </Field>
-                ))
-              )}
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Priority">
-                  <Select
-                    value={editorBody.priority}
-                    onChange={(e) => setEditorBody({ ...editorBody, priority: e.target.value as TaskPriority })}
-                  >
-                    <option value="low">Low</option>
-                    <option value="normal">Normal</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
-                  </Select>
-                </Field>
-                <Field label="Deadline">
-                  <Input
-                    type="date"
-                    value={editorBody.due}
-                    onChange={(e) => setEditorBody({ ...editorBody, due: e.target.value })}
+                <Field label="Short Description">
+                  <Textarea
+                    rows={3}
+                    value={editorBody.description}
+                    onChange={(e) => setEditorBody({ ...editorBody, description: e.target.value })}
+                    placeholder="Briefly describe the work to be completed..."
                   />
                 </Field>
-                {editorMode !== 'todoSave' && (
-                  <Field label="Points (1–10,000)">
+              )}
+
+              {editorMode !== 'todoSave' && isStudent && (
+                <div className="space-y-2 rounded-xl border border-[var(--border)] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--ink)]">Proposed Team Members</span>
+                    <Badge tone="neutral">Equal split on approval</Badge>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {workspace.members.map((m) => {
+                      const checked = editorBody.owners.some((o) => o.id === m.id);
+                      return (
+                        <label key={m.id} className="flex items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              const nextIds = e.target.checked
+                                ? [...new Set([...editorBody.owners.map((o) => o.id), m.id])]
+                                : editorBody.owners.map((o) => o.id).filter((id) => id !== m.id);
+                              const base = nextIds.length ? Math.floor(100 / nextIds.length) : 0;
+                              let rem = nextIds.length ? 100 - base * nextIds.length : 0;
+                              setEditorBody((prev) => ({
+                                ...prev,
+                                owners: nextIds.map((id) => {
+                                  const s = base + (rem > 0 ? 1 : 0);
+                                  if (rem > 0) rem -= 1;
+                                  return { id, share: s };
+                                }),
+                              }));
+                            }}
+                          />
+                          <span>{m.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {editorMode !== 'todoSave' && isMentor && (
+                <>
+                  <Field label="Task Points (1–10,000)">
                     <Input
                       type="number"
                       min={1}
@@ -2034,24 +2032,10 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                       onChange={(e) => setEditorBody({ ...editorBody, points: Number(e.target.value) })}
                     />
                   </Field>
-                )}
-              </div>
-
-              {editorMode !== 'todoSave' && (
-                <>
-                  <Field label="Start Date (optional)">
-                    <Input
-                      type="date"
-                      value={editorBody.start}
-                      onChange={(e) => setEditorBody({ ...editorBody, start: e.target.value })}
-                    />
-                  </Field>
 
                   <div className="space-y-2 rounded-xl border border-[var(--border)] p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[var(--ink)]">
-                        {isMentor ? 'Assigned Ownership (%)' : 'Suggested Ownership (%)'}
-                      </span>
+                      <span className="text-xs font-semibold text-[var(--ink)]">Assigned Members (%)</span>
                       <div className="flex items-center gap-2">
                         <Badge tone={shareTotal === 100 ? 'success' : 'danger'}>
                           {shareTotal}% / 100%
@@ -2089,44 +2073,6 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                       })}
                     </div>
                   </div>
-
-                  {workspace.tasks.filter((t) => t.state !== 'cancelled' && t.id !== selectedProposal?.target_id).length > 0 && (
-                    <div className="space-y-1.5 rounded-xl border border-[var(--border)] p-3">
-                      <span className="text-xs font-semibold text-[var(--ink)]">Prerequisite Tasks</span>
-                      <div className="max-h-28 space-y-1 overflow-y-auto">
-                        {workspace.tasks
-                          .filter((t) => t.state !== 'cancelled' && t.id !== selectedProposal?.target_id)
-                          .map((t) => (
-                            <label key={t.id} className="flex items-center gap-2 text-xs">
-                              <input
-                                type="checkbox"
-                                checked={editorBody.dependencies.includes(t.id)}
-                                onChange={(e) =>
-                                  setEditorBody((prev) => ({
-                                    ...prev,
-                                    dependencies: e.target.checked
-                                      ? [...prev.dependencies, t.id]
-                                      : prev.dependencies.filter((id) => id !== t.id),
-                                  }))
-                                }
-                              />
-                              <span>{t.body.title}</span>
-                            </label>
-                          ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {isMentor && editorMode === 'proposal' && selectedProposal?.state === 'submitted' && (
-                    <Field label="Subtask Requirements (optional, one per line for Modify & Approve)">
-                      <Textarea
-                        rows={2}
-                        value={mentorSubtasksText}
-                        onChange={(e) => setMentorSubtasksText(e.target.value)}
-                        placeholder="Optional subtask checklist items..."
-                      />
-                    </Field>
-                  )}
                 </>
               )}
             </fieldset>
@@ -2227,14 +2173,14 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                         )
                       }
                     >
-                      Submit for Mentor Review
+                      Submit to Mentor
                     </Button>
                   </div>
                 )}
 
                 {isMentor && selectedProposal.state === 'submitted' && (
                   <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-                    <Field label="Review Reason / Change Summary (required for Modify & Approve, Request Changes, and Deny)">
+                    <Field label="Mentor Remarks (required for Modify & Approve, Request Changes, and Deny)">
                       <Textarea
                         rows={2}
                         value={reviewReason}
@@ -2316,8 +2262,10 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                               versionId: latestVersionFor(selectedProposal.id, selectedProposal.revision)?.id,
                               decision: 'approve',
                               reason: reviewReason,
+                              points: editorBody.points,
+                              owners: editorBody.owners,
                             },
-                            'Task proposal approved and added to My To-Do and Team Kanban.',
+                            'Task approved and added to My To-Do and Team Kanban.',
                           )
                         }
                       >

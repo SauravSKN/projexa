@@ -710,15 +710,15 @@ export async function runDemoSeed(pool, storage) {
         }
       }
 
-      // Pending student meeting request for Team Alpha
+      // Pending reason-only student meeting request
       await client.query(
         `insert into projexa.meeting_requests(
-           id, team_id, project_id, requested_by, scope, state, title, agenda,
+           id, team_id, project_id, requested_by, scope, state, title, agenda, reason,
            meeting_date, start_time, duration_minutes, mode, venue, participant_ids
          )
-         values($1, $2, $3, $4, 'team', 'pending', 'Mid-Sprint Doubt Session', 'Clarify evidence verification criteria.', $5::date, '16:00', 30, 'offline', 'Faculty Cabin 3', $6::jsonb)
+         values($1, $2, $3, $4, 'team', 'pending', 'Clarify evidence verification criteria.', 'Clarify evidence verification criteria.', 'Clarify evidence verification criteria.', null, null, null, null, '', $5::jsonb)
          on conflict do nothing`,
-        [deterministicUuid(`mreq:${cfg.key}`), resolvedTeamId, resolvedProjId, cfg.members[2].id, daysFromToday(3), JSON.stringify(cfg.members.map((m) => m.id))],
+        [deterministicUuid(`mreq:${cfg.key}`), resolvedTeamId, resolvedProjId, cfg.members[2].id, JSON.stringify(cfg.members.map((m) => m.id))],
       );
     }
 

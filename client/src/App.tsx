@@ -13,7 +13,6 @@ import { MentorDashboardPage } from './pages/MentorDashboardPage';
 import { MentorReviewInboxPage } from './pages/MentorReviewInboxPage';
 import { MentorStudentDirectoryPage } from './pages/MentorStudentDirectoryPage';
 import { MentorTeamsPage } from './pages/MentorTeamsPage';
-import { MilestoneWorkspacePage } from './pages/MilestoneWorkspacePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { ProgressWorkspacePage } from './pages/ProgressWorkspacePage';
@@ -60,8 +59,8 @@ export function App() {
             <Route path="team" element={<StudentTeamPage />} />
             <Route path="work" element={<TaskWorkspacePage role="student" />} />
             <Route path="work/:projectId" element={<TaskWorkspacePage role="student" />} />
-            <Route path="milestones" element={<MilestoneWorkspacePage role="student" />} />
-            <Route path="milestones/:projectId" element={<MilestoneWorkspacePage role="student" />} />
+            <Route path="milestones" element={<Navigate to="/student/work" replace />} />
+            <Route path="milestones/:projectId" element={<Navigate to="/student/work" replace />} />
             <Route path="meetings" element={<MeetingsWorkspacePage role="student" />} />
             <Route path="schedule" element={<MeetingsWorkspacePage role="student" />} />
             <Route path="progress" element={<ProgressWorkspacePage role="student" />} />
@@ -84,8 +83,8 @@ export function App() {
             <Route path="teams" element={<MentorTeamsPage />} />
             <Route path="tasks" element={<TaskWorkspacePage role="mentor" />} />
             <Route path="tasks/:projectId" element={<TaskWorkspacePage role="mentor" />} />
-            <Route path="milestones" element={<MilestoneWorkspacePage role="mentor" />} />
-            <Route path="milestones/:projectId" element={<MilestoneWorkspacePage role="mentor" />} />
+            <Route path="milestones" element={<Navigate to="/mentor/tasks" replace />} />
+            <Route path="milestones/:projectId" element={<Navigate to="/mentor/tasks" replace />} />
             <Route path="reviews" element={<MentorReviewInboxPage />} />
             <Route path="meetings" element={<MeetingsWorkspacePage role="mentor" />} />
             <Route path="schedule" element={<MeetingsWorkspacePage role="mentor" />} />
@@ -111,7 +110,7 @@ export function App() {
             <Route path="projects" element={<AdminTeamsPage defaultTab="teams" />} />
             <Route path="teams" element={<AdminTeamsPage defaultTab="teams" />} />
             <Route path="tasks/:projectId" element={<TaskWorkspacePage role="admin" />} />
-            <Route path="milestones/:projectId" element={<MilestoneWorkspacePage role="admin" />} />
+            <Route path="milestones/:projectId" element={<Navigate to="/admin/projects" replace />} />
             <Route path="reports" element={<WorkspacePlaceholderPage title="Policies & Reports" description="Evaluation policies and institutional reports." />} />
             <Route path="settings" element={<AdminTeamsPage defaultTab="audit" />} />
             <Route path="profile" element={<AccountProfilePage />} />

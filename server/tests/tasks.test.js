@@ -193,16 +193,16 @@ test('mentor proposal approval: creates 1 official task in To Do for assigned st
       .send({ action: 'review', id: propId, revision: 2, versionId, decision: 'approve' })
       .expect(403);
 
-    // Owning mentor approves proposal
+    // Owning mentor approves proposal (mentor assigns official points)
     await m1
       .post(`/api/v1/tasks/${projectId}/actions`)
-      .send({ action: 'review', id: propId, revision: 2, versionId, decision: 'approve' })
+      .send({ action: 'review', id: propId, revision: 2, versionId, decision: 'approve', points: 40 })
       .expect(200);
 
     // Duplicate proposal approval blocked (409) and creates no duplicate task
     await m1
       .post(`/api/v1/tasks/${projectId}/actions`)
-      .send({ action: 'review', id: propId, revision: 2, versionId, decision: 'approve' })
+      .send({ action: 'review', id: propId, revision: 2, versionId, decision: 'approve', points: 40 })
       .expect(409);
 
     // Exactly one official task in To Do with NO completion_certification
@@ -424,7 +424,7 @@ test('execution, private checklist isolation, completion submission, mentor comp
     const verId = wsM1.versions.find((v) => v.proposal_id === propId).id;
     await m1
       .post(`/api/v1/tasks/${projectId}/actions`)
-      .send({ action: 'review', id: propId, revision: 2, versionId: verId, decision: 'approve' })
+      .send({ action: 'review', id: propId, revision: 2, versionId: verId, decision: 'approve', points: 40, owners: body.owners })
       .expect(200);
 
     // Unassigned student s3 cannot submit completion
@@ -528,7 +528,7 @@ test('execution, private checklist isolation, completion submission, mentor comp
     const chgVerId = wsM1.versions.find((v) => v.proposal_id === chgId).id;
     await m1
       .post(`/api/v1/tasks/${projectId}/actions`)
-      .send({ action: 'review', id: chgId, revision: 2, versionId: chgVerId, decision: 'approve' })
+      .send({ action: 'review', id: chgId, revision: 2, versionId: chgVerId, decision: 'approve', points: 40 })
       .expect(200);
 
     task = (await m1.get(`/api/v1/tasks/${projectId}`).expect(200)).body.data.tasks[0];
@@ -576,19 +576,25 @@ test('dependencies, cycles, membership removal, reassignment, dashboards, notifi
       await m1.post(`/api/v1/tasks/${projectId}/actions`).send({ action: 'mentorAssign', body: bodyB }).expect(200)
     ).body.data.id;
 
-    // Dependency cycle detection rejects Task A -> Task B
+    // Dependency cycle detection rejects Task A -> Task B when mentor reviews update
     const cycId = (
       await s1.post(`/api/v1/tasks/${projectId}/actions`).send({ action: 'create', targetId: taskAId }).expect(200)
     ).body.data.id;
     await s1
       .post(`/api/v1/tasks/${projectId}/actions`)
-      .send({ action: 'submit', id: cycId, revision: 1, body: { ...bodyA, dependencies: [taskBId] } })
+      .send({ action: 'submit', id: cycId, revision: 1, body: bodyA })
+      .expect(200);
+    const cycWs = (await m1.get(`/api/v1/tasks/${projectId}`).expect(200)).body.data;
+    const cycVer = cycWs.versions.find((v) => v.proposal_id === cycId).id;
+    await m1
+      .post(`/api/v1/tasks/${projectId}/actions`)
+      .send({ action: 'review', id: cycId, revision: 2, versionId: cycVer, decision: 'modify_approve', reason: 'Add dependency', body: { ...bodyA, dependencies: [taskBId] } })
       .expect(409);
 
     // Dashboard counts distinguish proposals and official tasks
     const dashS1 = (await s1.get('/api/v1/student/dashboard').expect(200)).body.data;
     assert.equal(dashS1.tasks.total, 1); // Only Task A
-    assert.equal(dashS1.tasks.pendingProposalsCount, 1); // Unsubmitted cycId draft
+    assert.equal(dashS1.tasks.pendingProposalsCount, 1); // Pending cycId proposal
 
     // Admin is strictly read-only for task mutations (403) while GET monitoring works (200)
     await admin.post(`/api/v1/tasks/${projectId}/actions`).send({ action: 'mentorAssign', body: bodyA }).expect(403);
