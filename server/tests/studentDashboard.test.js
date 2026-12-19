@@ -115,31 +115,6 @@ test('resolveStudentStage transitions accurately across all lifecycle stages', (
 test('student dashboard isolates team data, computes overdue excluding completed tasks, and aggregates real workflow tables', async () => {
   const { pool, app } = await setup();
   try {
-    // Create temporary project/task/meeting tables in test PGlite (teams & workflow_events exist from 0004)
-    const client = await pool.connect();
-    try {
-      await client.exec(`
-        create table projexa.meetings (
-          id uuid primary key default gen_random_uuid(),
-          title text not null,
-          starts_at timestamptz not null,
-          ends_at timestamptz not null,
-          state text not null,
-          location text
-        );
-        create table projexa.meeting_teams (
-          meeting_id uuid references projexa.meetings(id),
-          team_id uuid references projexa.teams(id)
-        );
-        create table projexa.attendance (
-          meeting_id uuid references projexa.meetings(id),
-          student_id uuid references projexa.profiles(id),
-          status text not null
-        );
-      `);
-    } finally {
-      client.release();
-    }
 
     const s1Row = (await pool.query(`select id from projexa.profiles where email = 'student1@projexa.local'`)).rows[0];
     const s2Row = (await pool.query(`select id from projexa.profiles where email = 'student2@projexa.local'`)).rows[0];

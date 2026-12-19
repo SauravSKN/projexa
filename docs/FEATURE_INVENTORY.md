@@ -82,3 +82,11 @@
 - **Milestone Planning & Authority:** Student proposals (`createProposal`, `saveProposal`, `submitProposal`, `cancelProposal`), Mentor direct official creation (`mentorCreate`), Mentor 4-action proposal review (`approve`, `modify_approve`, `corrections`, `rejected`), official task linking/unlinking (`linkTask`, `unlinkTask`, task proposal `milestoneId`), dependency cycle detection (`setDependencies`), and roadmap reordering (`reorder`).
 - **Automatic Progress & Completion:** Weighted task-point progress (`certifiedPoints / totalPoints * 100`, `null` / "Not Yet Planned" when empty), overdue/blocked/reassessment indicators, Team Leader completion submission (`submitCompletion`), Mentor completion review (`reviewCompletion`), milestone reopening (`reopen`), and deadline extensions (`requestExtension`, `reviewExtension`).
 - **Admin Read-Only Monitoring (`/admin/teams` Milestones tab, `/admin/milestones/:projectId`):** Institution-wide milestone stats, filters, and read-only inspection (403 on all write actions).
+
+
+## Phase 03.8 — Meetings & Attendance (42 Features)
+
+- **Workspace (`/student/meetings`, `/mentor/meetings`, `/student/schedule`, `/mentor/schedule`):** Meetings list & detail, Meeting Requests queue (Approve / Modify & Approve / Request Changes / Deny), Attendance marking & history, Journals & Action Items, Monthly Calendar (`Asia/Kolkata`), and Search/Filters.
+- **Scheduling & Modes:** Mentor direct scheduling, student individual/team requests, IST date/time/duration validation, conflict detection, rescheduling & cancellation history, online external HTTPS links (`Join Meeting`), offline locations, optional project/milestone links, and private attachments.
+- **Attendance & Outcomes:** Present/Absent individual & bulk marking (`Mark All Present` / `Mark All Absent`), attendance correction requests & direct mentor corrections with immutable `attendance_history`, personal & team attendance percentages (`N/A` when zero denominator), official versioned journals, private student notes, and action-item-to-task-proposal conversion.
+- **Dashboards, Notifications & Admin Oversight:** Student & Mentor dashboard meeting/attendance metrics, `'meeting'` notification category + 24h activity-based reminders, `audit_events`, and Admin read-only monitoring (`/admin/teams` Meetings tab, `GET /api/v1/admin/meetings`).
