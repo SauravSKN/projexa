@@ -738,6 +738,72 @@ export async function runDemoSeed(pool, storage) {
       );
     }
 
+    // Seed final submission container + 3 default requirements idempotently for demo team
+    const fSubId = deterministicUuid(`fsub:${cfg.key}`);
+    await client.query(
+      `insert into projexa.final_submissions(id, project_id, team_id, session_id, state, draft_summary, draft_repository_url, draft_updated_by)
+       values($1, $2, $3, $4, 'draft', $5, $6, $7)
+       on conflict (project_id) do nothing`,
+      [
+        fSubId,
+        resolvedProjId,
+        resolvedTeamId,
+        sessionId,
+        cfg.key === 'alpha' ? `Final submission draft for ${cfg.projectTitle}.` : '',
+        cfg.key === 'alpha' ? 'https://github.com/example/projexa-alpha' : '',
+        cfg.members[0].id,
+      ],
+    );
+    const resolvedFSubId = (
+      await client.query(`select id from projexa.final_submissions where project_id = $1`, [resolvedProjId])
+    ).rows[0].id;
+    const defReqs = [
+      { key: 'final_report', name: 'Final Project Report', inst: 'Upload the complete final project report (PDF or DOCX).', kind: 'file', fmts: ['pdf', 'docx'], pos: 1 },
+      { key: 'final_presentation', name: 'Final Project Presentation', inst: 'Upload the final presentation deck (PPTX or PDF).', kind: 'file', fmts: ['pptx', 'pdf'], pos: 2 },
+      { key: 'source_repository', name: 'Source Code Repository Link', inst: 'Provide a valid HTTPS link to your source code repository.', kind: 'link', fmts: [], pos: 3 },
+    ];
+    for (const dr of defReqs) {
+      await client.query(
+        `insert into projexa.final_submission_requirements(
+           id, submission_id, project_id, req_key, name, instructions, kind, accepted_formats, is_default, is_required, position
+         )
+         values($1, $2, $3, $4, $5, $6, $7, $8::jsonb, true, true, $9)
+         on conflict (submission_id, req_key) do nothing`,
+        [
+          deterministicUuid(`fsub-req:${cfg.key}:${dr.key}`),
+          resolvedFSubId,
+          resolvedProjId,
+          dr.key,
+          dr.name,
+          dr.inst,
+          dr.kind,
+          JSON.stringify(dr.fmts),
+          dr.pos,
+        ],
+      );
+    }
+    if (cfg.key === 'alpha') {
+      const repReqRow = (
+        await client.query(
+          `select id from projexa.final_submission_requirements where submission_id = $1 and req_key = 'final_report'`,
+          [resolvedFSubId],
+        )
+      ).rows[0];
+      if (repReqRow) {
+        const repFileId = deterministicUuid('fsub-file:alpha:report');
+        const repKey = `final-submissions/${resolvedProjId}/${repFileId}-demo-final-report.pdf`;
+        await storage.put(repKey, PDF_BYTES);
+        await client.query(
+          `insert into projexa.final_submission_files(
+             id, submission_id, project_id, requirement_id, object_key, filename, content_type, bytes, checksum, uploader_id, in_draft
+           )
+           values($1, $2, $3, $4, $5, 'demo-final-report.pdf', 'application/pdf', $6, $7, $8, true)
+           on conflict (id) do nothing`,
+          [repFileId, resolvedFSubId, resolvedProjId, repReqRow.id, repKey, PDF_BYTES.length, pdfSha, cfg.members[2].id],
+        );
+      }
+    }
+
     await client.query('commit');
     } catch (err) {
       await client.query('rollback').catch(() => {});
