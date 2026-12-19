@@ -8,6 +8,7 @@ import { AdminTeamsPage } from './pages/AdminTeamsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
+import { MentorDashboardPage } from './pages/MentorDashboardPage';
 import { MentorReviewInboxPage } from './pages/MentorReviewInboxPage';
 import { MentorStudentDirectoryPage } from './pages/MentorStudentDirectoryPage';
 import { MentorTeamsPage } from './pages/MentorTeamsPage';
@@ -17,6 +18,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
 import { StudentTeamPage } from './pages/StudentTeamPage';
+import { TaskWorkspacePage } from './pages/TaskWorkspacePage';
 import { WorkspacePlaceholderPage } from './pages/WorkspacePlaceholderPage';
 import { LoadingState } from './components/ui';
 
@@ -53,7 +55,8 @@ export function App() {
             <Route path="home" element={<StudentDashboardPage />} />
             <Route path="project" element={<StudentTeamPage />} />
             <Route path="team" element={<StudentTeamPage />} />
-            <Route path="work" element={<WorkspacePlaceholderPage title="Tasks & Evidence" description="Certified project tasks, Kanban board, and evidence deliverables." />} />
+            <Route path="work" element={<TaskWorkspacePage role="student" />} />
+            <Route path="work/:projectId" element={<TaskWorkspacePage role="student" />} />
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Academic calendar, meetings, journals, and attendance." />} />
             <Route path="progress" element={<WorkspacePlaceholderPage title="Progress & Reports" description="Provisional 40/40/20 evaluation and student reports." />} />
             <Route path="profile" element={<StudentProfilePage />} />
@@ -70,9 +73,11 @@ export function App() {
             }
           >
             <Route index element={<Navigate to="home" replace />} />
-            <Route path="home" element={<WorkspacePlaceholderPage title="Mentor Home" description="Supervision overview, pending reviews, and team attention indicators." />} />
+            <Route path="home" element={<MentorDashboardPage />} />
             <Route path="students" element={<MentorStudentDirectoryPage />} />
             <Route path="teams" element={<MentorTeamsPage />} />
+            <Route path="tasks" element={<TaskWorkspacePage role="mentor" />} />
+            <Route path="tasks/:projectId" element={<TaskWorkspacePage role="mentor" />} />
             <Route path="reviews" element={<MentorReviewInboxPage />} />
             <Route path="schedule" element={<WorkspacePlaceholderPage title="Schedule" description="Meetings, attendance recording, and academic calendar." />} />
             <Route path="evaluation" element={<WorkspacePlaceholderPage title="Evaluation & Reports" description="Provisional progress analytics and mentor-scoped exports." />} />
@@ -95,6 +100,7 @@ export function App() {
             <Route path="sessions" element={<WorkspacePlaceholderPage title="Academic Sessions" description="Configure academic sessions, eligible batches, and CSV imports." />} />
             <Route path="projects" element={<AdminTeamsPage defaultTab="teams" />} />
             <Route path="teams" element={<AdminTeamsPage defaultTab="teams" />} />
+            <Route path="tasks/:projectId" element={<TaskWorkspacePage role="admin" />} />
             <Route path="reports" element={<WorkspacePlaceholderPage title="Policies & Reports" description="Evaluation policies and institutional reports." />} />
             <Route path="settings" element={<AdminTeamsPage defaultTab="audit" />} />
             <Route path="profile" element={<AccountProfilePage />} />

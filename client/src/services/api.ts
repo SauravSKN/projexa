@@ -3,6 +3,7 @@ import type {
   AcademicSessionOption,
   AdminAuditHistoryResponse,
   AdminProjectsMonitoringResponse,
+  AdminTasksMonitoringResponse,
   AdminTeamsMonitoringResponse,
   AuditEvent,
   DirectoryListResponse,
@@ -12,6 +13,7 @@ import type {
   ImportRow,
   LeadershipWillingness,
   MeProfileResponse,
+  MentorDashboardResponse,
   MentorProjectsResponse,
   MentorTeamDetail,
   NewAccountInput,
@@ -24,6 +26,8 @@ import type {
   StudentDashboardResponse,
   StudentProjectWorkspaceResponse,
   StudentTeamWorkspaceResponse,
+  TaskProjectSummary,
+  TaskWorkspace,
   TeammateProfileDetail,
   UpdateStudentAcademicsInput,
   UpdateStudentProfileInput,
@@ -226,6 +230,7 @@ export const api = {
       `/student/project/${projectId}/modifications/${modId}/submit`,
       { method: 'POST', body: { revision } },
     ),
+  mentorDashboard: (signal?: AbortSignal) => request<MentorDashboardResponse>('/mentor/dashboard', { signal }),
   mentorProjects: (params: URLSearchParams, signal?: AbortSignal) =>
     request<MentorProjectsResponse>(`/mentor/projects?${params.toString()}`, { signal }),
   mentorReviewProposal: (
@@ -247,4 +252,11 @@ export const api = {
     ),
   adminProjectsMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
     request<AdminProjectsMonitoringResponse>(`/admin/projects?${params.toString()}`, { signal }),
+  taskProjects: (signal?: AbortSignal) => request<TaskProjectSummary[]>('/tasks', { signal }),
+  taskWorkspace: (projectId: string, signal?: AbortSignal) =>
+    request<TaskWorkspace>(`/tasks/${projectId}`, { signal }),
+  taskAction: (projectId: string, body: Record<string, unknown>) =>
+    request<Record<string, unknown> | null>(`/tasks/${projectId}/actions`, { method: 'POST', body }),
+  adminTasksMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminTasksMonitoringResponse>(`/admin/tasks?${params.toString()}`, { signal }),
 };

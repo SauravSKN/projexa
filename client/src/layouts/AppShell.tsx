@@ -45,6 +45,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Home', to: '/mentor/home', icon: Home },
     { label: 'Student Directory', to: '/mentor/students', icon: UsersRound },
     { label: 'Teams & Proposals', to: '/mentor/teams', icon: FolderOpen },
+    { label: 'Tasks & Kanban', to: '/mentor/tasks', icon: ClipboardList },
     { label: 'Review Inbox', to: '/mentor/reviews', icon: ClipboardCheck },
     { label: 'Schedule', to: '/mentor/schedule', icon: CalendarDays },
     { label: 'Evaluation & Reports', to: '/mentor/evaluation', icon: ChartNoAxesCombined },

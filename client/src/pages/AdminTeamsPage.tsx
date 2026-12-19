@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Eye, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Eye, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type {
   AdminAuditHistoryResponse,
   AdminProjectsMonitoringResponse,
+  AdminTasksMonitoringResponse,
   AdminTeamOverviewItem,
   AdminTeamsMonitoringResponse,
   ProjectDetail,
@@ -20,7 +22,7 @@ import {
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
 
-type AdminTab = 'teams' | 'projects' | 'unassigned' | 'incomplete' | 'audit';
+type AdminTab = 'teams' | 'projects' | 'tasks' | 'unassigned' | 'incomplete' | 'audit';
 
 const ALLOCATION_LABELS: Record<string, { label: string; tone: 'neutral' | 'accent' | 'danger' | 'success' }> = {
   no_team: { label: 'No team', tone: 'neutral' },
@@ -59,6 +61,11 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsError, setProjectsError] = useState('');
   const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
+
+  // Tasks monitoring
+  const [tasksData, setTasksData] = useState<AdminTasksMonitoringResponse | null>(null);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [tasksError, setTasksError] = useState('');
 
   const loadMonitoring = useCallback(
     (signal?: AbortSignal) => {
@@ -156,6 +163,38 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
     return () => controller.abort();
   }, [tab, loadProjects]);
 
+  const loadTasks = useCallback(
+    (signal?: AbortSignal) => {
+      setTasksLoading(true);
+      setTasksError('');
+      const params = new URLSearchParams({
+        search,
+        mentorId,
+        department,
+        sessionId,
+      });
+      api
+        .adminTasksMonitoring(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setTasksData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setTasksError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setTasksLoading(false);
+        });
+    },
+    [search, mentorId, department, sessionId],
+  );
+
+  useEffect(() => {
+    if (tab !== 'tasks') return;
+    const controller = new AbortController();
+    loadTasks(controller.signal);
+    return () => controller.abort();
+  }, [tab, loadTasks]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -195,6 +234,10 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         <Button variant={tab === 'projects' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('projects')}>
           <FolderOpen size={14} aria-hidden />
           Projects ({projectsData?.items.length ?? 0})
+        </Button>
+        <Button variant={tab === 'tasks' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('tasks')}>
+          <ClipboardList size={14} aria-hidden />
+          Tasks ({tasksData?.stats.totalCertified ?? 0})
         </Button>
         <Button
           variant={tab === 'unassigned' ? 'primary' : 'secondary'}
@@ -556,6 +599,93 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
                           <Eye size={14} aria-hidden />
                           Inspect
                         </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {tab === 'tasks' && (
+        <div className="space-y-4">
+          {tasksData?.stats && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
+              {[
+                ['Certified Tasks', tasksData.stats.totalCertified],
+                ['To Do', tasksData.stats.todo],
+                ['In Progress', tasksData.stats.inProgress],
+                ['In Review', tasksData.stats.inReview],
+                ['Completed', tasksData.stats.completed],
+                ['Overdue', tasksData.stats.overdue],
+                ['Blocked', tasksData.stats.blocked],
+                ['Cancelled', tasksData.stats.cancelled],
+                ['Pending Proposals', tasksData.stats.pendingProposals],
+                ['Pending Changes', tasksData.stats.pendingChanges],
+              ].map(([label, val]) => (
+                <Card key={String(label)} className="px-3 py-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)]">{label}</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--text-ink)]">{val}</p>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {tasksError ? (
+            <ErrorState message={tasksError} onRetry={() => loadTasks()} />
+          ) : tasksLoading && !tasksData ? (
+            <LoadingState label="Loading institutional tasks..." />
+          ) : !tasksData || tasksData.items.length === 0 ? (
+            <EmptyState title="No approved projects with tasks" description="Approved projects appear here once created." />
+          ) : (
+            <Card className="overflow-x-auto p-0">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Project</th>
+                    <th className="px-4 py-3">Team &amp; Mentor</th>
+                    <th className="px-4 py-3">Tasks</th>
+                    <th className="px-4 py-3">Attention</th>
+                    <th className="px-4 py-3 text-right">Workspace</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-warm)]">
+                  {tasksData.items.map((p) => (
+                    <tr key={p.id}>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[var(--text-ink)]">
+                          {p.projectCode} · {p.title}
+                        </div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          {p.department} · {p.session}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        {p.groupNumber ? `${p.groupNumber} · ` : ''}
+                        {p.team} ({p.mentorName})
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <span className="font-semibold tabular-nums">{p.completed}/{p.total}</span> completed
+                        {p.pending + p.changes > 0 && (
+                          <div className="text-[var(--accent)]">{p.pending + p.changes} pending review</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {p.overdue > 0 && <Badge tone="danger">{p.overdue} overdue</Badge>}
+                          {p.blocked > 0 && <Badge tone="danger">{p.blocked} blocked</Badge>}
+                          {p.cancelled > 0 && <Badge tone="neutral">{p.cancelled} cancelled</Badge>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          to={`/admin/tasks/${p.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-warm)] px-2.5 py-1.5 text-xs font-semibold hover:bg-[var(--bg-canvas)]"
+                        >
+                          <Eye size={14} aria-hidden /> Open Board
+                        </Link>
                       </td>
                     </tr>
                   ))}
