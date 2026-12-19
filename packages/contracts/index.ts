@@ -249,6 +249,12 @@ export interface StudentDashboardResponse {
   tasks: {
     available: boolean;
     total: number;
+    todoCount?: number;
+    inProgressCount?: number;
+    inReviewCount?: number;
+    correctionsCount?: number;
+    completedCount?: number;
+    pendingProposalsCount?: number;
     overdueCount: number;
     upcoming: DashboardTaskItem[];
   };
@@ -541,7 +547,7 @@ export interface StudentTeamWorkspaceResponse {
   } | null;
 }
 
-export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project';
+export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task';
 export type NotificationPriority = 'normal' | 'important' | 'urgent';
 
 export interface NotificationItem {
@@ -822,6 +828,234 @@ export interface AdminProjectsMonitoringResponse {
     departments: string[];
     sessions: AcademicSessionOption[];
   };
+}
+
+export type TaskStage = 'todo' | 'in_progress' | 'in_review' | 'completed';
+export type OfficialTaskState = TaskStage | 'cancelled';
+export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
+export type TaskProposalState = 'draft' | 'submitted' | 'corrections' | 'rejected' | 'certified' | 'cancelled';
+
+export interface TaskOwner {
+  id: string;
+  share: number;
+}
+
+export interface TaskBody {
+  title: string;
+  description: string;
+  outcome: string;
+  effort: string;
+  deliverables: string;
+  evidence: string;
+  priority: TaskPriority;
+  start: string;
+  due: string;
+  points: number;
+  owners: TaskOwner[];
+  dependencies: string[];
+}
+
+export interface TaskSubtask {
+  id: string;
+  taskId: string;
+  title: string;
+  completed: boolean;
+  position: number;
+  createdByName: string;
+  completedByName: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  authorId: string;
+  authorName: string;
+  authorRole: Role;
+  body: string;
+  createdAt: string;
+}
+
+export interface TaskCompletionReviewItem {
+  id: string;
+  taskId: string;
+  action: 'submitted' | 'certified' | 'corrections' | 'reopened';
+  actorName: string;
+  summary: string | null;
+  feedback: string | null;
+  createdAt: string;
+}
+
+export interface OfficialTask {
+  id: string;
+  project_id: string;
+  certification: string;
+  completion_certification: string | null;
+  state: OfficialTaskState;
+  position: number;
+  revision: number;
+  milestone_id: string | null;
+  origin: 'student_proposal' | 'mentor_assigned';
+  originator_name: string | null;
+  body: TaskBody;
+  taskOwners: TaskOwner[];
+  evidenceOwners: TaskOwner[];
+  requiresEvidence: boolean;
+  reviewer: string;
+  reviewer_name: string;
+  certified_at: string;
+  blocked: string[];
+  overdue: boolean;
+  needs_reassignment: boolean;
+  completion_summary: string | null;
+  completion_submitted_by_name: string | null;
+  completion_submitted_at: string | null;
+  completion_feedback: string | null;
+  completion_reviewed_by_name: string | null;
+  completion_reviewed_at: string | null;
+  completion_certified_at: string | null;
+  completionReviews: TaskCompletionReviewItem[];
+  subtasks: TaskSubtask[];
+  comments: TaskComment[];
+  cancelled_at: string | null;
+  cancelled_by_name: string | null;
+  cancel_reason: string | null;
+  reopened_at: string | null;
+  reopened_by_name: string | null;
+  reopen_reason: string | null;
+}
+
+export interface TaskProposal {
+  id: string;
+  project_id: string;
+  target_id: string | null;
+  state: TaskProposalState;
+  revision: number;
+  draft: TaskBody;
+  author: string;
+  author_name: string;
+  updated_at: string;
+}
+
+export interface TaskVersion {
+  id: string;
+  proposal_id: string;
+  revision: number;
+  body: TaskBody;
+  actor: string;
+  actor_name: string;
+  parent_version_id: string | null;
+  is_mentor_modified: boolean;
+  change_summary: string | null;
+  created_at: string;
+  decision: 'certified' | 'rejected' | 'corrections' | null;
+  reason: string | null;
+  certified: TaskBody | null;
+  reviewer: string | null;
+  reviewer_name: string | null;
+  decided_at: string | null;
+}
+
+export interface PersonalTodo {
+  id: string;
+  title: string;
+  description: string;
+  due_date: string | null;
+  priority: TaskPriority;
+  completed: boolean;
+  revision: number;
+}
+
+export interface TaskActivityEvent {
+  kind: string;
+  summary: string;
+  reason: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+  actor: string;
+}
+
+export interface TaskProjectSummary {
+  id: string;
+  projectCode: string;
+  title: string;
+  team: string;
+  groupNumber: string | null;
+  session: string;
+  department: string;
+  mentorName: string;
+  total: number;
+  completed: number;
+  inReview: number;
+  pending: number;
+  changes: number;
+  corrections: number;
+  overdue: number;
+  blocked: number;
+  cancelled: number;
+  needsReassignment: number;
+  assigned: number;
+  myCompleted: number;
+  upcoming: Array<{ id: string; title: string; due: string; state: OfficialTaskState }>;
+  activity: Array<{ summary: string; created_at: string }>;
+}
+
+export interface TaskWorkspace {
+  id: string;
+  projectCode: string;
+  title: string;
+  teamId: string;
+  team: string;
+  groupNumber: string | null;
+  sessionLabel: string;
+  department: string;
+  mentorName: string;
+  members: Array<{ id: string; name: string; enrollment: string | null; isLeader: boolean }>;
+  tasks: OfficialTask[];
+  proposals: TaskProposal[];
+  todos: PersonalTodo[];
+  history: TaskActivityEvent[];
+  versions: TaskVersion[];
+  actor: string;
+  role: Role;
+  readiness: {
+    isReady: boolean;
+    blockers: string[];
+    memberCount: number;
+  };
+}
+
+export interface AdminTasksMonitoringResponse {
+  stats: {
+    approvedProjects: number;
+    totalCertified: number;
+    todo: number;
+    inProgress: number;
+    inReview: number;
+    completed: number;
+    cancelled: number;
+    overdue: number;
+    blocked: number;
+    pendingProposals: number;
+    pendingChanges: number;
+  };
+  items: TaskProjectSummary[];
+  facets: {
+    mentors: Array<{ id: string; fullName: string }>;
+    departments: string[];
+    sessions: AcademicSessionOption[];
+  };
+}
+
+export interface MentorDashboardResponse {
+  pendingProposalReviews: number;
+  pendingCompletionReviews: number;
+  approvedActiveTasks: number;
+  overdueTasks: number;
+  tasksRequiringReassignment: number;
+  pendingProjectReviews: number;
+  totalTeams: number;
 }
 
 export type ApiEnvelope<T> =

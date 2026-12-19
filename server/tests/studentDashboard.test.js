@@ -119,17 +119,6 @@ test('student dashboard isolates team data, computes overdue excluding completed
     const client = await pool.connect();
     try {
       await client.exec(`
-        create table projexa.official_tasks (
-          id uuid primary key default gen_random_uuid(),
-          project_id uuid references projexa.projects(id),
-          title text not null,
-          state text not null,
-          due_on date,
-          points int not null,
-          requires_evidence boolean not null default false,
-          task_owners jsonb not null default '[]'::jsonb,
-          evidence_owners jsonb not null default '[]'::jsonb
-        );
         create table projexa.meetings (
           id uuid primary key default gen_random_uuid(),
           title text not null,
@@ -169,13 +158,49 @@ test('student dashboard isolates team data, computes overdue excluding completed
     await pool.query(`update projexa.projects set state = 'approved', approved_version_id = $2 where id = $1`, [p2, v2]);
 
     const ownersS1 = JSON.stringify([{ id: s1Row.id, share: 100 }]);
-    await pool.query(
-      `insert into projexa.official_tasks(project_id, title, state, due_on, points, requires_evidence, task_owners, evidence_owners)
-       values
-         ($1, 'Completed Past Task', 'completed', '2020-01-01', 10, false, $2::jsonb, $2::jsonb),
-         ($1, 'Overdue Open Task', 'in_progress', '2020-01-01', 10, false, $2::jsonb, $2::jsonb)`,
-      [p1, ownersS1],
-    );
+    const certPayload = (title) =>
+      JSON.stringify({
+        title,
+        description: 'Task desc',
+        outcome: 'Outcome',
+        effort: '2h',
+        deliverables: 'Code',
+        evidence: 'none',
+        priority: 'normal',
+        start: '',
+        due: '2020-01-01',
+        points: 10,
+        owners: [{ id: s1Row.id, share: 100 }],
+        dependencies: [],
+      });
+
+    for (const [title, state] of [
+      ['Completed Past Task', 'completed'],
+      ['Overdue Open Task', 'in_progress'],
+    ]) {
+      const payload = certPayload(title);
+      const tp = (
+        await pool.query(
+          `insert into projexa.task_proposals(project_id, state, draft, author) values($1, 'certified', $2::jsonb, $3) returning id`,
+          [p1, payload, m1Row.id],
+        )
+      ).rows[0].id;
+      const tv = (
+        await pool.query(
+          `insert into projexa.task_versions(proposal_id, revision, body, actor) values($1, 1, $2::jsonb, $3) returning id`,
+          [tp, payload, m1Row.id],
+        )
+      ).rows[0].id;
+      await pool.query(
+        `insert into projexa.task_decisions(version_id, actor, decision, certified) values($1, $2, 'certified', $3::jsonb)`,
+        [tv, m1Row.id, payload],
+      );
+      await pool.query(
+        `insert into projexa.official_tasks(id, project_id, certification, title, state, due_on, points, requires_evidence, task_owners, evidence_owners)
+         values($1, $2, $3, $4, $5, '2020-01-01', 10, false, $6::jsonb, $6::jsonb)`,
+        [tp, p1, tv, title, state, ownersS1],
+      );
+    }
 
     const agent1 = request.agent(app);
     await agent1.post('/api/v1/auth/login').send({ email: 'student1@projexa.local', password: 'StudentDev!2026#Change' }).expect(200);

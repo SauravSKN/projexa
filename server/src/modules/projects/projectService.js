@@ -1098,15 +1098,28 @@ export function createProjectService(pool, storage = null) {
         };
         const eventType = eventMap[decision];
 
+        let activeTaskCount = 0;
+        const otTable = await db.query(
+          `select 1 from information_schema.tables where table_schema = 'projexa' and table_name = 'official_tasks'`,
+        );
+        if (otTable.rows.length > 0) {
+          const otRes = await db.query(
+            `select count(*)::int as cnt from projexa.official_tasks where project_id = $1 and state <> 'cancelled'`,
+            [project.id],
+          );
+          activeTaskCount = otRes.rows[0]?.cnt ?? 0;
+        }
+
         await db.query(
-          `insert into projexa.workflow_events(team_id, project_id, actor_id, kind, summary)
-           values($1, $2, $3, $4, $5)`,
+          `insert into projexa.workflow_events(team_id, project_id, actor_id, kind, summary, details)
+           values($1, $2, $3, $4, $5, $6::jsonb)`,
           [
             project.team_id,
             project.id,
             actor.id,
             eventType,
-            `${actor.fullName} ${decision === 'approved' ? 'approved' : decision === 'corrections' ? 'requested corrections on' : 'rejected'} project modification request.`,
+            `${actor.fullName} ${decision === 'approved' ? 'approved' : decision === 'corrections' ? 'requested corrections on' : 'rejected'} project modification request.${decision === 'approved' && activeTaskCount > 0 ? ` (${activeTaskCount} active certified task(s) remain aligned to review.)` : ''}`,
+            JSON.stringify({ modificationId: mod.id, newVersionId, activeTaskCount }),
           ],
         );
         await recordAuditEvent(db, {

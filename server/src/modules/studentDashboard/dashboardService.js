@@ -144,32 +144,57 @@ export function createStudentDashboardService(pool) {
       }
 
       // Tasks & Progress
-      let tasksSection = { available: false, total: 0, overdueCount: 0, upcoming: [] };
+      let tasksSection = {
+        available: false,
+        total: 0,
+        todoCount: 0,
+        inProgressCount: 0,
+        inReviewCount: 0,
+        correctionsCount: 0,
+        completedCount: 0,
+        pendingProposalsCount: 0,
+        overdueCount: 0,
+        upcoming: [],
+      };
       let progressSection = { available: false, team: null, individual: null };
       let scoredTasks = [];
 
       if (hasTasks && projectData && projectData.state === 'approved') {
-        const taskRes = await pool.query(
-          `select
-             ot.id,
-             ot.title,
-             ot.state::text as state,
-             ot.due_on::text as "dueOn",
-             ot.points,
-             ot.requires_evidence as "requiresEvidence",
-             coalesce(ot.task_owners, '[]'::jsonb) as "taskOwners",
-             coalesce(ot.evidence_owners, '[]'::jsonb) as "evidenceOwners",
-             ${hasEvidence
-               ? `exists(
-                    select 1 from projexa.evidence_drafts ed
-                    where ed.task_id = ot.id and ed.state = 'verified'
-                  )`
-               : 'false'} as eligible
-           from projexa.official_tasks ot
-           where ot.project_id = $1
-           order by ot.due_on asc nulls last, ot.id asc`,
-          [projectData.id],
-        );
+        const hasCompletionCols = tables.has('task_completion_reviews');
+        const hasProposalsTable = tables.has('task_proposals');
+        const [taskRes, propRes] = await Promise.all([
+          pool.query(
+            `select
+               ot.id,
+               ot.title,
+               ot.state::text as state,
+               ot.due_on::text as "dueOn",
+               ot.points,
+               ot.requires_evidence as "requiresEvidence",
+               coalesce(ot.task_owners, '[]'::jsonb) as "taskOwners",
+               coalesce(ot.evidence_owners, '[]'::jsonb) as "evidenceOwners",
+               ${hasCompletionCols ? 'ot.completion_feedback' : 'null::text'} as "completionFeedback",
+               ${hasEvidence
+                 ? `exists(
+                      select 1 from projexa.evidence_drafts ed
+                      where ed.task_id = ot.id and ed.state = 'verified'
+                    )`
+                 : 'false'} as eligible
+             from projexa.official_tasks ot
+             where ot.project_id = $1
+               and ot.state::text <> 'cancelled'
+             order by ot.due_on asc nulls last, ot.id asc`,
+            [projectData.id],
+          ),
+          hasProposalsTable
+            ? pool.query(
+                `select count(*)::int as cnt
+                 from projexa.task_proposals
+                 where project_id = $1 and state in ('draft', 'submitted', 'corrections')`,
+                [projectData.id],
+              )
+            : Promise.resolve({ rows: [{ cnt: 0 }] }),
+        ]);
 
         scoredTasks = taskRes.rows.map((r) => ({
           id: r.id,
@@ -180,6 +205,7 @@ export function createStudentDashboardService(pool) {
           requiresEvidence: Boolean(r.requiresEvidence),
           taskOwners: Array.isArray(r.taskOwners) ? r.taskOwners : [],
           evidenceOwners: Array.isArray(r.evidenceOwners) ? r.evidenceOwners : [],
+          completionFeedback: r.completionFeedback ?? null,
           eligible: Boolean(r.eligible),
           overdue: Boolean(r.dueOn && r.dueOn < institutionDate && r.state !== 'completed'),
         }));
@@ -191,6 +217,12 @@ export function createStudentDashboardService(pool) {
         tasksSection = {
           available: true,
           total: myTasks.length,
+          todoCount: myTasks.filter((t) => t.state === 'todo').length,
+          inProgressCount: myTasks.filter((t) => t.state === 'in_progress').length,
+          inReviewCount: myTasks.filter((t) => t.state === 'in_review').length,
+          correctionsCount: myTasks.filter((t) => t.state === 'in_progress' && Boolean(t.completionFeedback)).length,
+          completedCount: myTasks.filter((t) => t.state === 'completed').length,
+          pendingProposalsCount: propRes.rows[0]?.cnt ?? 0,
           overdueCount: myTasks.filter((t) => t.overdue).length,
           upcoming: myTasks
             .filter((t) => t.state !== 'completed')

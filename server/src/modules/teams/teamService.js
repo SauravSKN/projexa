@@ -1121,6 +1121,38 @@ export function createTeamService(pool) {
         const remainingIds = memRes.rows.filter((m) => m.student_id !== sId).map((m) => m.student_id);
         const isIncomplete = remainingIds.length < 2;
 
+        // Flag unfinished official tasks owned by the removed student for reassignment
+        const otCheck = await db.query(
+          `select 1 from information_schema.columns
+           where table_schema = 'projexa' and table_name = 'official_tasks' and column_name = 'needs_reassignment'`,
+        );
+        if (otCheck.rows.length > 0) {
+          const flagged = await db.query(
+            `update projexa.official_tasks ot
+             set needs_reassignment = true, updated_at = now()
+             from projexa.projects p
+             where p.id = ot.project_id
+               and p.team_id = $1
+               and ot.state in ('todo', 'in_progress', 'in_review')
+               and ot.task_owners @> jsonb_build_array(jsonb_build_object('id', $2::text))
+             returning ot.id, ot.project_id, ot.title`,
+            [team.id, sId],
+          );
+          if (flagged.rows.length > 0) {
+            await notify(db, {
+              recipientId: team.mentor_id,
+              eventType: 'TASK_REASSIGNMENT_REQUIRED',
+              category: 'task',
+              priority: 'important',
+              title: 'Tasks require reassignment',
+              message: `${flagged.rows.length} unfinished task(s) on ${team.name} were assigned to ${studentName} and need reassignment.`,
+              entityType: 'task',
+              entityId: flagged.rows[0].id,
+              href: `/mentor/tasks/${flagged.rows[0].project_id}`,
+            });
+          }
+        }
+
         await db.query(
           `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
            values($1, $2, 'MEMBER_REMOVED', $3)`,
