@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CalendarDays, ClipboardList, Eye, Flag, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChartNoAxesCombined, ClipboardList, Eye, Flag, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type {
   AdminAuditHistoryResponse,
   AdminEvidenceMonitoringResponse,
   AdminMeetingsMonitoringResponse,
   AdminMilestonesMonitoringResponse,
+  AdminProgressMonitoringResponse,
   AdminProjectsMonitoringResponse,
   AdminTasksMonitoringResponse,
   AdminTeamOverviewItem,
@@ -25,8 +26,9 @@ import {
   Select,
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
+import { OtherTeamsProgressSection } from './ProgressWorkspacePage';
 
-type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'milestones' | 'meetings' | 'unassigned' | 'incomplete' | 'audit';
+type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'milestones' | 'meetings' | 'progress' | 'unassigned' | 'incomplete' | 'audit';
 
 const ALLOCATION_LABELS: Record<string, { label: string; tone: 'neutral' | 'accent' | 'danger' | 'success' }> = {
   no_team: { label: 'No team', tone: 'neutral' },
@@ -86,6 +88,11 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
   const [meetingsData, setMeetingsData] = useState<AdminMeetingsMonitoringResponse | null>(null);
   const [meetingsLoading, setMeetingsLoading] = useState(false);
   const [meetingsError, setMeetingsError] = useState('');
+
+  // Progress monitoring
+  const [progressData, setProgressData] = useState<AdminProgressMonitoringResponse | null>(null);
+  const [progressLoading, setProgressLoading] = useState(false);
+  const [progressError, setProgressError] = useState('');
 
   const loadMonitoring = useCallback(
     (signal?: AbortSignal) => {
@@ -314,6 +321,39 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
     return () => controller.abort();
   }, [tab, loadMeetings]);
 
+  const loadProgress = useCallback(
+    (signal?: AbortSignal) => {
+      setProgressLoading(true);
+      setProgressError('');
+      const params = new URLSearchParams({
+        search,
+        mentorId,
+        department,
+        sessionId,
+        state: stateFilter,
+      });
+      api
+        .adminProgressMonitoring(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setProgressData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setProgressError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setProgressLoading(false);
+        });
+    },
+    [search, mentorId, department, sessionId, stateFilter],
+  );
+
+  useEffect(() => {
+    if (tab !== 'progress') return;
+    const controller = new AbortController();
+    loadProgress(controller.signal);
+    return () => controller.abort();
+  }, [tab, loadProgress]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -369,6 +409,10 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         <Button variant={tab === 'meetings' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('meetings')}>
           <CalendarDays size={14} aria-hidden />
           Meetings ({meetingsData?.stats.totalMeetings ?? 0})
+        </Button>
+        <Button variant={tab === 'progress' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('progress')}>
+          <ChartNoAxesCombined size={14} aria-hidden />
+          Progress ({progressData?.stats.totalTeams ?? 0})
         </Button>
         <Button
           variant={tab === 'unassigned' ? 'primary' : 'secondary'}
@@ -1123,6 +1167,91 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
                 </tbody>
               </table>
             </Card>
+          )}
+        </div>
+      )}
+
+      {tab === 'progress' && (
+        <div className="space-y-4">
+          {progressData?.stats && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {[
+                ['Total Teams', progressData.stats.totalTeams],
+                ['Complete', progressData.stats.completeTeams],
+                ['Provisional', progressData.stats.provisionalTeams],
+                ['Unavailable', progressData.stats.unavailableTeams],
+                ['Task Pts (Cert/Tot)', `${progressData.stats.totalCertifiedTaskPoints}/${progressData.stats.totalOfficialTaskPoints}`],
+                ['Evidence Pts Earned', progressData.stats.totalEarnedEvidencePoints],
+              ].map(([label, val]) => (
+                <Card key={String(label)} className="px-3 py-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)]">{label}</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--text-ink)]">{val}</p>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {progressError ? (
+            <ErrorState message={progressError} onRetry={() => loadProgress()} />
+          ) : progressLoading && !progressData ? (
+            <LoadingState label="Loading institutional progress..." />
+          ) : !progressData || progressData.items.length === 0 ? (
+            <EmptyState
+              title="No team progress records found"
+              description="Authoritative 40/40/20 team progress appears here for read-only oversight."
+            />
+          ) : (
+            <>
+              <Card className="overflow-x-auto p-0">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                    <tr>
+                      <th className="px-4 py-3">Team &amp; Project</th>
+                      <th className="px-4 py-3">Mentor &amp; Session</th>
+                      <th className="px-4 py-3">Tasks (40%)</th>
+                      <th className="px-4 py-3">Evidence (40%)</th>
+                      <th className="px-4 py-3">Attendance (20%)</th>
+                      <th className="px-4 py-3">Overall</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-warm)]">
+                    {progressData.items.map((p) => (
+                      <tr key={p.teamId}>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-[var(--text-ink)]">{p.teamName}</div>
+                          <div className="text-xs text-[var(--text-muted)]">{p.projectTitle ?? 'Project pending'}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-[var(--text-ink)]">{p.mentorName}</div>
+                          <div className="text-xs text-[var(--text-muted)]">
+                            {p.department} · {p.sessionLabel}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-xs tabular-nums">
+                          {p.taskPercent != null ? `${p.taskPercent}%` : 'N/A'} ({p.taskEarned}/{p.taskPossible})
+                        </td>
+                        <td className="px-4 py-3 text-xs tabular-nums">
+                          {p.evidencePercent != null ? `${p.evidencePercent}%` : 'N/A'} ({p.evidenceEarned}/{p.evidencePossible})
+                        </td>
+                        <td className="px-4 py-3 text-xs tabular-nums">
+                          {p.attendancePercent != null ? `${p.attendancePercent}%` : 'N/A'} ({p.presentCount}P/{p.absentCount}A)
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge tone={p.calculationState === 'complete' ? 'success' : p.calculationState === 'provisional' ? 'accent' : 'neutral'}>
+                            {p.overallPercent != null
+                              ? `${p.overallPercent}%`
+                              : p.calculationState === 'provisional'
+                                ? `${p.partialEarned ?? 0}/${p.assessableWeight}`
+                                : 'N/A'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+              <OtherTeamsProgressSection items={progressData.otherTeamsProgress} />
+            </>
           )}
         </div>
       )}

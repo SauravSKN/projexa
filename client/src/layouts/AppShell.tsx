@@ -51,7 +51,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Milestones', to: '/mentor/milestones', icon: Flag },
     { label: 'Review Inbox', to: '/mentor/reviews', icon: ClipboardCheck },
     { label: 'Meetings & Attendance', to: '/mentor/meetings', icon: CalendarDays },
-    { label: 'Evaluation & Reports', to: '/mentor/evaluation', icon: ChartNoAxesCombined },
+    { label: 'Progress & Evaluation', to: '/mentor/progress', icon: ChartNoAxesCombined },
   ],
   admin: [
     { label: 'Overview', to: '/admin/home', icon: Home },

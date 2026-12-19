@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { ProgressScore, StudentDashboardResponse, StudentStage } from '../../../packages/contracts';
+import { OtherTeamsProgressSection } from './ProgressWorkspacePage';
 import {
   Badge,
   Button,
@@ -530,6 +531,8 @@ export function StudentDashboardPage() {
           )}
         </Card>
       </div>
+
+      {data.otherTeamsProgress && <OtherTeamsProgressSection items={data.otherTeamsProgress} />}
     </div>
   );
 }

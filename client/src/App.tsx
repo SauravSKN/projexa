@@ -16,6 +16,7 @@ import { MentorTeamsPage } from './pages/MentorTeamsPage';
 import { MilestoneWorkspacePage } from './pages/MilestoneWorkspacePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { ProgressWorkspacePage } from './pages/ProgressWorkspacePage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
@@ -63,7 +64,7 @@ export function App() {
             <Route path="milestones/:projectId" element={<MilestoneWorkspacePage role="student" />} />
             <Route path="meetings" element={<MeetingsWorkspacePage role="student" />} />
             <Route path="schedule" element={<MeetingsWorkspacePage role="student" />} />
-            <Route path="progress" element={<WorkspacePlaceholderPage title="Progress & Reports" description="Provisional 40/40/20 evaluation and student reports." />} />
+            <Route path="progress" element={<ProgressWorkspacePage role="student" />} />
             <Route path="profile" element={<StudentProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>
@@ -88,7 +89,8 @@ export function App() {
             <Route path="reviews" element={<MentorReviewInboxPage />} />
             <Route path="meetings" element={<MeetingsWorkspacePage role="mentor" />} />
             <Route path="schedule" element={<MeetingsWorkspacePage role="mentor" />} />
-            <Route path="evaluation" element={<WorkspacePlaceholderPage title="Evaluation & Reports" description="Provisional progress analytics and mentor-scoped exports." />} />
+            <Route path="progress" element={<ProgressWorkspacePage role="mentor" />} />
+            <Route path="evaluation" element={<ProgressWorkspacePage role="mentor" />} />
             <Route path="profile" element={<AccountProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />
           </Route>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, Clock, FolderOpen, UsersRound } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChartNoAxesCombined, CheckCircle2, ClipboardCheck, ClipboardList, Clock, FolderOpen, UsersRound } from 'lucide-react';
 import type { MentorDashboardResponse } from '../../../packages/contracts';
-import { Card, ErrorState, LoadingState } from '../components/ui';
+import { Badge, Card, ErrorState, LoadingState } from '../components/ui';
+import { OtherTeamsProgressSection } from './ProgressWorkspacePage';
 import { api, messageFor } from '../services/api';
 
 export function MentorDashboardPage() {
@@ -186,6 +187,46 @@ export function MentorDashboardPage() {
           );
         })}
       </div>
+
+      {data.assignedTeamsProgress && data.assignedTeamsProgress.length > 0 && (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--ink)]">
+              <ChartNoAxesCombined className="h-4 w-4 text-[var(--accent)]" /> Assigned Teams Progress
+            </h2>
+            <Link to="/mentor/progress" className="text-xs font-medium text-[var(--accent)] hover:underline">
+              Open Progress Workspace
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {data.assignedTeamsProgress.map((t) => (
+              <div key={t.teamId} className="rounded-xl border border-[#E5DDD5] bg-[#FFFEFA] p-3 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-[var(--ink)]">{t.teamName}</p>
+                    <p className="text-xs text-[var(--muted)]">{t.projectTitle ?? 'Project pending'}</p>
+                  </div>
+                  <Badge tone={t.calculationState === 'complete' ? 'success' : 'accent'}>
+                    {t.overallPercent != null
+                      ? `${t.overallPercent}%`
+                      : t.calculationState === 'provisional'
+                        ? `${t.partialEarned ?? 0}/${t.assessableWeight}`
+                        : 'N/A'}
+                  </Badge>
+                </div>
+                <p className="mt-2 text-xs text-[var(--muted)] tabular-nums">
+                  T: {t.taskPercent != null ? `${t.taskPercent}%` : 'N/A'} · E:{' '}
+                  {t.evidencePercent != null ? `${t.evidencePercent}%` : 'N/A'} · A:{' '}
+                  {t.attendancePercent != null ? `${t.attendancePercent}%` : 'N/A'}
+                  {t.attentionCount > 0 ? ` · ${t.attentionCount} attention` : ''}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {data.otherTeamsProgress && <OtherTeamsProgressSection items={data.otherTeamsProgress} />}
     </div>
   );
 }

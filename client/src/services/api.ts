@@ -5,10 +5,12 @@ import type {
   AdminEvidenceMonitoringResponse,
   AdminMeetingsMonitoringResponse,
   AdminMilestonesMonitoringResponse,
+  AdminProgressMonitoringResponse,
   AdminProjectsMonitoringResponse,
   AdminTasksMonitoringResponse,
   AdminTeamsMonitoringResponse,
   AuditEvent,
+  AuthoritativeProgressResult,
   DirectoryListResponse,
   DirectoryStudentItem,
   EvidenceItem,
@@ -26,7 +28,11 @@ import type {
   MilestoneWorkspace,
   NewAccountInput,
   NotificationsResponse,
+  OtherTeamProgressItem,
   Profile,
+  ProgressSnapshotItem,
+  ProgressTaskDetailRow,
+  ProgressWorkspace,
   ProjectDetail,
   ProposalContent,
   ProvisionedAccount,
@@ -341,4 +347,18 @@ export const api = {
     `/api/v1/meetings/${meetingId}/attachments/${attachmentId}${preview ? '?preview=true' : ''}`,
   adminMeetingsMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
     request<AdminMeetingsMonitoringResponse>(`/admin/meetings?${params.toString()}`, { signal }),
+  progressWorkspace: (params?: URLSearchParams, signal?: AbortSignal) =>
+    request<ProgressWorkspace>(`/progress${params?.toString() ? `?${params.toString()}` : ''}`, { signal }),
+  progressMemberDetail: (teamId: string, studentId: string, signal?: AbortSignal) =>
+    request<{
+      studentId: string;
+      name: string;
+      progress: AuthoritativeProgressResult;
+      tasks: ProgressTaskDetailRow[];
+      history: ProgressSnapshotItem[];
+    }>(`/progress/teams/${teamId}/students/${studentId}`, { signal }),
+  otherTeamsProgress: (signal?: AbortSignal) =>
+    request<OtherTeamProgressItem[]>('/progress/other-teams', { signal }),
+  adminProgressMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminProgressMonitoringResponse>(`/admin/progress?${params.toString()}`, { signal }),
 };
