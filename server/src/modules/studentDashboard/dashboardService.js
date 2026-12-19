@@ -1,5 +1,6 @@
 import { requireStudent } from '../accounts/authorization.js';
 import { PROVISIONAL_POLICY, percent, score } from '../progress/calculation.js';
+import { createProgressService } from '../progress/progressService.js';
 
 async function existingTables(pool) {
   const res = await pool.query(`
@@ -342,7 +343,84 @@ export function createStudentDashboardService(pool) {
         };
       }
 
-      if (hasTasks && projectData && projectData.state === 'approved') {
+      let otherTeamsProgress = [];
+      if (hasTasks && tables.has('progress_snapshots')) {
+        try {
+          const pSvc = createProgressService(pool);
+          const pWs = await pSvc.getWorkspace(actor);
+          otherTeamsProgress = pWs.otherTeamsProgress ?? [];
+          const toLegacyScore = (res) => {
+            if (!res) return null;
+            const mapComp = (c, isAtt = false) => ({
+              earned: c.earned,
+              possible: c.possible,
+              missing: isAtt ? res.counts.unrecordedMeetings : 0,
+              eligible: isAtt ? c.possible + res.counts.unrecordedMeetings : c.possible,
+              status: c.available ? 'available' : 'unavailable',
+              complete: c.available,
+              percent: c.percent,
+              weight: c.weight,
+              contribution: c.weightedEarned,
+            });
+            return {
+              components: {
+                task: mapComp(res.components.task),
+                evidence: mapComp(res.components.evidence),
+                attendance: mapComp(res.components.attendance, true),
+              },
+              overall: res.overallPercent,
+              partial: res.assessableWeight > 0 && res.assessableWeight < 100 ? res.earnedAvailablePoints : null,
+              coveredWeight: res.assessableWeight,
+              status: res.calculationState === 'complete' ? 'complete' : res.calculationState === 'provisional' ? 'partial' : 'unavailable',
+              provisional: true,
+              outstanding: Math.max(0, res.components.task.possible - res.components.task.earned),
+              pendingCorrections: res.counts.pendingCorrections,
+              excused: 0,
+              counts: {
+                task: {
+                  total: res.counts.assignedTasks,
+                  completed: res.counts.certifiedTasks,
+                  points: res.components.task.possible,
+                  completedPoints: res.components.task.earned,
+                },
+                evidence: {
+                  required: res.counts.assignedTasks,
+                  verified: res.counts.certifiedTasks,
+                  points: res.components.evidence.possible,
+                  verifiedPoints: res.components.evidence.earned,
+                },
+                attendance: {
+                  present: res.counts.presentMeetings,
+                  absent: res.counts.absentMeetings,
+                  excused: 0,
+                  includedExcused: 0,
+                  notRecorded: res.counts.unrecordedMeetings,
+                  eligible: res.counts.presentMeetings + res.counts.absentMeetings + res.counts.unrecordedMeetings,
+                  recorded: res.counts.presentMeetings + res.counts.absentMeetings,
+                  completeness:
+                    res.counts.presentMeetings + res.counts.absentMeetings + res.counts.unrecordedMeetings > 0
+                      ? percent(
+                          res.counts.presentMeetings + res.counts.absentMeetings,
+                          res.counts.presentMeetings + res.counts.absentMeetings + res.counts.unrecordedMeetings,
+                        )
+                      : null,
+                },
+              },
+            };
+          };
+          if (projectData && projectData.state === 'approved' && pWs.teamDetail && pWs.individual) {
+            progressSection = {
+              available: true,
+              team: toLegacyScore(pWs.teamDetail.teamProgress),
+              individual: toLegacyScore(pWs.individual),
+            };
+          }
+        } catch {
+          // Fallback to legacy scoring if foundation schema
+        }
+      }
+
+      if (!progressSection.available && hasTasks && projectData && projectData.state === 'approved') {
         progressSection = {
           available: true,
           team: score(scoredTasks, teamAttendanceRows, PROVISIONAL_POLICY, null),
@@ -467,6 +545,7 @@ export function createStudentDashboardService(pool) {
         },
         milestone: milestoneSection,
         meetings: meetingsSection,
+        otherTeamsProgress,
         activity: activitySection,
       };
     },

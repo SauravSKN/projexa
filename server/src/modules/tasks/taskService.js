@@ -2,6 +2,7 @@ import { requireAdmin, requireMentor } from '../accounts/authorization.js';
 import { ApiError, uuidParam } from '../accounts/validation.js';
 import { recordAuditEvent } from '../audit/auditHelper.js';
 import { notifyMany } from '../notifications/notificationService.js';
+import { createProgressService } from '../progress/progressService.js';
 import {
   TASK_STAGES,
   cleanString,
@@ -420,7 +421,15 @@ export function createTaskService(pool) {
             from projexa.attendance_inputs ai join projexa.teams t on t.id = ai.team_id where t.mentor_id = $1 and ai.eligible_record = true) as "teamAttendancePercent"`,
         [actor.id],
       );
-      return res.rows[0];
+      const progressService = createProgressService(pool);
+      const summaries = await progressService.getMentorDashboardSummaries(actor.id).catch(() => ({
+        assignedTeamsProgress: [],
+        otherTeamsProgress: [],
+      }));
+      return {
+        ...res.rows[0],
+        ...summaries,
+      };
     },
 
     async getWorkspace(actor, projectId) {
