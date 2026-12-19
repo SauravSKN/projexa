@@ -3,6 +3,7 @@ import type {
   AcademicSessionOption,
   AdminAuditHistoryResponse,
   AdminEvidenceMonitoringResponse,
+  AdminMilestonesMonitoringResponse,
   AdminProjectsMonitoringResponse,
   AdminTasksMonitoringResponse,
   AdminTeamsMonitoringResponse,
@@ -19,6 +20,8 @@ import type {
   MentorDashboardResponse,
   MentorProjectsResponse,
   MentorTeamDetail,
+  MilestoneProjectSummary,
+  MilestoneWorkspace,
   NewAccountInput,
   NotificationsResponse,
   Profile,
@@ -305,4 +308,11 @@ export const api = {
     `/api/v1/evidence/${evidenceId}/files/${fileId}${preview ? '?preview=true' : ''}`,
   adminEvidenceMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
     request<AdminEvidenceMonitoringResponse>(`/admin/evidence?${params.toString()}`, { signal }),
+  milestoneProjects: (signal?: AbortSignal) => request<MilestoneProjectSummary[]>('/milestones', { signal }),
+  milestoneWorkspace: (projectId: string, signal?: AbortSignal) =>
+    request<MilestoneWorkspace>(`/milestones/${projectId}`, { signal }),
+  milestoneAction: (projectId: string, body: Record<string, unknown>) =>
+    request<Record<string, unknown> | null>(`/milestones/${projectId}/actions`, { method: 'POST', body }),
+  adminMilestonesMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminMilestonesMonitoringResponse>(`/admin/milestones?${params.toString()}`, { signal }),
 };

@@ -22,6 +22,7 @@
 - Enforce authorization server-side from database state; enforce exact `Origin` and `application/json` on mutating requests.
 - Keep audit events append-only.
 - Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` before committing changes.
+- **Reduced Browser Testing Policy:** Comprehensive automated browser E2E workflows, all-7-viewport checks, full responsive/cross-browser/accessibility sweeps, and detailed visual regression are deferred to **Phase 07 — Testing and Refinement** (preserve existing browser scripts for reuse). For UI phases, perform at most a lightweight smoke check (`1366 × 768` and `390 × 844`) where practical; if blocked or slow, report the limitation (`DEFERRED TO PHASE 07` / `PARTIALLY VERIFIED`) and provide manual testing instructions. Never skip backend authorization, migration, runtime/health, or production build verification.
 
 ## 4. Permanent Coding-Agent Working Instructions
 

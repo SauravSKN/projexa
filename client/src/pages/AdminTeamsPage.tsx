@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ClipboardList, Eye, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
+import { AlertTriangle, ClipboardList, Eye, Flag, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type {
   AdminAuditHistoryResponse,
   AdminEvidenceMonitoringResponse,
+  AdminMilestonesMonitoringResponse,
   AdminProjectsMonitoringResponse,
   AdminTasksMonitoringResponse,
   AdminTeamOverviewItem,
@@ -24,7 +25,7 @@ import {
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
 
-type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'unassigned' | 'incomplete' | 'audit';
+type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'milestones' | 'unassigned' | 'incomplete' | 'audit';
 
 const ALLOCATION_LABELS: Record<string, { label: string; tone: 'neutral' | 'accent' | 'danger' | 'success' }> = {
   no_team: { label: 'No team', tone: 'neutral' },
@@ -74,6 +75,11 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [evidenceError, setEvidenceError] = useState('');
   const [selectedEvidence, setSelectedEvidence] = useState<EvidenceItem | null>(null);
+
+  // Milestones monitoring
+  const [milestonesData, setMilestonesData] = useState<AdminMilestonesMonitoringResponse | null>(null);
+  const [milestonesLoading, setMilestonesLoading] = useState(false);
+  const [milestonesError, setMilestonesError] = useState('');
 
   const loadMonitoring = useCallback(
     (signal?: AbortSignal) => {
@@ -236,6 +242,39 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
     return () => controller.abort();
   }, [tab, loadEvidence]);
 
+  const loadMilestones = useCallback(
+    (signal?: AbortSignal) => {
+      setMilestonesLoading(true);
+      setMilestonesError('');
+      const params = new URLSearchParams({
+        search,
+        mentorId,
+        department,
+        sessionId,
+        state: stateFilter,
+      });
+      api
+        .adminMilestonesMonitoring(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setMilestonesData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setMilestonesError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setMilestonesLoading(false);
+        });
+    },
+    [search, mentorId, department, sessionId, stateFilter],
+  );
+
+  useEffect(() => {
+    if (tab !== 'milestones') return;
+    const controller = new AbortController();
+    loadMilestones(controller.signal);
+    return () => controller.abort();
+  }, [tab, loadMilestones]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -283,6 +322,10 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         <Button variant={tab === 'evidence' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('evidence')}>
           <ShieldCheck size={14} aria-hidden />
           Evidence ({evidenceData?.stats.submitted ?? 0})
+        </Button>
+        <Button variant={tab === 'milestones' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('milestones')}>
+          <Flag size={14} aria-hidden />
+          Milestones ({milestonesData?.stats.totalMilestones ?? 0})
         </Button>
         <Button
           variant={tab === 'unassigned' ? 'primary' : 'secondary'}
@@ -864,6 +907,95 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
               </div>
             )}
           </Modal>
+        </div>
+      )}
+
+      {tab === 'milestones' && (
+        <div className="space-y-4">
+          {milestonesData?.stats && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {[
+                ['Total Milestones', milestonesData.stats.totalMilestones],
+                ['Upcoming', milestonesData.stats.upcoming],
+                ['In Progress', milestonesData.stats.inProgress],
+                ['Completed', milestonesData.stats.completed],
+                ['Pending Completion', milestonesData.stats.pendingCompletionReviews],
+                ['Overdue', milestonesData.stats.overdue],
+                ['Blocked', milestonesData.stats.blocked],
+                ['Pending Proposals', milestonesData.stats.pendingProposals],
+                ['Pending Extensions', milestonesData.stats.pendingExtensions],
+                ['Needs Reassessment', milestonesData.stats.needsReassessment],
+              ].map(([label, val]) => (
+                <Card key={String(label)} className="px-3 py-2.5">
+                  <p className="text-[11px] text-[var(--text-muted)]">{label}</p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums text-[var(--text-ink)]">{val}</p>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {milestonesError ? (
+            <ErrorState message={milestonesError} onRetry={() => loadMilestones()} />
+          ) : milestonesLoading && !milestonesData ? (
+            <LoadingState label="Loading institutional milestones..." />
+          ) : !milestonesData || milestonesData.items.length === 0 ? (
+            <EmptyState title="No official milestones found" description="Approved project milestones appear here for read-only oversight." />
+          ) : (
+            <Card className="overflow-x-auto p-0">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Milestone</th>
+                    <th className="px-4 py-3">Project &amp; Mentor</th>
+                    <th className="px-4 py-3">Schedule</th>
+                    <th className="px-4 py-3">Progress</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Roadmap</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-warm)]">
+                  {milestonesData.items.map((ms) => (
+                    <tr key={ms.id}>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[var(--text-ink)]">{ms.title}</div>
+                        <div className="text-xs text-[var(--text-muted)]">
+                          {ms.taskCount} task(s) · {ms.certifiedPoints}/{ms.totalPoints} pts
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
+                        <div>{ms.projectCode} · {ms.teamName}</div>
+                        <div>{ms.mentorName} · {ms.department}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs tabular-nums text-[var(--text-muted)]">
+                        {ms.startsOn || 'Open'} → {ms.dueOn || 'No deadline'}
+                      </td>
+                      <td className="px-4 py-3 text-xs font-semibold tabular-nums">
+                        {ms.progressPercent === null ? 'Not Yet Planned' : `${ms.progressPercent}%`}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          <Badge tone={ms.state === 'completed' ? 'success' : ms.state === 'in_review' ? 'accent' : 'neutral'}>
+                            {ms.state}
+                          </Badge>
+                          {ms.overdue && <Badge tone="danger">Overdue</Badge>}
+                          {ms.blocked && <Badge tone="danger">Blocked</Badge>}
+                          {ms.needsReassessment && <Badge tone="danger">Reassess</Badge>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          to={`/admin/milestones/${ms.projectId}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-warm)] px-2.5 py-1.5 text-xs font-semibold hover:bg-[var(--bg-canvas)]"
+                        >
+                          <Eye size={14} aria-hidden /> Open Roadmap
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
         </div>
       )}
 

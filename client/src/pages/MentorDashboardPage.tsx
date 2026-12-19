@@ -92,6 +92,30 @@ export function MentorDashboardPage() {
       icon: Clock,
     },
     {
+      label: 'Pending Milestone Proposals',
+      value: (data.pendingMilestoneProposals ?? 0) + (data.pendingMilestoneModifications ?? 0),
+      to: '/mentor/milestones',
+      icon: ClipboardList,
+    },
+    {
+      label: 'Pending Milestone Completions',
+      value: data.pendingMilestoneCompletions ?? 0,
+      to: '/mentor/milestones',
+      icon: ClipboardCheck,
+    },
+    {
+      label: 'Pending Deadline Extensions',
+      value: data.pendingMilestoneExtensions ?? 0,
+      to: '/mentor/milestones',
+      icon: Clock,
+    },
+    {
+      label: 'Active / Overdue Milestones',
+      value: `${data.activeMilestones ?? 0} / ${data.overdueMilestones ?? 0}`,
+      to: '/mentor/milestones',
+      icon: AlertTriangle,
+    },
+    {
       label: 'Pending Project Reviews',
       value: data.pendingProjectReviews,
       to: '/mentor/reviews',

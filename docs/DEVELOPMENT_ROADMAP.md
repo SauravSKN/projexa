@@ -13,12 +13,19 @@
 | **Phase 03.3.3** | Shared Application Layout, Profile Sign-Out Placement (`AccountProfilePage`, `AppShell` viewport-constrained flex), and Optional Profile Picture (8-section 100% completion) | Completed (`72d14d7`) |
 | **Phase 03.4** | Complete Project Proposal & Management Ecosystem (`0008_projects_and_proposals.sql`, drafts, similarity, private attachments, mentor review/approval/corrections, immutable versions, modifications, membership safeguards, Admin monitoring) | Completed (`c9aedd3`) |
 | **Phase 03.5 / 03.5.1** | Student-Proposed Task, Approved To-Do & Completion Workflow (`0009`–`0010` migrations, proposal authority, mentor 4-action review incl. Modify & Approve, derived My To-Do, private checklist separation, completion submission & certification, Mentor Dashboard, Admin read-only monitoring) | Completed (`698ff06`) |
-| **Phase 03.6** | Complete Evidence & Deliverables Ecosystem — Option C (`0011` migration, individual & collaborative evidence, private file storage & HTTPS links, Personal/Team libraries, Mentor verification, Option C completion selection, invalidation & Admin monitoring) | **Completed (Current)** |
+| **Phase 03.6** | Complete Evidence & Deliverables Ecosystem — Option C (`0011` migration, individual & collaborative evidence, private file storage & HTTPS links, Personal/Team libraries, Mentor verification, Option C completion selection, invalidation & Admin monitoring) | Completed (`33b0b98`, `caf7f4e`) |
+| **Phase 03.7** | Complete Milestones & Planning Ecosystem — Option C (`0012` migration, combined student proposals & mentor-created milestones, 4-action mentor review incl. Modify & Approve, task linking & dependency cycle checks, weighted task-point progress, Team Leader completion submission & mentor review, reopening, extensions, Phase 03.6 evidence reopening regression fix & Admin monitoring) | **Completed (Current)** |
 | **Phase 04+** | Project Proposals, Tasks & Kanban, Evidence, Milestones, Meetings, Analytics, Reports & Closure | Pending |
 | **Phase 04** | Mentor-Led Consent-Based Team Formation, Invitations, Leadership, and Responsibilities | Pending |
 | **Phase 05** | Project Proposals, Immutable Versions, Reviews, Modifications, and Private Documents | Pending |
 | **Phase 06** | Tasks, Mentor Certification, Kanban Board, Dependencies, and Versioned Evidence | Pending |
-| **Phase 07** | Milestones, Meetings, Collaborative Journals, Calendar, and Attendance | Pending |
+| **Phase 07** | Testing, Refinement, Exhaustive Browser E2E, 7-Viewport Responsive & Accessibility Verification | Pending |
 | **Phase 08** | Provisional 40/40/20 Progress Evaluation, Operational Analytics, and Reports (PDF/XLSX/CSV) | Pending |
 | **Phase 09** | Final Submission, Viva, Mentor Sign-Off, Admin Closure & Archival, Notifications | Pending |
 | **Phase 10** | Hardening, Hosted Supabase Verification, E2E Regression & Release Readiness | Pending |
+
+## Testing Strategy (Updated Effective Phase 03.7)
+
+- **Mandatory per phase:** `npm run lint`, `npm run typecheck`, `npm test` (backend auth, business logic, migrations, regression), `npm run build`, and runtime startup + `/api/v1/health` verification.
+- **Reduced UI smoke testing:** Lightweight browser smoke check (`1366 × 768` desktop, `390 × 844` mobile) where practical, plus verified manual testing instructions and demo credentials.
+- **Deferred to Phase 07:** Exhaustive browser E2E workflows, all 7 viewport sizes, cross-browser compatibility, comprehensive accessibility sweeps, and cross-module browser regression (existing browser test scripts preserved).
