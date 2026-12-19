@@ -290,6 +290,7 @@ export interface StudentDashboardResponse {
       percent: number | null;
     } | null;
   };
+  otherTeamsProgress?: OtherTeamProgressItem[];
   activity: {
     available: boolean;
     items: DashboardActivityItem[];
@@ -1097,6 +1098,21 @@ export interface MentorDashboardResponse {
   pendingAttendanceCorrections?: number;
   recentCompletedMeetings?: number;
   teamAttendancePercent?: number | null;
+  assignedTeamsProgress?: Array<{
+    teamId: string;
+    teamName: string;
+    projectTitle: string | null;
+    stage: StudentStage;
+    overallPercent: number | null;
+    partialEarned: number | null;
+    assessableWeight: number;
+    calculationState: 'complete' | 'provisional' | 'unavailable';
+    taskPercent: number | null;
+    evidencePercent: number | null;
+    attendancePercent: number | null;
+    attentionCount: number;
+  }>;
+  otherTeamsProgress?: OtherTeamProgressItem[];
 }
 
 export const EVIDENCE_CATEGORIES = [
@@ -1713,6 +1729,188 @@ export interface AdminMeetingsMonitoringResponse {
     attendancePending: boolean;
     teamAttendancePercent: number | null;
   }>;
+  total: number;
+  page: number;
+  pageSize: number;
+  hasNext: boolean;
+  facets: {
+    mentors: Array<{ id: string; fullName: string }>;
+    departments: string[];
+    sessions: AcademicSessionOption[];
+  };
+}
+
+export interface ProgressCalculationComponent {
+  earned: number;
+  possible: number;
+  percent: number | null;
+  weight: number;
+  weightedEarned: number | null;
+  available: boolean;
+}
+
+export interface AuthoritativeProgressResult {
+  calculationVersion: string;
+  calculatedAt: string;
+  overallPercent: number | null;
+  calculationState: 'complete' | 'provisional' | 'unavailable';
+  earnedAvailablePoints: number;
+  assessableWeight: number;
+  missingComponents: Array<'task' | 'evidence' | 'attendance'>;
+  components: {
+    task: ProgressCalculationComponent;
+    evidence: ProgressCalculationComponent;
+    attendance: ProgressCalculationComponent;
+  };
+  counts: {
+    assignedTasks: number;
+    certifiedTasks: number;
+    unapprovedProposals: number;
+    pendingTaskReviews: number;
+    overdueTasks: number;
+    unresolvedReassignments: number;
+    pendingEvidence: number;
+    reverificationEvidence: number;
+    presentMeetings: number;
+    absentMeetings: number;
+    unrecordedMeetings: number;
+    pendingCorrections: number;
+  };
+  provisionalNotice: string;
+}
+
+export interface OtherTeamProgressItem {
+  teamId: string;
+  teamName: string;
+  projectTitle: string | null;
+  overallPercent: number | null;
+  partialEarned: number | null;
+  assessableWeight: number;
+  calculationState: 'complete' | 'provisional' | 'unavailable';
+}
+
+export interface TeammateProgressSummary {
+  studentId: string;
+  name: string;
+  responsibilities: string[];
+  overallPercent: number | null;
+  partialEarned: number | null;
+  assessableWeight: number;
+  calculationState: 'complete' | 'provisional' | 'unavailable';
+  taskPercent: number | null;
+  evidencePercent: number | null;
+  attendancePercent: number | null;
+  assignedTasks: number;
+  certifiedTasks: number;
+  allocatedPoints: number;
+  earnedTaskPoints: number;
+  earnedEvidencePoints: number;
+  attentionReasons?: string[];
+}
+
+export interface ProgressSnapshotItem {
+  id: string;
+  scope: 'individual' | 'team';
+  studentId: string | null;
+  calculationVersion: string;
+  triggerEvent: string;
+  overallPercent: number | null;
+  partialEarned: number | null;
+  assessableWeight: number;
+  calculationState: 'complete' | 'provisional' | 'unavailable';
+  taskPercent: number | null;
+  evidencePercent: number | null;
+  attendancePercent: number | null;
+  recordedAt: string;
+}
+
+export interface ProgressTaskDetailRow {
+  taskId: string;
+  title: string;
+  state: OfficialTaskState;
+  points: number;
+  contributionShare: number;
+  allocatedPoints: number;
+  earnedTaskPoints: number;
+  earnedEvidencePoints: number;
+  certified: boolean;
+  evidenceEligible: boolean;
+  dueOn: string | null;
+  overdue: boolean;
+  needsReassignment: boolean;
+}
+
+export interface ProgressWorkspaceTeamDetail {
+  teamId: string;
+  teamName: string;
+  sessionLabel: string;
+  department: string;
+  mentorName: string;
+  projectId: string | null;
+  projectTitle: string | null;
+  stage: StudentStage;
+  milestoneSummary: {
+    total: number;
+    completed: number;
+    currentTitle: string | null;
+    currentProgressPercent: number | null;
+  };
+  teamProgress: AuthoritativeProgressResult;
+  teammates: TeammateProgressSummary[];
+  teamHistory: ProgressSnapshotItem[];
+  taskDetails?: ProgressTaskDetailRow[];
+}
+
+export interface ProgressWorkspace {
+  role: Role;
+  actor: string;
+  calculationVersion: string;
+  weights: { task: number; evidence: number; attendance: number };
+  individual: AuthoritativeProgressResult | null;
+  individualHistory: ProgressSnapshotItem[];
+  individualTasks: ProgressTaskDetailRow[];
+  teamDetail: ProgressWorkspaceTeamDetail | null;
+  assignedTeams: ProgressWorkspaceTeamDetail[];
+  otherTeamsProgress: OtherTeamProgressItem[];
+}
+
+export interface AdminProgressMonitoringResponse {
+  calculationVersion: string;
+  stats: {
+    totalTeams: number;
+    completeTeams: number;
+    provisionalTeams: number;
+    unavailableTeams: number;
+    totalOfficialTaskPoints: number;
+    totalCertifiedTaskPoints: number;
+    totalEarnedEvidencePoints: number;
+    totalPresentRecords: number;
+    totalAbsentRecords: number;
+  };
+  items: Array<{
+    teamId: string;
+    teamName: string;
+    projectId: string | null;
+    projectTitle: string | null;
+    mentorName: string;
+    department: string;
+    sessionLabel: string;
+    stage: StudentStage;
+    overallPercent: number | null;
+    partialEarned: number | null;
+    assessableWeight: number;
+    calculationState: 'complete' | 'provisional' | 'unavailable';
+    taskPercent: number | null;
+    evidencePercent: number | null;
+    attendancePercent: number | null;
+    taskEarned: number;
+    taskPossible: number;
+    evidenceEarned: number;
+    evidencePossible: number;
+    presentCount: number;
+    absentCount: number;
+  }>;
+  otherTeamsProgress: OtherTeamProgressItem[];
   total: number;
   page: number;
   pageSize: number;

@@ -25,6 +25,8 @@ import { milestoneRoutes } from './modules/milestones/milestoneRoutes.js';
 import { createMilestoneService } from './modules/milestones/milestoneService.js';
 import { meetingRoutes } from './modules/meetings/meetingRoutes.js';
 import { createMeetingService } from './modules/meetings/meetingService.js';
+import { progressRoutes } from './modules/progress/progressRoutes.js';
+import { createProgressService } from './modules/progress/progressService.js';
 
 export function createApp({ pool, identity, config, storage = null }) {
   const app = express();
@@ -129,6 +131,9 @@ export function createApp({ pool, identity, config, storage = null }) {
 
   const meetingService = createMeetingService(pool, storage);
   app.use('/api/v1', meetingRoutes(meetingService, access, evPolicy));
+
+  const progressService = createProgressService(pool);
+  app.use('/api/v1', progressRoutes(progressService, access));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 
