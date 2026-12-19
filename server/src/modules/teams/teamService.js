@@ -2,6 +2,7 @@ import { requireMentor, requireStudent } from '../accounts/authorization.js';
 import { ApiError, field, uuidParam } from '../accounts/validation.js';
 import { recordAuditEvent } from '../audit/auditHelper.js';
 import { notify, notifyMany } from '../notifications/notificationService.js';
+import { createMentorMonitoringService } from './mentorMonitoringService.js';
 
 export const RESPONSIBILITY_TAGS = [
   'Frontend Development',
@@ -353,7 +354,15 @@ export function createTeamService(pool) {
          order by (t.state = 'forming') desc, t.updated_at desc`,
         [actor.id],
       );
-      return Promise.all(res.rows.map((row) => buildMentorTeamView(pool, row)));
+      const monitoring = createMentorMonitoringService(pool);
+      const [views, summariesMap] = await Promise.all([
+        Promise.all(res.rows.map((row) => buildMentorTeamView(pool, row))),
+        monitoring.loadTeamSummariesMap(actor.id, res.rows.map((r) => r.id)),
+      ]);
+      return views.map((v) => ({
+        ...v,
+        monitoring: summariesMap.get(v.id) ?? null,
+      }));
     },
 
     async createDraftTeam(actor, body = {}) {

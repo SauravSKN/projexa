@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, ClipboardCheck, Download, Eye, History, MessageSquareWarning, XCircle } from 'lucide-react';
 import type { MentorProjectsResponse, ProjectDetail, ProjectVersionItem } from '../../../packages/contracts';
 import {
@@ -26,12 +27,18 @@ const STATE_BADGE: Record<string, { label: string; tone: 'neutral' | 'accent' | 
 };
 
 export function MentorReviewInboxPage() {
+  const [searchParams] = useSearchParams();
   const [data, setData] = useState<MentorProjectsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [flash, setFlash] = useState('');
   const [search, setSearch] = useState('');
-  const [stateFilter, setStateFilter] = useState('');
+  const [stateFilter, setStateFilter] = useState(() => {
+    const f = searchParams.get('filter');
+    if (f === 'proposals') return 'awaiting_review';
+    if (f === 'modifications') return 'approved';
+    return '';
+  });
   const [busy, setBusy] = useState(false);
 
   // Proposal review modal

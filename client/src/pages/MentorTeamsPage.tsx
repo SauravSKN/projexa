@@ -4,6 +4,8 @@ import {
   BellRing,
   CheckCircle2,
   Crown,
+  Download,
+  Eye,
   History,
   Pencil,
   RefreshCw,
@@ -17,6 +19,7 @@ import { Link } from 'react-router-dom';
 import {
   RESPONSIBILITY_TAGS,
   type MentorTeamDetail,
+  type MentorTeamMonitoringDetail,
   type TeamMemberItem,
 } from '../../../packages/contracts';
 import {
@@ -30,6 +33,9 @@ import {
   LoadingState,
   Modal,
   Notice,
+  SearchField,
+  Select,
+  WeightedCompositionBar,
 } from '../components/ui';
 import { api, messageFor } from '../services/api';
 
@@ -43,6 +49,18 @@ export function MentorTeamsPage() {
   const [teams, setTeams] = useState<MentorTeamDetail[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  // Team search & filters
+  const [teamSearch, setTeamSearch] = useState('');
+  const [projectStatusFilter, setProjectStatusFilter] = useState('');
+  const [pendingFilter, setPendingFilter] = useState<'all' | 'pending' | 'none'>('all');
+  const [finalSubFilter, setFinalSubFilter] = useState('');
+
+  // Team Details monitoring modal
+  const [detailTeamId, setDetailTeamId] = useState<string | null>(null);
+  const [detailData, setDetailData] = useState<MentorTeamMonitoringDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
   const [flash, setFlash] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -214,8 +232,37 @@ export function MentorTeamsPage() {
   if (loading && !teams) return <LoadingState label="Loading Mentor Teams..." />;
   if (error && !teams) return <ErrorState message={error} onRetry={() => setRevision((r) => r + 1)} />;
 
-  const draftTeams = (teams ?? []).filter((t) => t.state === 'forming');
-  const finalizedTeams = (teams ?? []).filter((t) => t.state === 'approved');
+  const matchesFilters = (t: MentorTeamDetail) => {
+    const q = teamSearch.trim().toLowerCase();
+    const mon = t.monitoring;
+    if (q) {
+      const hitName = t.name.toLowerCase().includes(q) || (t.groupNumber ?? '').toLowerCase().includes(q);
+      const hitProj = (mon?.projectTitle ?? '').toLowerCase().includes(q);
+      if (!hitName && !hitProj) return false;
+    }
+    if (projectStatusFilter && (mon?.projectStatus ?? 'not_started') !== projectStatusFilter) return false;
+    if (pendingFilter === 'pending' && (mon?.pendingReviewCount ?? 0) === 0) return false;
+    if (pendingFilter === 'none' && (mon?.pendingReviewCount ?? 0) > 0) return false;
+    if (finalSubFilter && (mon?.finalSubmissionStatus ?? 'not_started') !== finalSubFilter) return false;
+    return true;
+  };
+
+  const openTeamDetails = (teamId: string) => {
+    setDetailTeamId(teamId);
+    setDetailData(null);
+    setDetailError('');
+    setDetailLoading(true);
+    api
+      .getMentorTeamMonitoring(teamId)
+      .then((res) => setDetailData(res))
+      .catch((err) => setDetailError(messageFor(err)))
+      .finally(() => setDetailLoading(false));
+  };
+
+  const filteredTeams = (teams ?? []).filter(matchesFilters);
+  const draftTeams = filteredTeams.filter((t) => t.state === 'forming');
+  const finalizedTeams = filteredTeams.filter((t) => t.state === 'approved');
+  const hasFilters = Boolean(teamSearch || projectStatusFilter || pendingFilter !== 'all' || finalSubFilter);
 
   return (
     <div className="space-y-6">
@@ -236,6 +283,67 @@ export function MentorTeamsPage() {
 
       {flash && <Notice tone="success">{flash}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
+
+      {/* Team Search & Monitoring Filters */}
+      <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="lg:col-span-2">
+          <SearchField
+            value={teamSearch}
+            onChange={(e) => setTeamSearch(e.target.value)}
+            placeholder="Search by team name, group #, or project title..."
+            aria-label="Search teams"
+          />
+        </div>
+        <Select
+          aria-label="Filter by project status"
+          value={projectStatusFilter}
+          onChange={(e) => setProjectStatusFilter(e.target.value)}
+        >
+          <option value="">All project statuses</option>
+          <option value="not_started">Not started</option>
+          <option value="draft">Draft</option>
+          <option value="awaiting_review">Awaiting review</option>
+          <option value="corrections">Corrections</option>
+          <option value="approved">Approved</option>
+        </Select>
+        <Select
+          aria-label="Filter by pending reviews"
+          value={pendingFilter}
+          onChange={(e) => setPendingFilter(e.target.value as 'all' | 'pending' | 'none')}
+        >
+          <option value="all">All pending states</option>
+          <option value="pending">Has pending reviews</option>
+          <option value="none">No pending reviews</option>
+        </Select>
+        <div className="flex items-center gap-2">
+          <Select
+            aria-label="Filter by final submission status"
+            value={finalSubFilter}
+            onChange={(e) => setFinalSubFilter(e.target.value)}
+          >
+            <option value="">All final submissions</option>
+            <option value="not_started">Not started</option>
+            <option value="draft">Draft</option>
+            <option value="submitted">Submitted</option>
+            <option value="corrections">Corrections</option>
+            <option value="approved">Approved</option>
+          </Select>
+          {hasFilters && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setTeamSearch('');
+                setProjectStatusFilter('');
+                setPendingFilter('all');
+                setFinalSubFilter('');
+              }}
+            >
+              Reset
+            </Button>
+          )}
+        </div>
+      </Card>
 
       {/* Draft Teams (In Formation) */}
       <section className="space-y-4">
@@ -603,9 +711,32 @@ export function MentorTeamsPage() {
                       {team.sessionLabel} · {team.members.length} / 4 active · {team.readiness.availableSlots} open slot
                       {team.readiness.availableSlots === 1 ? '' : 's'}
                     </p>
+                    {team.monitoring && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-medium text-[var(--text-ink)]">
+                          Project: {team.monitoring.projectTitle || 'Not started'}
+                        </span>
+                        <Badge tone={team.monitoring.projectStatus === 'approved' ? 'success' : 'neutral'}>
+                          Project: {team.monitoring.projectStatus}
+                        </Badge>
+                        <Badge tone={team.monitoring.overallProgress != null ? 'accent' : 'neutral'}>
+                          Progress: {team.monitoring.overallProgress != null ? `${team.monitoring.overallProgress}%` : 'N/A'}
+                        </Badge>
+                        <Badge tone={team.monitoring.pendingReviewCount > 0 ? 'accent' : 'success'}>
+                          {team.monitoring.pendingReviewCount} pending reviews
+                        </Badge>
+                        <Badge tone={team.monitoring.finalSubmissionStatus === 'approved' ? 'success' : 'neutral'}>
+                          Final: {team.monitoring.finalSubmissionStatus}
+                        </Badge>
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => openRenameModal(team)}>
+                    <Button variant="secondary" size="sm" onClick={() => openTeamDetails(team.id)}>
+                      <Eye size={14} aria-hidden />
+                      View Team Details
+                    </Button>
+                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => openRenameModal(team)}>
                       <Pencil size={14} aria-hidden />
                       Rename
                     </Button>
@@ -1055,6 +1186,188 @@ export function MentorTeamsPage() {
             </div>
           </form>
         )}
+      </Modal>
+
+      {/* Detailed Team Monitoring & Reports Modal */}
+      <Modal
+        open={detailTeamId !== null}
+        onClose={() => setDetailTeamId(null)}
+        size="xl"
+        title={detailData ? `${detailData.team.name} — Detailed Monitoring` : 'Team Monitoring Details'}
+        description={
+          detailData
+            ? `${detailData.team.groupNumber ? `${detailData.team.groupNumber} · ` : ''}${detailData.team.sessionLabel} · ${detailData.team.department}`
+            : ''
+        }
+      >
+        {detailLoading ? (
+          <LoadingState label="Loading team monitoring details..." />
+        ) : detailError ? (
+          <Notice tone="error">{detailError}</Notice>
+        ) : detailData ? (
+          <div className="space-y-5 text-sm">
+            {/* Project & Quick Links */}
+            <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Project</p>
+                  <p className="font-semibold text-[var(--text-ink)]">
+                    {detailData.project?.title || 'No approved project yet'}
+                  </p>
+                  {detailData.project?.approvedProposal?.domain && (
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {detailData.project.approvedProposal.domain} · {detailData.project.approvedProposal.technology}
+                    </p>
+                  )}
+                </div>
+                <Badge tone={detailData.summary.projectStatus === 'approved' ? 'success' : 'neutral'}>
+                  {detailData.summary.projectStatus}
+                </Badge>
+              </div>
+              <div className="flex flex-wrap gap-2 pt-1 text-xs">
+                <Link to="/mentor/reviews" className="text-[var(--accent-primary)] hover:underline">Reviews</Link>
+                <Link to="/mentor/tasks" className="text-[var(--accent-primary)] hover:underline">Tasks &amp; Evidence</Link>
+                <Link to="/mentor/meetings" className="text-[var(--accent-primary)] hover:underline">Meetings &amp; Attendance</Link>
+                <Link to="/mentor/progress" className="text-[var(--accent-primary)] hover:underline">Progress Workspace</Link>
+                <Link to="/mentor/final-submissions" className="text-[var(--accent-primary)] hover:underline">Final Submissions</Link>
+              </div>
+            </div>
+
+            {/* Team Progress 40/40/20 */}
+            <div className="rounded-xl border border-[var(--border-warm)] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-semibold text-[var(--text-ink)]">Team Progress (Provisional 40/40/20)</h4>
+                <Badge tone={detailData.teamProgress?.calculationState === 'complete' ? 'success' : 'accent'}>
+                  {detailData.teamProgress?.overallPercent != null
+                    ? `${detailData.teamProgress.overallPercent}%`
+                    : 'N/A'}
+                </Badge>
+              </div>
+              {detailData.teamProgress && (
+                <WeightedCompositionBar
+                  segments={[
+                    { key: 'task', label: 'Tasks', weight: 40, percent: detailData.teamProgress.components.task.percent },
+                    { key: 'evidence', label: 'Evidence', weight: 40, percent: detailData.teamProgress.components.evidence.percent },
+                    { key: 'attendance', label: 'Attendance', weight: 20, percent: detailData.teamProgress.components.attendance.percent },
+                  ]}
+                />
+              )}
+            </div>
+
+            {/* Team Report Downloads */}
+            <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-4 space-y-2.5">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                Export Team &amp; Project Reports
+              </h4>
+              <div className="flex flex-wrap gap-2">
+                <a href={api.mentorReportUrl('team', detailData.team.id, 'pdf')}>
+                  <Button variant="secondary" size="sm">
+                    <Download size={13} aria-hidden /> Team Progress (PDF)
+                  </Button>
+                </a>
+                <a href={api.mentorReportUrl('team', detailData.team.id, 'xlsx')}>
+                  <Button variant="secondary" size="sm">
+                    <Download size={13} aria-hidden /> Team Progress (Excel)
+                  </Button>
+                </a>
+                <a href={api.mentorReportUrl('attendance', detailData.team.id, 'pdf')}>
+                  <Button variant="secondary" size="sm">
+                    <Download size={13} aria-hidden /> Attendance (PDF)
+                  </Button>
+                </a>
+                <a href={api.mentorReportUrl('attendance', detailData.team.id, 'xlsx')}>
+                  <Button variant="secondary" size="sm">
+                    <Download size={13} aria-hidden /> Attendance (Excel)
+                  </Button>
+                </a>
+                <a href={api.mentorReportUrl('project', detailData.team.id, 'pdf')}>
+                  <Button variant="secondary" size="sm">
+                    <Download size={13} aria-hidden /> Project Summary (PDF)
+                  </Button>
+                </a>
+                <a href={api.mentorReportUrl('project', detailData.team.id, 'xlsx')}>
+                  <Button variant="secondary" size="sm">
+                    <Download size={13} aria-hidden /> Project Summary (Excel)
+                  </Button>
+                </a>
+              </div>
+            </div>
+
+            {/* Individual Contributions */}
+            <div className="space-y-2">
+              <h4 className="font-semibold text-[var(--text-ink)]">Individual Member Contributions</h4>
+              <div className="divide-y divide-[var(--border-warm)] rounded-xl border border-[var(--border-warm)]">
+                {detailData.members.map((m) => {
+                  const tp = detailData.teammatesProgress.find((p) => p.studentId === m.studentId);
+                  return (
+                    <div key={m.studentId} className="flex flex-wrap items-center justify-between gap-3 p-3 text-xs">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-[var(--text-ink)]">{m.fullName}</span>
+                          {m.isLeader && <Badge tone="accent">Leader</Badge>}
+                          <span className="text-[var(--text-muted)]">{m.enrollment ?? '—'}</span>
+                        </div>
+                        <p className="text-[var(--text-muted)]">
+                          Responsibilities: {m.assignedResponsibilities.join(', ') || 'None assigned'}
+                        </p>
+                        <p className="tabular-nums text-[var(--text-ink)]">
+                          Overall: <strong>{tp?.overallPercent != null ? `${tp.overallPercent}%` : 'N/A'}</strong> ·
+                          Tasks: {tp?.earnedTaskPoints ?? 0}/{tp?.allocatedPoints ?? 0} pts ({tp?.taskPercent != null ? `${tp.taskPercent}%` : 'N/A'}) ·
+                          Evidence: {tp?.evidencePercent != null ? `${tp.evidencePercent}%` : 'N/A'} ·
+                          Attendance: {tp?.attendancePercent != null ? `${tp.attendancePercent}%` : 'N/A'}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <a href={api.mentorReportUrl('student', detailData.team.id, 'pdf', m.studentId)}>
+                          <Button variant="secondary" size="sm">PDF</Button>
+                        </a>
+                        <a href={api.mentorReportUrl('student', detailData.team.id, 'xlsx', m.studentId)}>
+                          <Button variant="secondary" size="sm">Excel</Button>
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Academic Activity Summary */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+              <div className="rounded-xl border border-[var(--border-warm)] p-3">
+                <p className="text-[var(--text-muted)]">Official Tasks</p>
+                <p className="mt-1 font-semibold text-[var(--text-ink)]">
+                  {detailData.summary.taskSummary.completed} / {detailData.summary.taskSummary.total} completed
+                </p>
+                <p className="text-[var(--text-muted)]">
+                  {detailData.summary.taskSummary.certifiedPoints} / {detailData.summary.taskSummary.totalPoints} pts
+                </p>
+              </div>
+              <div className="rounded-xl border border-[var(--border-warm)] p-3">
+                <p className="text-[var(--text-muted)]">Evidence</p>
+                <p className="mt-1 font-semibold text-[var(--text-ink)]">
+                  {detailData.summary.evidenceSummary.verified} / {detailData.summary.evidenceSummary.total} verified
+                </p>
+                <p className="text-[var(--text-muted)]">{detailData.summary.evidenceSummary.pending} pending</p>
+              </div>
+              <div className="rounded-xl border border-[var(--border-warm)] p-3">
+                <p className="text-[var(--text-muted)]">Meetings</p>
+                <p className="mt-1 font-semibold text-[var(--text-ink)]">
+                  {detailData.summary.meetingSummary.completed} completed
+                </p>
+                <p className="text-[var(--text-muted)]">{detailData.summary.meetingSummary.upcoming} upcoming</p>
+              </div>
+              <div className="rounded-xl border border-[var(--border-warm)] p-3">
+                <p className="text-[var(--text-muted)]">Final Submission</p>
+                <p className="mt-1 font-semibold text-[var(--text-ink)]">{detailData.summary.finalSubmissionStatus}</p>
+                <p className="text-[var(--text-muted)]">
+                  {detailData.summary.finalSubmissionApprovedVersion
+                    ? `Approved v${detailData.summary.finalSubmissionApprovedVersion}`
+                    : 'Not yet approved'}
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

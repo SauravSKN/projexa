@@ -3,7 +3,7 @@ import { asyncRoute } from '../../middleware/accountAccess.js';
 
 const ok = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
-export function teamRoutes(directory, teams, access) {
+export function teamRoutes(directory, teams, access, monitoring = null) {
   const router = Router();
   const signed = [access.session, access.passwordReady];
 
@@ -25,6 +25,11 @@ export function teamRoutes(directory, teams, access) {
   router.get('/mentor/teams', ...signed, asyncRoute(async (req, res) => {
     return ok(res, await teams.listMentorTeams(req.user));
   }));
+  if (monitoring) {
+    router.get('/mentor/teams/:id/monitoring', ...signed, asyncRoute(async (req, res) => {
+      return ok(res, await monitoring.getMentorTeamMonitoring(req.user, req.params.id));
+    }));
+  }
   router.post('/mentor/teams', ...signed, asyncRoute(async (req, res) => {
     return ok(res, await teams.createDraftTeam(req.user, req.body), 201);
   }));

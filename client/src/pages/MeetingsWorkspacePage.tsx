@@ -75,7 +75,12 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [tab, setTab] = useState<WorkspaceTab>('meetings');
+  const [tab, setTab] = useState<WorkspaceTab>(() => {
+    const q = searchParams.get('tab');
+    return q && ['meetings', 'requests', 'attendance', 'journals', 'calendar'].includes(q)
+      ? (q as WorkspaceTab)
+      : 'meetings';
+  });
   const [teamFilter, setTeamFilter] = useState('');
   const [stateFilter, setStateFilter] = useState<'all' | 'scheduled' | 'completed' | 'cancelled'>('all');
   const [modeFilter, setModeFilter] = useState<'all' | 'online' | 'offline'>('all');

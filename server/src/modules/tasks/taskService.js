@@ -392,7 +392,12 @@ export function createTaskService(pool) {
       const res = await pool.query(
         `select
            (select count(*)::int from projexa.teams where mentor_id = $1 and state <> 'rejected') as "totalTeams",
-           (select count(*)::int from projexa.projects p join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and p.state = 'awaiting_review') as "pendingProjectReviews",
+           (select count(*)::int from projexa.projects p join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and p.state = 'awaiting_review') as "pendingProjectProposalReviews",
+           (select count(*)::int from projexa.project_modifications pm join projexa.projects p on p.id = pm.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and pm.state = 'awaiting_review') as "pendingProjectModificationReviews",
+           (
+             (select count(*)::int from projexa.projects p join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and p.state = 'awaiting_review')
+             + (select count(*)::int from projexa.project_modifications pm join projexa.projects p on p.id = pm.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and pm.state = 'awaiting_review')
+           ) as "pendingProjectReviews",
            (select count(*)::int from projexa.task_proposals tp join projexa.projects p on p.id = tp.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and tp.state = 'submitted') as "pendingProposalReviews",
            (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state = 'in_review') as "pendingCompletionReviews",
            (select count(*)::int from projexa.official_tasks ot join projexa.projects p on p.id = ot.project_id join projexa.teams t on t.id = p.team_id where t.mentor_id = $1 and ot.state in ('todo', 'in_progress', 'in_review')) as "approvedActiveTasks",
