@@ -274,6 +274,13 @@ export interface StudentDashboardResponse {
     available: boolean;
     current: DashboardMilestoneItem | null;
   };
+  finalSubmission?: {
+    available: boolean;
+    state: 'unavailable' | 'not_started' | 'draft' | 'submitted' | 'corrections' | 'approved';
+    missingRequiredCount: number;
+    latestVersionNumber: number | null;
+    approvedVersionNumber: number | null;
+  };
   meetings: {
     available: boolean;
     nextMeeting: DashboardMeetingItem | null;
@@ -559,7 +566,7 @@ export interface StudentTeamWorkspaceResponse {
   } | null;
 }
 
-export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence' | 'milestone' | 'meeting';
+export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence' | 'milestone' | 'meeting' | 'final_submission';
 export type NotificationPriority = 'normal' | 'important' | 'urgent';
 
 export interface NotificationItem {
@@ -1098,6 +1105,9 @@ export interface MentorDashboardResponse {
   pendingAttendanceCorrections?: number;
   recentCompletedMeetings?: number;
   teamAttendancePercent?: number | null;
+  finalSubmissionsPending?: number;
+  finalSubmissionsCorrections?: number;
+  finalSubmissionsApproved?: number;
   assignedTeamsProgress?: Array<{
     teamId: string;
     teamName: string;
@@ -1921,6 +1931,243 @@ export interface AdminProgressMonitoringResponse {
     departments: string[];
     sessions: AcademicSessionOption[];
   };
+}
+
+export type FinalSubmissionState = 'draft' | 'submitted' | 'corrections' | 'approved';
+
+export interface FinalSubmissionRequirement {
+  id: string;
+  reqKey: string | null;
+  name: string;
+  instructions: string;
+  kind: 'file' | 'link';
+  acceptedFormats: string[];
+  isDefault: boolean;
+  isRequired: boolean;
+  retiredAt: string | null;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FinalSubmissionFile {
+  id: string;
+  requirementId: string | null;
+  filename: string;
+  contentType: string;
+  bytes: number;
+  checksum: string;
+  uploaderId: string;
+  uploaderName: string;
+  inDraft: boolean;
+  createdAt: string;
+}
+
+export interface FinalSubmissionVersion {
+  id: string;
+  versionNumber: number;
+  submittedBy: string;
+  submittedByName: string;
+  submittedAt: string;
+  projectSnapshot: {
+    projectId: string;
+    projectCode: string;
+    projectTitle: string;
+    projectDomain: string;
+    teamId: string;
+    teamName: string;
+    groupNumber: string | null;
+    mentorName: string | null;
+    members: Array<{ id: string; name: string; isLeader: boolean }>;
+  };
+  summary: string;
+  repositoryUrl: string;
+  demoUrl: string;
+  videoUrl: string;
+  requirementsSnapshot: Array<{
+    id: string;
+    reqKey: string | null;
+    name: string;
+    instructions: string;
+    kind: 'file' | 'link';
+    acceptedFormats: string[];
+    isDefault: boolean;
+    isRequired: boolean;
+  }>;
+  progressSnapshot: {
+    modelVersion?: string;
+    capturedAt?: string;
+    teamProgress?: AuthoritativeProgressResult;
+    teammates?: Array<{
+      studentId: string;
+      name: string;
+      overallPercent: number | null;
+      taskPercent: number | null;
+      evidencePercent: number | null;
+      attendancePercent: number | null;
+      allocatedPoints: number;
+      earnedTaskPoints: number;
+      earnedEvidencePoints: number;
+    }>;
+  };
+  reviewState: 'pending' | 'corrections' | 'approved';
+  reviewId: string | null;
+  reviewDecision: 'approved' | 'corrections' | null;
+  reviewFeedback: string | null;
+  reviewedAt: string | null;
+  reviewedByName: string | null;
+  files: Array<{
+    id: string;
+    filename: string;
+    contentType: string;
+    bytes: number;
+    requirementId: string | null;
+    requirementName: string;
+    uploaderName: string;
+  }>;
+}
+
+export interface FinalSubmissionWorkspace {
+  project: {
+    id: string;
+    code: string;
+    title: string;
+    domain: string;
+    abstract: string;
+    teamId: string;
+    teamName: string;
+    groupNumber: string | null;
+    mentorId: string | null;
+    mentorName: string | null;
+    sessionLabel: string;
+    department: string;
+    leaderId: string | null;
+  };
+  members: Array<{ id: string; name: string; email: string; isLeader: boolean; responsibilities: string[] }>;
+  submission: {
+    id: string;
+    state: FinalSubmissionState;
+    latestVersionId: string | null;
+    approvedVersionId: string | null;
+    latestVersionNumber: number | null;
+    approvedVersionNumber: number | null;
+    hasPendingVersion: boolean;
+  };
+  draft: {
+    revision: number;
+    summary: string;
+    repositoryUrl: string;
+    demoUrl: string;
+    videoUrl: string;
+    updatedBy: string | null;
+    updatedByName: string | null;
+    updatedAt: string | null;
+    files: FinalSubmissionFile[];
+  };
+  requirements: FinalSubmissionRequirement[];
+  readiness: {
+    totalRequired: number;
+    completedRequired: number;
+    missingRequired: Array<{ id: string; name: string; kind: 'file' | 'link' }>;
+    optionalAttachedCount: number;
+    readyToSubmit: boolean;
+  };
+  versions: FinalSubmissionVersion[];
+  approvedVersion: FinalSubmissionVersion | null;
+  pendingVersion: FinalSubmissionVersion | null;
+  liveProgress: {
+    teamProgress: AuthoritativeProgressResult;
+    teammates: Array<{
+      studentId: string;
+      name: string;
+      overallPercent: number | null;
+      taskPercent: number | null;
+      evidencePercent: number | null;
+      attendancePercent: number | null;
+    }>;
+  } | null;
+  permissions: {
+    canEditDraft: boolean;
+    canSubmit: boolean;
+    canReview: boolean;
+    canManageRequirements: boolean;
+    readOnly: boolean;
+  };
+}
+
+export interface FinalSubmissionProjectSummary {
+  projectId: string;
+  projectCode: string;
+  projectTitle: string;
+  teamId: string;
+  teamName: string;
+  groupNumber: string | null;
+  mentorName: string | null;
+  submissionId: string | null;
+  state: 'not_started' | FinalSubmissionState;
+  latestVersionNumber: number | null;
+  approvedVersionNumber: number | null;
+  latestSubmittedAt: string | null;
+  latestSubmittedByName: string | null;
+}
+
+export interface MentorFinalSubmissionsQueueResponse {
+  stats: {
+    totalProjects: number;
+    pendingReview: number;
+    correctionsRequired: number;
+    approved: number;
+  };
+  items: Array<{
+    projectId: string;
+    projectCode: string;
+    projectTitle: string;
+    teamId: string;
+    teamName: string;
+    groupNumber: string | null;
+    state: 'not_started' | FinalSubmissionState;
+    latestVersionId: string | null;
+    latestVersionNumber: number | null;
+    latestReviewState: string | null;
+    latestSubmittedAt: string | null;
+    submittedByName: string | null;
+    approvedVersionId: string | null;
+    approvedVersionNumber: number | null;
+    approvedAt: string | null;
+  }>;
+}
+
+export interface AdminFinalSubmissionsMonitoringResponse {
+  stats: {
+    totalProjects: number;
+    notStarted: number;
+    draft: number;
+    submitted: number;
+    corrections: number;
+    approved: number;
+  };
+  items: Array<{
+    projectId: string;
+    projectCode: string;
+    projectTitle: string;
+    teamId: string;
+    teamName: string;
+    groupNumber: string | null;
+    mentorId: string | null;
+    mentorName: string | null;
+    sessionId: string;
+    sessionLabel: string;
+    department: string;
+    state: 'not_started' | FinalSubmissionState;
+    submissionId: string | null;
+    versionCount: number;
+    latestVersionNumber: number | null;
+    latestSubmittedAt: string | null;
+    latestSubmittedByName: string | null;
+    approvedVersionNumber: number | null;
+    approvedAt: string | null;
+    requiredCount: number;
+  }>;
 }
 
 export type ApiEnvelope<T> =
