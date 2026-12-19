@@ -386,6 +386,9 @@ export interface DirectoryStudentItem {
   avatarUrl: string | null;
   profileCompleted: boolean;
   availability: DirectoryAvailability;
+  eligibilityLabel?: string;
+  ineligibilityReason?: string | null;
+  ineligibilityReasons?: string[];
   currentTeam: {
     id: string;
     name: string;
@@ -539,6 +542,126 @@ export interface MentorTeamDetail {
     canFinalize: boolean;
     blockers: string[];
   };
+  monitoring?: MentorTeamMonitoringSummary | null;
+}
+
+export interface MentorProfileData {
+  designation: string;
+  qualifications: string;
+  technicalExpertise: string[];
+  specialization: string;
+  teachingExperience: string;
+  industryExperience: string;
+  bio: string;
+  contactDetails: string;
+  githubUrl: string;
+  linkedinUrl: string;
+  hasAvatar: boolean;
+  avatarUrl: string | null;
+  updatedAt: string | null;
+}
+
+export interface MentorProfileResponse {
+  profile: {
+    id: string;
+    email: string;
+    fullName: string;
+    role: Role;
+    status: AccountStatus;
+    department: string;
+    createdAt: string;
+  };
+  mentorProfile: MentorProfileData;
+}
+
+export interface AssignedMentorPublicProfile extends MentorProfileData {
+  id: string;
+  fullName: string;
+  email: string;
+  department: string;
+}
+
+export interface MentorTeamMonitoringSummary {
+  projectId: string | null;
+  projectCode: string | null;
+  projectTitle: string | null;
+  projectStatus: string;
+  overallProgress: number | null;
+  progressCalculationState: 'complete' | 'provisional' | 'unavailable';
+  pendingReviewCount: number;
+  pendingReviews: {
+    projectProposals: number;
+    projectModifications: number;
+    taskProposals: number;
+    taskCompletions: number;
+    evidenceReviews: number;
+    meetingRequests: number;
+    attendanceCorrections: number;
+    finalSubmissions: number;
+  };
+  finalSubmissionStatus: string;
+  finalSubmissionApprovedVersion: number | null;
+  taskSummary: {
+    total: number;
+    todo: number;
+    inProgress: number;
+    inReview: number;
+    completed: number;
+    totalPoints: number;
+    certifiedPoints: number;
+  };
+  evidenceSummary: {
+    total: number;
+    verified: number;
+    pending: number;
+    corrections: number;
+    rejected: number;
+  };
+  meetingSummary: {
+    total: number;
+    upcoming: number;
+    completed: number;
+  };
+}
+
+export interface MentorTeamMonitoringDetail {
+  team: {
+    id: string;
+    name: string;
+    state: string;
+    groupNumber: string | null;
+    leaderId: string | null;
+    sessionId: string;
+    sessionCode: string;
+    sessionLabel: string;
+    academicYear: string;
+    semester: string;
+    department: string;
+    mentorId: string;
+    mentorName: string;
+    mentorEmail: string;
+  };
+  members: Array<{
+    studentId: string;
+    fullName: string;
+    email: string;
+    enrollment: string | null;
+    rollNumber: string | null;
+    batch: string | null;
+    isLeader: boolean;
+    assignedResponsibilities: string[];
+  }>;
+  project: {
+    id: string;
+    projectCode: string;
+    state: string;
+    title: string | null;
+    approvedVersionNumber: number | null;
+    approvedProposal: ProposalContent | null;
+  } | null;
+  summary: MentorTeamMonitoringSummary;
+  teamProgress: AuthoritativeProgressResult | null;
+  teammatesProgress: TeammateProgressSummary[];
 }
 
 export interface StudentTeamWorkspaceResponse {
@@ -1086,6 +1209,8 @@ export interface MentorDashboardResponse {
   overdueTasks?: number;
   tasksRequiringReassignment: number;
   pendingProjectReviews: number;
+  pendingProjectProposalReviews?: number;
+  pendingProjectModificationReviews?: number;
   totalTeams: number;
   pendingEvidenceReviews?: number;
   evidenceRequiringReverification?: number;

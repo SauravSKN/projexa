@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Clock, Crown, ExternalLink, LogOut, Mail, ShieldCheck, UsersRound, XCircle } from 'lucide-react';
 import {
   RESPONSIBILITY_TAGS,
+  type AssignedMentorPublicProfile,
   type LeadershipWillingness,
   type StudentTeamWorkspaceResponse,
   type TeamInvitationItem,
@@ -55,6 +56,12 @@ export function StudentTeamPage() {
   // Teammate profile modal
   const [teammateProfile, setTeammateProfile] = useState<TeammateProfileDetail | null>(null);
   const [teammateLoading, setTeammateLoading] = useState(false);
+
+  // Assigned mentor profile modal
+  const [mentorProfileOpen, setMentorProfileOpen] = useState(false);
+  const [mentorProfile, setMentorProfile] = useState<AssignedMentorPublicProfile | null>(null);
+  const [mentorProfileLoading, setMentorProfileLoading] = useState(false);
+  const [mentorProfileError, setMentorProfileError] = useState('');
 
   // Responsibility change & leave team request modals
   const [reqModal, setReqModal] = useState<'responsibility_change' | 'leave_team' | null>(null);
@@ -232,6 +239,22 @@ export function StudentTeamPage() {
                 {activeTeam.mentorEmail ? ` (${activeTeam.mentorEmail})` : ''} · {activeTeam.sessionLabel}
               </p>
             </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setMentorProfileOpen(true);
+                setMentorProfileError('');
+                setMentorProfileLoading(true);
+                api
+                  .getAssignedMentorProfile()
+                  .then((mp) => setMentorProfile(mp))
+                  .catch((err) => setMentorProfileError(messageFor(err)))
+                  .finally(() => setMentorProfileLoading(false));
+              }}
+            >
+              View Mentor Profile
+            </Button>
           </div>
 
           {activeTeam.isIncomplete && (
@@ -582,6 +605,115 @@ export function StudentTeamPage() {
           </div>
         </form>
       </Modal>
+      {/* Assigned Mentor Profile Modal */}
+      <Modal
+        open={mentorProfileOpen}
+        onClose={() => setMentorProfileOpen(false)}
+        size="lg"
+        title={mentorProfile?.fullName ?? activeTeam?.mentorName ?? 'Assigned Mentor Profile'}
+        description={mentorProfile?.designation || 'Assigned Project Mentor'}
+      >
+        {mentorProfileLoading ? (
+          <LoadingState label="Loading mentor profile..." />
+        ) : mentorProfileError ? (
+          <Notice tone="error">{mentorProfileError}</Notice>
+        ) : mentorProfile ? (
+          <div className="space-y-4 text-sm">
+            <div className="flex items-center gap-3">
+              {mentorProfile.hasAvatar && mentorProfile.avatarUrl ? (
+                <img
+                  src={mentorProfile.avatarUrl}
+                  alt={mentorProfile.fullName}
+                  className="h-12 w-12 rounded-full border border-[var(--border-warm)] object-cover"
+                />
+              ) : (
+                <Avatar name={mentorProfile.fullName} />
+              )}
+              <div>
+                <p className="font-semibold text-[var(--text-ink)]">{mentorProfile.fullName}</p>
+                <p className="text-xs text-[var(--text-muted)]">{mentorProfile.email}</p>
+                {mentorProfile.qualifications && (
+                  <p className="text-xs text-[var(--text-ink)]">{mentorProfile.qualifications}</p>
+                )}
+              </div>
+            </div>
+
+            {mentorProfile.technicalExpertise.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                  Technical Expertise
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {mentorProfile.technicalExpertise.map((tag) => (
+                    <Badge key={tag} tone="accent">{tag}</Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {mentorProfile.specialization && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Specialization</p>
+                <p className="mt-1 text-xs text-[var(--text-ink)]">{mentorProfile.specialization}</p>
+              </div>
+            )}
+
+            {mentorProfile.teachingExperience && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Teaching Experience</p>
+                <p className="mt-1 whitespace-pre-wrap text-xs text-[var(--text-ink)]">{mentorProfile.teachingExperience}</p>
+              </div>
+            )}
+
+            {mentorProfile.industryExperience && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Industry Experience</p>
+                <p className="mt-1 whitespace-pre-wrap text-xs text-[var(--text-ink)]">{mentorProfile.industryExperience}</p>
+              </div>
+            )}
+
+            {mentorProfile.bio && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Biography</p>
+                <p className="mt-1 whitespace-pre-wrap text-xs text-[var(--text-ink)]">{mentorProfile.bio}</p>
+              </div>
+            )}
+
+            {mentorProfile.contactDetails && (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Contact &amp; Availability</p>
+                <p className="mt-1 text-xs text-[var(--text-ink)]">{mentorProfile.contactDetails}</p>
+              </div>
+            )}
+
+            {(mentorProfile.githubUrl || mentorProfile.linkedinUrl) && (
+              <div className="flex flex-wrap gap-3 text-xs">
+                {mentorProfile.githubUrl && (
+                  <a
+                    href={mentorProfile.githubUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline"
+                  >
+                    GitHub <ExternalLink size={12} aria-hidden />
+                  </a>
+                )}
+                {mentorProfile.linkedinUrl && (
+                  <a
+                    href={mentorProfile.linkedinUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline"
+                  >
+                    LinkedIn <ExternalLink size={12} aria-hidden />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        ) : null}
+      </Modal>
+
       {/* Teammate Profile Modal */}
       <Modal
         open={teammateProfile !== null}

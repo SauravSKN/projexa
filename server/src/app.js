@@ -14,6 +14,7 @@ import { createProjectService } from './modules/projects/projectService.js';
 import { studentDashboardRoutes } from './modules/studentDashboard/dashboardRoutes.js';
 import { createStudentDashboardService } from './modules/studentDashboard/dashboardService.js';
 import { createStudentDirectory } from './modules/teams/studentDirectory.js';
+import { createMentorMonitoringService } from './modules/teams/mentorMonitoringService.js';
 import { teamRoutes } from './modules/teams/teamRoutes.js';
 import { createTeamService } from './modules/teams/teamService.js';
 import { taskRoutes } from './modules/tasks/taskRoutes.js';
@@ -30,6 +31,8 @@ import { createProgressService } from './modules/progress/progressService.js';
 import { finalSubmissionRoutes } from './modules/finalSubmissions/finalSubmissionRoutes.js';
 import { createFinalSubmissionService } from './modules/finalSubmissions/finalSubmissionService.js';
 import { finalSubmissionFilePolicy } from './modules/finalSubmissions/finalSubmissionValidation.js';
+import { createMentorReportService } from './modules/reports/mentorReportService.js';
+import { reportRoutes } from './modules/reports/reportRoutes.js';
 
 export function createApp({ pool, identity, config, storage = null }) {
   const app = express();
@@ -57,7 +60,7 @@ export function createApp({ pool, identity, config, storage = null }) {
     if (origin && origin !== config.webOrigin) {
       return next(new ApiError(403, 'ORIGIN_MISMATCH', 'Request origin is not permitted.'));
     }
-    if (req.path === '/me/profile/avatar' && req.method === 'PUT') {
+    if ((req.path === '/me/profile/avatar' || req.path === '/mentor/profile/avatar') && req.method === 'PUT') {
       return next();
     }
     if (/^\/projects\/[^/]+\/documents$/.test(req.path) && req.method === 'POST') {
@@ -114,7 +117,8 @@ export function createApp({ pool, identity, config, storage = null }) {
 
   const studentDirectory = createStudentDirectory(pool, storage);
   const teamService = createTeamService(pool);
-  app.use('/api/v1', teamRoutes(studentDirectory, teamService, access));
+  const mentorMonitoring = createMentorMonitoringService(pool);
+  app.use('/api/v1', teamRoutes(studentDirectory, teamService, access, mentorMonitoring));
 
   const notificationService = createNotificationService(pool);
   app.use('/api/v1', notificationRoutes(notificationService, access));
@@ -144,6 +148,9 @@ export function createApp({ pool, identity, config, storage = null }) {
   const finalSubPolicy = finalSubmissionFilePolicy(config);
   const finalSubmissionService = createFinalSubmissionService(pool, storage, finalSubPolicy);
   app.use('/api/v1', finalSubmissionRoutes(finalSubmissionService, access, finalSubPolicy));
+
+  const mentorReportService = createMentorReportService(pool);
+  app.use('/api/v1', reportRoutes(mentorReportService, access));
 
   app.use('/api/v1', (_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Endpoint not found.')));
 

@@ -31,7 +31,7 @@ function assertNoHtmlTags(text, label) {
   }
 }
 
-function normalizeTagList(input, label) {
+export function normalizeTagList(input, label) {
   if (input === undefined) return undefined;
   if (!Array.isArray(input)) throw invalid(`${label} must be provided as a list.`);
   if (input.length > 20) throw invalid(`Enter at most 20 items for ${label.toLowerCase()}.`);
@@ -94,7 +94,7 @@ export function computeProfileCompletion(sp) {
   return { percentage, completedSections, missingSections };
 }
 
-function normalizeText(value, label, maxLen) {
+export function normalizeText(value, label, maxLen) {
   if (value === undefined) return undefined;
   if (typeof value !== 'string') throw invalid(`${label} must be text.`);
   const clean = value.trim();
@@ -103,7 +103,7 @@ function normalizeText(value, label, maxLen) {
   return clean;
 }
 
-function normalizeSafeUrl(value, label) {
+export function normalizeSafeUrl(value, label) {
   if (value === undefined) return undefined;
   if (typeof value !== 'string') throw invalid(`${label} must be text.`);
   const clean = value.trim();

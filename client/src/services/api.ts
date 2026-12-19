@@ -2,6 +2,9 @@ import { ApiError, createApi } from '../../../packages/api-client';
 import type {
   AcademicSessionOption,
   AdminAuditHistoryResponse,
+  AssignedMentorPublicProfile,
+  MentorProfileResponse,
+  MentorTeamMonitoringDetail,
   AdminEvidenceMonitoringResponse,
   AdminFinalSubmissionsMonitoringResponse,
   AdminMeetingsMonitoringResponse,
@@ -438,4 +441,45 @@ export const api = {
     ),
   adminFinalSubmissionsMonitoring: (params: URLSearchParams, signal?: AbortSignal) =>
     request<AdminFinalSubmissionsMonitoringResponse>(`/admin/final-submissions?${params.toString()}`, { signal }),
+  getMentorProfile: (signal?: AbortSignal) => request<MentorProfileResponse>('/mentor/profile', { signal }),
+  updateMentorProfile: (body: Record<string, unknown>) =>
+    request<MentorProfileResponse>('/mentor/profile', { method: 'PATCH', body }),
+  uploadMentorAvatar: async (file: File) => {
+    const res = await fetch('/api/v1/mentor/profile/avatar', {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': file.type },
+      body: await file.arrayBuffer(),
+    });
+    const json = (await res.json().catch(() => null)) as
+      | { success: true; data: MentorProfileResponse }
+      | { success: false; error: { code: string; message: string } }
+      | null;
+    if (json && !json.success) {
+      throw new ApiError(res.status, json.error.code, json.error.message);
+    }
+    if (!res.ok || !json?.success) {
+      throw new ApiError(res.status, 'API_ERROR', 'Unable to upload profile photo.');
+    }
+    return json.data;
+  },
+  removeMentorAvatar: () => request<MentorProfileResponse>('/mentor/profile/avatar', { method: 'DELETE' }),
+  getAssignedMentorProfile: (signal?: AbortSignal) =>
+    request<AssignedMentorPublicProfile>('/student/team/mentor/profile', { signal }),
+  getMentorTeamMonitoring: (teamId: string, signal?: AbortSignal) =>
+    request<MentorTeamMonitoringDetail>(`/mentor/teams/${teamId}/monitoring`, { signal }),
+  mentorReportUrl: (
+    type: 'student' | 'team' | 'attendance' | 'project',
+    teamId: string,
+    format: 'pdf' | 'xlsx',
+    studentId?: string,
+  ) => {
+    if (type === 'student' && studentId) {
+      return `/api/v1/mentor/reports/student/${teamId}/${studentId}?format=${format}`;
+    }
+    if (type === 'attendance') {
+      return `/api/v1/mentor/reports/attendance/${teamId}?format=${format}${studentId ? `&studentId=${studentId}` : ''}`;
+    }
+    return `/api/v1/mentor/reports/${type}/${teamId}?format=${format}`;
+  },
 };

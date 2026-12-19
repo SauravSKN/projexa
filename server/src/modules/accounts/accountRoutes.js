@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 import { asyncRoute, limitRequests } from '../../middleware/accountAccess.js';
 import { SESSION_AGE_MS } from './accountService.js';
 import { createImportService } from './importService.js';
+import { createMentorProfileService } from './mentorProfileService.js';
 import { AVATAR_MAX_BYTES, AVATAR_MIME_TYPES, createStudentProfileService } from './studentProfileService.js';
 import {
   accountInput,
@@ -22,6 +23,7 @@ export function accountRoutes(service, access, config, pool, storage = null) {
   const router = Router();
   const imports = createImportService(pool, service);
   const studentProfiles = createStudentProfileService(pool, storage);
+  const mentorProfiles = createMentorProfileService(pool, storage);
   const sensitive = limitRequests(15 * 60 * 1000, 20);
   const recovery = limitRequests(60 * 60 * 1000, 10);
   const admin = [access.session, access.passwordReady, access.administrator];
@@ -109,6 +111,58 @@ export function accountRoutes(service, access, config, pool, storage = null) {
 
   router.get('/me/profile/avatar', access.session, access.passwordReady, asyncRoute(async (req, res) => {
     const { buffer, mimeType } = await studentProfiles.getMyAvatar(req.user);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).send(buffer);
+  }));
+
+  // Mentor Professional Profile & Authorized Student Access
+  router.get('/mentor/profile', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    return ok(res, await mentorProfiles.getMyMentorProfile(req.user));
+  }));
+
+  router.patch('/mentor/profile', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    return ok(res, await mentorProfiles.updateMyMentorProfile(req.user, req.body));
+  }));
+
+  router.put(
+    '/mentor/profile/avatar',
+    access.session,
+    access.passwordReady,
+    express.raw({ limit: AVATAR_MAX_BYTES + 1024, type: AVATAR_MIME_TYPES, inflate: false }),
+    asyncRoute(async (req, res) => {
+      return ok(res, await mentorProfiles.uploadMentorAvatar(req.user, req.body, req.get('content-type')));
+    }),
+  );
+
+  router.delete('/mentor/profile/avatar', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    return ok(res, await mentorProfiles.removeMentorAvatar(req.user));
+  }));
+
+  router.get('/mentor/profile/avatar', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    const { buffer, mimeType } = await mentorProfiles.getMentorAvatar(req.user);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).send(buffer);
+  }));
+
+  router.get('/student/team/mentor/profile', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    return ok(res, await mentorProfiles.getAssignedMentorProfileForStudent(req.user));
+  }));
+
+  router.get('/student/team/mentor/avatar', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    const { buffer, mimeType } = await mentorProfiles.getMentorAvatar(req.user);
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).send(buffer);
+  }));
+
+  router.get('/mentors/:id/profile', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    return ok(res, await mentorProfiles.getAuthorizedMentorPublicProfile(req.user, req.params.id));
+  }));
+
+  router.get('/mentors/:id/avatar', access.session, access.passwordReady, asyncRoute(async (req, res) => {
+    const { buffer, mimeType } = await mentorProfiles.getMentorAvatar(req.user, req.params.id);
     res.setHeader('Content-Type', mimeType);
     res.setHeader('Cache-Control', 'private, no-store');
     return res.status(200).send(buffer);
