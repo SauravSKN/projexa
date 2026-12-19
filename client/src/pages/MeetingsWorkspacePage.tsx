@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
@@ -31,6 +31,7 @@ import {
   Input,
   LoadingState,
   Modal,
+  Notice,
   Select,
   Textarea,
 } from '../components/ui';
@@ -132,6 +133,14 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
   const [studentNoteDraft, setStudentNoteDraft] = useState('');
 
   const [actionItemOpen, setActionItemOpen] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const reasonInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    setModalError(null);
+    setFieldErrors({});
+  }, [scheduleOpen, cancelTarget, rejectTarget, corrModal, actionItemOpen]);
   const [aiTitle, setAiTitle] = useState('');
   const [aiDesc, setAiDesc] = useState('');
   const [aiDue, setAiDue] = useState('');
@@ -190,9 +199,13 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
     setStudentNoteDraft(selectedMeeting.myNote ?? '');
   }, [selectedMeeting]);
 
-  const runAction = async (body: Record<string, unknown>, okMsg: string) => {
+  const runAction = async (body: Record<string, unknown>, okMsg: string, target: 'page' | 'modal' = 'page') => {
     setBusy(true);
-    setError(null);
+    if (target === 'modal') {
+      setModalError(null);
+    } else {
+      setError(null);
+    }
     setToast(null);
     try {
       await api.meetingAction(body);
@@ -200,7 +213,11 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       await load();
       return true;
     } catch (err) {
-      setError(messageFor(err));
+      if (target === 'modal') {
+        setModalError(messageFor(err));
+      } else {
+        setError(messageFor(err));
+      }
       return false;
     } finally {
       setBusy(false);
@@ -272,11 +289,46 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       setFormParticipants(m.participants.filter((p) => !p.removedAt).map((p) => p.studentId));
       setFormReason('');
     }
+    setModalError(null);
+    setFieldErrors({});
     setScheduleOpen(cfg);
   };
 
   const submitScheduleModal = async () => {
     if (!scheduleOpen) return;
+    setModalError(null);
+    const nextErrors: Record<string, string> = {};
+    if (scheduleOpen.kind === 'studentRequest') {
+      if (formAgenda.trim().length < 5) {
+        nextErrors.reason = 'Please enter a reason of at least 5 characters.';
+        setFieldErrors(nextErrors);
+        reasonInputRef.current?.focus();
+        return;
+      }
+    } else {
+      if (formTitle.trim().length < 3) nextErrors.title = 'Enter a meeting title of at least 3 characters.';
+      if (!formDate) nextErrors.date = 'Select a meeting date.';
+      if (!formTime) nextErrors.time = 'Select a start time.';
+      const dur = Number(formDuration);
+      if (!Number.isFinite(dur) || dur < 10 || dur > 480) {
+        nextErrors.duration = 'Duration must be between 10 and 480 minutes.';
+      }
+      if (formMode === 'online') {
+        if (!formVenue.trim().startsWith('https://')) {
+          nextErrors.venue = 'Enter a valid external https:// meeting link.';
+        }
+      } else if (formVenue.trim().length < 2) {
+        nextErrors.venue = 'Enter a physical meeting location.';
+      }
+      if (scheduleOpen.kind === 'reschedule' && formReason.trim().length < 3) {
+        nextErrors.rescheduleReason = 'Provide a short reason for rescheduling.';
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setFieldErrors(nextErrors);
+        return;
+      }
+    }
+    setFieldErrors({});
     const team = ws?.teams.find((t) => t.id === formTeamId);
     const body = {
       title: formTitle,
@@ -295,16 +347,17 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
 
     let ok = false;
     if (scheduleOpen.kind === 'mentorCreate') {
-      ok = await runAction({ action: 'createMeeting', teamId: formTeamId, body }, 'Meeting scheduled.');
+      ok = await runAction({ action: 'createMeeting', teamId: formTeamId, body }, 'Meeting scheduled.', 'modal');
     } else if (scheduleOpen.kind === 'studentRequest') {
       const reqBody = { reason: formAgenda, projectId: team?.projectId ?? null, scope: formScope };
       if (scheduleOpen.req) {
         ok = await runAction(
           { action: 'resubmitRequest', id: scheduleOpen.req.id, revision: scheduleOpen.req.revision, body: reqBody },
           'Meeting request resubmitted.',
+          'modal',
         );
       } else {
-        ok = await runAction({ action: 'createRequest', teamId: formTeamId, body: reqBody }, 'Meeting request sent.');
+        ok = await runAction({ action: 'createRequest', teamId: formTeamId, body: reqBody }, 'Meeting request sent.', 'modal');
       }
     } else if (scheduleOpen.kind === 'modifyApprove') {
       ok = await runAction(
@@ -317,6 +370,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
           body,
         },
         'Meeting request modified and confirmed.',
+        'modal',
       );
     } else if (scheduleOpen.kind === 'reschedule') {
       ok = await runAction(
@@ -328,6 +382,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
           body,
         },
         'Meeting rescheduled.',
+        'modal',
       );
     }
     if (ok) setScheduleOpen(null);
@@ -1356,6 +1411,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       <Modal
         open={Boolean(scheduleOpen)}
         onClose={() => setScheduleOpen(null)}
+        size={scheduleOpen?.kind === 'studentRequest' ? 'sm' : 'lg'}
         title={
           scheduleOpen?.kind === 'mentorCreate'
             ? 'Schedule Meeting'
@@ -1367,12 +1423,22 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
         }
       >
         <div className="space-y-3">
+          {modalError && <Notice tone="error">{modalError}</Notice>}
           {scheduleOpen?.kind === 'studentRequest' ? (
             <>
-              <Field label="Reason for meeting">
+              <Field label="Reason for meeting" htmlFor="meeting-request-reason" required error={fieldErrors.reason}>
                 <Textarea
+                  ref={reasonInputRef}
+                  id="meeting-request-reason"
                   value={formAgenda}
-                  onChange={(e) => setFormAgenda(e.target.value)}
+                  invalid={Boolean(fieldErrors.reason)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setFormAgenda(next);
+                    if (fieldErrors.reason && next.trim().length >= 5) {
+                      setFieldErrors((prev) => ({ ...prev, reason: '' }));
+                    }
+                  }}
                   rows={3}
                   placeholder="Briefly describe what you need to discuss with your mentor..."
                 />
@@ -1382,14 +1448,14 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                   Cancel
                 </Button>
                 <Button disabled={busy} onClick={submitScheduleModal}>
-                  Send Request
+                  {busy ? 'Sending...' : 'Send Request'}
                 </Button>
               </div>
             </>
           ) : (
             <>
               {scheduleOpen?.kind === 'mentorCreate' && ws.teams.length > 1 && (
-                <Field label="Team">
+                <Field label="Team" required>
                   <Select
                     value={formTeamId}
                     onChange={(e) => {
@@ -1406,31 +1472,77 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                   </Select>
                 </Field>
               )}
-              <Field label="Meeting Title">
-                <Input value={formTitle} onChange={(e) => setFormTitle(e.target.value)} />
+              <Field label="Meeting Title" required error={fieldErrors.title}>
+                <Input
+                  value={formTitle}
+                  invalid={Boolean(fieldErrors.title)}
+                  onChange={(e) => {
+                    setFormTitle(e.target.value);
+                    if (fieldErrors.title && e.target.value.trim().length >= 3) {
+                      setFieldErrors((prev) => ({ ...prev, title: '' }));
+                    }
+                  }}
+                />
               </Field>
               <div className="grid gap-3 sm:grid-cols-3">
-                <Field label="Date (IST)">
-                  <Input type="date" value={formDate} onChange={(e) => setFormDate(e.target.value)} />
+                <Field label="Date (IST)" required error={fieldErrors.date}>
+                  <Input
+                    type="date"
+                    value={formDate}
+                    invalid={Boolean(fieldErrors.date)}
+                    onChange={(e) => {
+                      setFormDate(e.target.value);
+                      if (fieldErrors.date && e.target.value) setFieldErrors((prev) => ({ ...prev, date: '' }));
+                    }}
+                  />
                 </Field>
-                <Field label="Start Time (IST)">
-                  <Input type="time" value={formTime} onChange={(e) => setFormTime(e.target.value)} />
+                <Field label="Start Time (IST)" required error={fieldErrors.time}>
+                  <Input
+                    type="time"
+                    value={formTime}
+                    invalid={Boolean(fieldErrors.time)}
+                    onChange={(e) => {
+                      setFormTime(e.target.value);
+                      if (fieldErrors.time && e.target.value) setFieldErrors((prev) => ({ ...prev, time: '' }));
+                    }}
+                  />
                 </Field>
-                <Field label="Duration (min)">
-                  <Input type="number" min={10} max={480} value={formDuration} onChange={(e) => setFormDuration(e.target.value)} />
+                <Field label="Duration (min)" required error={fieldErrors.duration}>
+                  <Input
+                    type="number"
+                    min={10}
+                    max={480}
+                    value={formDuration}
+                    invalid={Boolean(fieldErrors.duration)}
+                    onChange={(e) => {
+                      setFormDuration(e.target.value);
+                      const d = Number(e.target.value);
+                      if (fieldErrors.duration && Number.isFinite(d) && d >= 10 && d <= 480) {
+                        setFieldErrors((prev) => ({ ...prev, duration: '' }));
+                      }
+                    }}
+                  />
                 </Field>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Mode">
+                <Field label="Mode" required>
                   <Select value={formMode} onChange={(e) => setFormMode(e.target.value as MeetingMode)}>
                     <option value="online">Online (External HTTPS Link)</option>
                     <option value="offline">Offline (Physical Location)</option>
                   </Select>
                 </Field>
-                <Field label={formMode === 'online' ? 'External Meeting URL (https://)' : 'Physical Location'}>
+                <Field
+                  label={formMode === 'online' ? 'External Meeting URL (https://)' : 'Physical Location'}
+                  required
+                  error={fieldErrors.venue}
+                >
                   <Input
                     value={formVenue}
-                    onChange={(e) => setFormVenue(e.target.value)}
+                    invalid={Boolean(fieldErrors.venue)}
+                    onChange={(e) => {
+                      setFormVenue(e.target.value);
+                      if (fieldErrors.venue) setFieldErrors((prev) => ({ ...prev, venue: '' }));
+                    }}
                     placeholder={formMode === 'online' ? 'https://meet.google.com/...' : 'Room 304 / Lab B'}
                   />
                 </Field>
@@ -1463,8 +1575,17 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                 </div>
               )}
               {scheduleOpen?.kind === 'reschedule' && (
-                <Field label="Reschedule Reason">
-                  <Input value={formReason} onChange={(e) => setFormReason(e.target.value)} />
+                <Field label="Reschedule Reason" required error={fieldErrors.rescheduleReason}>
+                  <Input
+                    value={formReason}
+                    invalid={Boolean(fieldErrors.rescheduleReason)}
+                    onChange={(e) => {
+                      setFormReason(e.target.value);
+                      if (fieldErrors.rescheduleReason && e.target.value.trim().length >= 3) {
+                        setFieldErrors((prev) => ({ ...prev, rescheduleReason: '' }));
+                      }
+                    }}
+                  />
                 </Field>
               )}
               <div className="flex justify-end gap-2 pt-2">
@@ -1472,7 +1593,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                   Cancel
                 </Button>
                 <Button disabled={busy} onClick={submitScheduleModal}>
-                  {scheduleOpen?.kind === 'reschedule' ? 'Save Schedule' : 'Schedule Meeting'}
+                  {busy ? 'Saving...' : scheduleOpen?.kind === 'reschedule' ? 'Save Schedule' : 'Schedule Meeting'}
                 </Button>
               </div>
             </>
@@ -1481,27 +1602,43 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       </Modal>
 
       {/* CANCEL MEETING MODAL */}
-      <Modal open={Boolean(cancelTarget)} onClose={() => setCancelTarget(null)} title="Cancel Scheduled Meeting">
+      <Modal open={Boolean(cancelTarget)} onClose={() => setCancelTarget(null)} size="sm" title="Cancel Scheduled Meeting">
         <div className="space-y-3">
-          <Field label="Cancellation Reason">
-            <Input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+          {modalError && <Notice tone="error">{modalError}</Notice>}
+          <Field label="Cancellation Reason" required error={fieldErrors.cancelReason}>
+            <Input
+              value={cancelReason}
+              invalid={Boolean(fieldErrors.cancelReason)}
+              onChange={(e) => {
+                setCancelReason(e.target.value);
+                if (fieldErrors.cancelReason && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, cancelReason: '' }));
+                }
+              }}
+            />
           </Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setCancelTarget(null)}>
               Back
             </Button>
             <Button
+              variant="danger"
               disabled={busy}
               onClick={async () => {
                 if (!cancelTarget) return;
+                if (cancelReason.trim().length < 3) {
+                  setFieldErrors({ cancelReason: 'Please provide a cancellation reason (at least 3 characters).' });
+                  return;
+                }
                 const ok = await runAction(
                   { action: 'cancelMeeting', id: cancelTarget.id, revision: cancelTarget.revision, reason: cancelReason },
                   'Meeting cancelled.',
+                  'modal',
                 );
                 if (ok) setCancelTarget(null);
               }}
             >
-              Confirm Cancel
+              {busy ? 'Cancelling...' : 'Confirm Cancel'}
             </Button>
           </div>
         </div>
@@ -1511,20 +1648,37 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       <Modal
         open={Boolean(rejectTarget)}
         onClose={() => setRejectTarget(null)}
+        size="sm"
         title={rejectTarget?.decision === 'corrections' ? 'Request Changes to Meeting Request' : 'Deny Meeting Request'}
       >
         <div className="space-y-3">
-          <Field label="Feedback / Reason">
-            <Textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} rows={3} />
+          {modalError && <Notice tone="error">{modalError}</Notice>}
+          <Field label="Feedback / Reason" required error={fieldErrors.rejectReason}>
+            <Textarea
+              value={rejectReason}
+              invalid={Boolean(fieldErrors.rejectReason)}
+              onChange={(e) => {
+                setRejectReason(e.target.value);
+                if (fieldErrors.rejectReason && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, rejectReason: '' }));
+                }
+              }}
+              rows={3}
+            />
           </Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setRejectTarget(null)}>
               Back
             </Button>
             <Button
+              variant={rejectTarget?.decision === 'rejected' ? 'danger' : 'primary'}
               disabled={busy}
               onClick={async () => {
                 if (!rejectTarget) return;
+                if (rejectReason.trim().length < 3) {
+                  setFieldErrors({ rejectReason: 'Please provide feedback (at least 3 characters).' });
+                  return;
+                }
                 const ok = await runAction(
                   {
                     action: 'reviewRequest',
@@ -1534,25 +1688,37 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     reason: rejectReason,
                   },
                   rejectTarget.decision === 'corrections' ? 'Requested changes from student.' : 'Meeting request denied.',
+                  'modal',
                 );
                 if (ok) setRejectTarget(null);
               }}
             >
-              Submit
+              {busy ? 'Submitting...' : 'Submit'}
             </Button>
           </div>
         </div>
       </Modal>
 
       {/* ATTENDANCE CORRECTION REQUEST MODAL */}
-      <Modal open={Boolean(corrModal)} onClose={() => setCorrModal(null)} title="Request Attendance Correction">
+      <Modal open={Boolean(corrModal)} onClose={() => setCorrModal(null)} size="sm" title="Request Attendance Correction">
         <div className="space-y-3">
+          {modalError && <Notice tone="error">{modalError}</Notice>}
           <p className="text-sm text-[#4A3B35]">
             Current status: <strong className="capitalize">{corrModal?.currentStatus}</strong> → Requesting:{' '}
             <strong>{corrModal?.currentStatus === 'present' ? 'absent' : 'present'}</strong>
           </p>
-          <Field label="Reason">
-            <Textarea value={corrReason} onChange={(e) => setCorrReason(e.target.value)} rows={3} />
+          <Field label="Reason" required error={fieldErrors.corrReason}>
+            <Textarea
+              value={corrReason}
+              invalid={Boolean(fieldErrors.corrReason)}
+              onChange={(e) => {
+                setCorrReason(e.target.value);
+                if (fieldErrors.corrReason && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, corrReason: '' }));
+                }
+              }}
+              rows={3}
+            />
           </Field>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setCorrModal(null)}>
@@ -1562,6 +1728,10 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               disabled={busy}
               onClick={async () => {
                 if (!corrModal) return;
+                if (corrReason.trim().length < 3) {
+                  setFieldErrors({ corrReason: 'Please provide a reason (at least 3 characters).' });
+                  return;
+                }
                 const ok = await runAction(
                   {
                     action: 'requestAttendanceCorrection',
@@ -1570,21 +1740,32 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     reason: corrReason,
                   },
                   'Attendance correction request submitted.',
+                  'modal',
                 );
                 if (ok) setCorrModal(null);
               }}
             >
-              Submit Request
+              {busy ? 'Submitting...' : 'Submit Request'}
             </Button>
           </div>
         </div>
       </Modal>
 
       {/* ADD ACTION ITEM MODAL */}
-      <Modal open={actionItemOpen} onClose={() => setActionItemOpen(false)} title="Add Meeting Action Item">
+      <Modal open={actionItemOpen} onClose={() => setActionItemOpen(false)} size="md" title="Add Meeting Action Item">
         <div className="space-y-3">
-          <Field label="Action Item Title">
-            <Input value={aiTitle} onChange={(e) => setAiTitle(e.target.value)} />
+          {modalError && <Notice tone="error">{modalError}</Notice>}
+          <Field label="Action Item Title" required error={fieldErrors.aiTitle}>
+            <Input
+              value={aiTitle}
+              invalid={Boolean(fieldErrors.aiTitle)}
+              onChange={(e) => {
+                setAiTitle(e.target.value);
+                if (fieldErrors.aiTitle && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, aiTitle: '' }));
+                }
+              }}
+            />
           </Field>
           <Field label="Description">
             <Textarea value={aiDesc} onChange={(e) => setAiDesc(e.target.value)} rows={2} />
@@ -1623,6 +1804,10 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               disabled={busy}
               onClick={async () => {
                 if (!selectedMeeting) return;
+                if (aiTitle.trim().length < 3) {
+                  setFieldErrors({ aiTitle: 'Enter an action item title of at least 3 characters.' });
+                  return;
+                }
                 const ok = await runAction(
                   {
                     action: 'addActionItem',
@@ -1636,11 +1821,12 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     },
                   },
                   'Action item added.',
+                  'modal',
                 );
                 if (ok) setActionItemOpen(false);
               }}
             >
-              Add Action Item
+              {busy ? 'Adding...' : 'Add Action Item'}
             </Button>
           </div>
         </div>

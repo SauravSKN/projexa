@@ -503,6 +503,7 @@ export function StudentTeamPage() {
       <Modal
         open={acceptingInvite !== null}
         onClose={() => { if (!busy) setAcceptingInvite(null); }}
+        size="lg"
         title={`Join ${acceptingInvite?.teamName ?? 'team'}`}
         description="Confirm your leadership willingness and preferred responsibilities before joining."
       >
@@ -585,6 +586,7 @@ export function StudentTeamPage() {
       <Modal
         open={teammateProfile !== null}
         onClose={() => setTeammateProfile(null)}
+        size="lg"
         title={teammateProfile?.fullName ?? 'Teammate Profile'}
         description={teammateProfile?.isLeader ? 'Appointed Team Leader' : 'Active Team Member'}
       >
@@ -666,6 +668,7 @@ export function StudentTeamPage() {
         onClose={() => {
           if (!busy) setReqModal(null);
         }}
+        size="sm"
         title={reqModal === 'leave_team' ? 'Request to Leave Team' : 'Request Responsibility Change'}
         description={
           reqModal === 'leave_team'
@@ -703,7 +706,7 @@ export function StudentTeamPage() {
               </div>
             )}
 
-            <Field label="Reason" htmlFor="student-req-reason">
+            <Field label="Reason" htmlFor="student-req-reason" required>
               <Input
                 id="student-req-reason"
                 value={reqReason}

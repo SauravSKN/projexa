@@ -42,6 +42,7 @@ export function MentorReviewInboxPage() {
   } | null>(null);
   const [feedback, setFeedback] = useState('');
   const [modalError, setModalError] = useState('');
+  const [feedbackError, setFeedbackError] = useState('');
 
   // History & full proposal modals
   const [historyProject, setHistoryProject] = useState<ProjectDetail | null>(null);
@@ -84,11 +85,17 @@ export function MentorReviewInboxPage() {
     setReviewing({ project, decision, mode });
     setFeedback('');
     setModalError('');
+    setFeedbackError('');
   }
 
   async function handleConfirmReview(e: FormEvent) {
     e.preventDefault();
     if (!reviewing) return;
+    if (reviewing.decision !== 'approved' && feedback.trim().length < 3) {
+      setFeedbackError('Please provide feedback of at least 3 characters.');
+      return;
+    }
+    setFeedbackError('');
     setBusy(true);
     setModalError('');
     try {
@@ -358,20 +365,27 @@ export function MentorReviewInboxPage() {
         onClose={() => {
           if (!busy) setReviewing(null);
         }}
+        size="sm"
         title={`${reviewing?.decision === 'approved' ? 'Approve' : reviewing?.decision === 'corrections' ? 'Request Corrections' : 'Reject'} ${reviewing?.mode === 'modification' ? 'Modification' : 'Proposal'}`}
         description={reviewing ? `${reviewing.project.projectCode} · ${reviewing.project.teamName}` : ''}
       >
         {reviewing && (
-          <form onSubmit={handleConfirmReview} className="space-y-4">
+          <form onSubmit={handleConfirmReview} noValidate className="space-y-4">
             {modalError && <Notice tone="error">{modalError}</Notice>}
             <Field
-              label={reviewing.decision === 'approved' ? 'Approval comment (optional)' : 'Feedback / Reason (required)'}
+              label={reviewing.decision === 'approved' ? 'Approval comment (optional)' : 'Feedback / Reason'}
               htmlFor="mentor-review-feedback"
+              required={reviewing.decision !== 'approved'}
+              error={feedbackError}
             >
               <Input
                 id="mentor-review-feedback"
                 value={feedback}
-                onChange={(e) => setFeedback(e.target.value)}
+                invalid={Boolean(feedbackError)}
+                onChange={(e) => {
+                  setFeedback(e.target.value);
+                  if (feedbackError && e.target.value.trim().length >= 3) setFeedbackError('');
+                }}
                 required={reviewing.decision !== 'approved'}
                 minLength={reviewing.decision === 'approved' ? 0 : 3}
                 maxLength={3000}
@@ -382,7 +396,7 @@ export function MentorReviewInboxPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setReviewing(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" variant={reviewing.decision === 'rejected' ? 'danger' : 'primary'} disabled={busy}>
                 {busy ? 'Submitting...' : 'Confirm Decision'}
               </Button>
             </div>
@@ -394,6 +408,7 @@ export function MentorReviewInboxPage() {
       <Modal
         open={historyProject !== null}
         onClose={() => setHistoryProject(null)}
+        size="lg"
         title={`Version History — ${historyProject?.projectCode ?? ''}`}
         description={historyProject?.teamName ?? ''}
       >
@@ -437,6 +452,7 @@ export function MentorReviewInboxPage() {
       <Modal
         open={fullProposalView !== null}
         onClose={() => setFullProposalView(null)}
+        size="xl"
         title={
           fullProposalView
             ? `v${fullProposalView.version.number} — ${fullProposalView.version.proposal.title}`

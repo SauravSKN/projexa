@@ -554,7 +554,22 @@ export function EvidenceEditorModal({
     return created;
   };
 
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const validateEvidence = (requireTitleAndDesc: boolean) => {
+    const errs: Record<string, string> = {};
+    if (requireTitleAndDesc && title.trim().length < 3) {
+      errs.title = 'Evidence title must be at least 3 characters.';
+    }
+    if (requireTitleAndDesc && description.trim().length < 3) {
+      errs.description = 'Description must be at least 3 characters.';
+    }
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
   const handleSaveDraft = async () => {
+    if (!validateEvidence(false)) return;
     setBusy(true);
     setError('');
     try {
@@ -618,6 +633,7 @@ export function EvidenceEditorModal({
   };
 
   const handleSubmit = async () => {
+    if (!validateEvidence(true)) return;
     setBusy(true);
     setError('');
     try {
@@ -643,6 +659,11 @@ export function EvidenceEditorModal({
 
   const handleReview = async (decision: 'verified' | 'corrections' | 'rejected') => {
     if (!item || !item.versions[0]) return;
+    if (decision !== 'verified' && reviewReason.trim().length < 3) {
+      setFieldErrors({ reviewReason: 'Decision reason (at least 3 characters) is required for corrections or rejection.' });
+      return;
+    }
+    setFieldErrors({});
     setBusy(true);
     setError('');
     try {
@@ -667,6 +688,7 @@ export function EvidenceEditorModal({
       onClose={() => {
         if (!busy) onClose();
       }}
+      size="lg"
       title={item ? item.title || 'Evidence Draft' : 'Add Evidence'}
       description={
         item
@@ -714,15 +736,31 @@ export function EvidenceEditorModal({
             </Field>
           </div>
 
-          <Field label="Evidence Title">
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Auth Middleware & Tests" />
+          <Field label="Evidence Title" required error={fieldErrors.title}>
+            <Input
+              value={title}
+              invalid={Boolean(fieldErrors.title)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (fieldErrors.title && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, title: '' }));
+                }
+              }}
+              placeholder="e.g., Auth Middleware & Tests"
+            />
           </Field>
 
-          <Field label="Description of Work Performed">
+          <Field label="Description of Work Performed" required error={fieldErrors.description}>
             <Textarea
               rows={3}
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              invalid={Boolean(fieldErrors.description)}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                if (fieldErrors.description && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, description: '' }));
+                }
+              }}
               placeholder="Summarize what this deliverable proves..."
             />
           </Field>
@@ -820,14 +858,24 @@ export function EvidenceEditorModal({
         {/* Mentor Verification Controls */}
         {isMentor && item && item.state === 'submitted' && item.versions[0] && (
           <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-            <Field label="Decision Reason (required for Corrections or Rejection)">
-              <Textarea rows={2} value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} />
+            <Field label="Decision Reason (required for Corrections or Rejection)" error={fieldErrors.reviewReason}>
+              <Textarea
+                rows={2}
+                value={reviewReason}
+                invalid={Boolean(fieldErrors.reviewReason)}
+                onChange={(e) => {
+                  setReviewReason(e.target.value);
+                  if (fieldErrors.reviewReason && e.target.value.trim().length >= 3) {
+                    setFieldErrors((prev) => ({ ...prev, reviewReason: '' }));
+                  }
+                }}
+              />
             </Field>
             <Field label="Verification Notes / Feedback (optional)">
               <Textarea rows={2} value={reviewFeedback} onChange={(e) => setReviewFeedback(e.target.value)} />
             </Field>
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="secondary" disabled={busy} onClick={() => void handleReview('rejected')}>
+              <Button variant="danger" disabled={busy} onClick={() => void handleReview('rejected')}>
                 Reject Evidence
               </Button>
               <Button variant="secondary" disabled={busy} onClick={() => void handleReview('corrections')}>

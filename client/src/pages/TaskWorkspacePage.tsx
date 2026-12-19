@@ -309,6 +309,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
   const [mentorSubtasksText, setMentorSubtasksText] = useState('');
   const [reviewReason, setReviewReason] = useState('');
   const [modalError, setModalError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const loadWorkspace = useCallback(
     (signal?: AbortSignal) => {
@@ -354,8 +355,12 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
       loadWorkspace();
     } catch (err) {
       const msg = messageFor(err);
-      setModalError(msg);
-      setError(msg);
+      const hasActiveModal = Boolean(editorMode || reasonModal || completionModalTask || completionReviewTask);
+      if (hasActiveModal) {
+        setModalError(msg);
+      } else {
+        setError(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -421,6 +426,34 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
   );
   const returnedProposals = workspace.proposals.filter((p) => ['corrections', 'rejected'].includes(p.state));
 
+  const validateEditor = (opts: {
+    requireDescription?: boolean;
+    requireMentorScoring?: boolean;
+    requireReviewReason?: boolean;
+  }) => {
+    const errs: Record<string, string> = {};
+    if (editorBody.title.trim().length < 3) {
+      errs.title = 'Task title must be at least 3 characters.';
+    }
+    if (opts.requireDescription && editorBody.description.trim().length < 3) {
+      errs.description = 'Short description must be at least 3 characters.';
+    }
+    if (opts.requireMentorScoring) {
+      const pts = Number(editorBody.points);
+      if (!Number.isInteger(pts) || pts < 1 || pts > 10000) {
+        errs.points = 'Task points must be a whole number between 1 and 10,000.';
+      }
+      if (editorBody.owners.length === 0 || shareTotal !== 100) {
+        errs.owners = 'Assigned member shares must total exactly 100%.';
+      }
+    }
+    if (opts.requireReviewReason && reviewReason.trim().length < 3) {
+      errs.reviewReason = 'Mentor remarks (at least 3 characters) are required for this action.';
+    }
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
   const openCreateDraft = () => {
     setEditorBody({
       ...EMPTY_BODY,
@@ -428,6 +461,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
     });
     setEditorRecord({});
     setModalError('');
+    setFieldErrors({});
     setEditorMode('create');
   };
 
@@ -443,6 +477,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
     setEditorRecord({});
     setReviewReason('');
     setModalError('');
+    setFieldErrors({});
     setEditorMode('mentorAssign');
   };
 
@@ -456,6 +491,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
     setMentorSubtasksText('');
     setReviewReason('');
     setModalError('');
+    setFieldErrors({});
     setEditorMode('proposal');
   };
 
@@ -469,6 +505,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
     });
     setEditorRecord(todo ? { id: todo.id, revision: todo.revision, completed: todo.completed } : {});
     setModalError('');
+    setFieldErrors({});
     setEditorMode('todoSave');
   };
 
@@ -1658,6 +1695,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         onClose={() => {
           if (!busy) setCompletionModalTask(null);
         }}
+        size="lg"
         title="Submit Task Completion"
         description={completionModalTask ? `Select supporting evidence and submit "${completionModalTask.body.title}" for mentor completion certification.` : ''}
       >
@@ -1778,6 +1816,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         onClose={() => {
           if (!busy) setCompletionReviewTask(null);
         }}
+        size="lg"
         title="Review Task Completion"
         description={completionReviewTask ? `Certify completion or request corrections for "${completionReviewTask.body.title}".` : ''}
       >
@@ -1828,18 +1867,29 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                 );
               })()}
             </div>
-            <Field label="Mentor Feedback (required to request corrections)">
+            <Field label="Mentor Feedback (required to request corrections)" error={fieldErrors.completionFeedback}>
               <Textarea
                 rows={3}
                 value={completionFeedback}
-                onChange={(e) => setCompletionFeedback(e.target.value)}
+                invalid={Boolean(fieldErrors.completionFeedback)}
+                onChange={(e) => {
+                  setCompletionFeedback(e.target.value);
+                  if (fieldErrors.completionFeedback && e.target.value.trim().length >= 3) {
+                    setFieldErrors((prev) => ({ ...prev, completionFeedback: '' }));
+                  }
+                }}
               />
             </Field>
             <div className="flex flex-wrap justify-end gap-2">
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() =>
+                onClick={() => {
+                  if (completionFeedback.trim().length < 3) {
+                    setFieldErrors({ completionFeedback: 'Enter feedback of at least 3 characters to request corrections.' });
+                    return;
+                  }
+                  setFieldErrors({});
                   void runAction(
                     {
                       action: 'reviewCompletion',
@@ -1850,8 +1900,8 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                     },
                     'Completion corrections requested; task returned to In Progress.',
                     false,
-                  )
-                }
+                  );
+                }}
               >
                 Request Completion Corrections
               </Button>
@@ -1884,6 +1934,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         onClose={() => {
           if (!busy) setReasonModal(null);
         }}
+        size="sm"
         title={reasonModal?.title ?? 'Reason Required'}
         description={reasonModal?.description ?? ''}
       >
@@ -1892,6 +1943,11 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
             className="space-y-4"
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
+              if (reasonText.trim().length < 3) {
+                setFieldErrors({ reasonText: 'Reason must be at least 3 characters.' });
+                return;
+              }
+              setFieldErrors({});
               void runAction(
                 { ...reasonModal.payload, reason: reasonText.trim() },
                 'Task updated.',
@@ -1900,21 +1956,26 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
             }}
           >
             {modalError && <Notice tone="error">{modalError}</Notice>}
-            <Field label="Reason (minimum 3 characters)">
+            <Field label="Reason (minimum 3 characters)" required error={fieldErrors.reasonText}>
               <Textarea
-                required
                 minLength={3}
                 maxLength={500}
                 rows={3}
                 value={reasonText}
-                onChange={(e) => setReasonText(e.target.value)}
+                invalid={Boolean(fieldErrors.reasonText)}
+                onChange={(e) => {
+                  setReasonText(e.target.value);
+                  if (fieldErrors.reasonText && e.target.value.trim().length >= 3) {
+                    setFieldErrors((prev) => ({ ...prev, reasonText: '' }));
+                  }
+                }}
               />
             </Field>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setReasonModal(null)} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || reasonText.trim().length < 3}>
+              <Button type="submit" disabled={busy}>
                 {reasonModal.confirmLabel}
               </Button>
             </div>
@@ -1928,6 +1989,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         onClose={() => {
           if (!busy) setEditorMode(null);
         }}
+        size="lg"
         title={
           editorMode === 'todoSave'
             ? 'Private Checklist Note'
@@ -1957,10 +2019,16 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
               }
               className="space-y-3"
             >
-              <Field label="Task Title">
+              <Field label="Task Title" required error={fieldErrors.title}>
                 <Input
                   value={editorBody.title}
-                  onChange={(e) => setEditorBody({ ...editorBody, title: e.target.value })}
+                  invalid={Boolean(fieldErrors.title)}
+                  onChange={(e) => {
+                    setEditorBody({ ...editorBody, title: e.target.value });
+                    if (fieldErrors.title && e.target.value.trim().length >= 3) {
+                      setFieldErrors((prev) => ({ ...prev, title: '' }));
+                    }
+                  }}
                 />
               </Field>
 
@@ -1973,11 +2041,17 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                   />
                 </Field>
               ) : (
-                <Field label="Short Description">
+                <Field label="Short Description" required error={fieldErrors.description}>
                   <Textarea
                     rows={3}
                     value={editorBody.description}
-                    onChange={(e) => setEditorBody({ ...editorBody, description: e.target.value })}
+                    invalid={Boolean(fieldErrors.description)}
+                    onChange={(e) => {
+                      setEditorBody({ ...editorBody, description: e.target.value });
+                      if (fieldErrors.description && e.target.value.trim().length >= 3) {
+                        setFieldErrors((prev) => ({ ...prev, description: '' }));
+                      }
+                    }}
                     placeholder="Briefly describe the work to be completed..."
                   />
                 </Field>
@@ -2023,13 +2097,20 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
 
               {editorMode !== 'todoSave' && isMentor && (
                 <>
-                  <Field label="Task Points (1–10,000)">
+                  <Field label="Task Points (1–10,000)" required error={fieldErrors.points}>
                     <Input
                       type="number"
                       min={1}
                       max={10000}
                       value={editorBody.points}
-                      onChange={(e) => setEditorBody({ ...editorBody, points: Number(e.target.value) })}
+                      invalid={Boolean(fieldErrors.points)}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setEditorBody({ ...editorBody, points: val });
+                        if (fieldErrors.points && Number.isInteger(val) && val >= 1 && val <= 10000) {
+                          setFieldErrors((prev) => ({ ...prev, points: '' }));
+                        }
+                      }}
                     />
                   </Field>
 
@@ -2045,6 +2126,11 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                         </Button>
                       </div>
                     </div>
+                    {fieldErrors.owners && (
+                      <p role="alert" className="text-xs font-medium text-[#B42318]">
+                        {fieldErrors.owners}
+                      </p>
+                    )}
                     <div className="grid gap-2 sm:grid-cols-2">
                       {workspace.members.map((m) => {
                         const val = editorBody.owners.find((o) => o.id === m.id)?.share ?? 0;
@@ -2082,12 +2168,13 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
               <div className="flex justify-end gap-2">
                 <Button
                   disabled={busy}
-                  onClick={() =>
+                  onClick={() => {
+                    if (!validateEditor({})) return;
                     void runAction(
                       { action: 'todoSave', ...editorRecord, body: editorBody },
                       'Private checklist item saved.',
-                    )
-                  }
+                    );
+                  }}
                 >
                   Save Note
                 </Button>
@@ -2098,12 +2185,13 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
               <div className="flex justify-end gap-2">
                 <Button
                   disabled={busy}
-                  onClick={() =>
+                  onClick={() => {
+                    if (!validateEditor({})) return;
                     void runAction(
                       { action: 'create', body: editorBody },
                       'Task proposal draft created. Submit it when ready for mentor review.',
-                    )
-                  }
+                    );
+                  }}
                 >
                   Save Proposal Draft
                 </Button>
@@ -2114,12 +2202,13 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
               <div className="flex justify-end">
                 <Button
                   disabled={busy}
-                  onClick={() =>
+                  onClick={() => {
+                    if (!validateEditor({ requireDescription: true, requireMentorScoring: true })) return;
                     void runAction(
                       { action: 'mentorAssign', body: editorBody, reason: reviewReason },
                       'Official task assigned in To Do.',
-                    )
-                  }
+                    );
+                  }}
                 >
                   Assign Official Task
                 </Button>
@@ -2145,7 +2234,8 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                     <Button
                       variant="secondary"
                       disabled={busy}
-                      onClick={() =>
+                      onClick={() => {
+                        if (!validateEditor({})) return;
                         void runAction(
                           {
                             action: 'save',
@@ -2154,14 +2244,15 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                             body: editorBody,
                           },
                           'Proposal draft saved.',
-                        )
-                      }
+                        );
+                      }}
                     >
                       Save Draft
                     </Button>
                     <Button
                       disabled={busy}
-                      onClick={() =>
+                      onClick={() => {
+                        if (!validateEditor({ requireDescription: true })) return;
                         void runAction(
                           {
                             action: 'submit',
@@ -2170,8 +2261,8 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                             body: editorBody,
                           },
                           'Task proposal submitted for mentor review.',
-                        )
-                      }
+                        );
+                      }}
                     >
                       Submit to Mentor
                     </Button>
@@ -2180,18 +2271,28 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
 
                 {isMentor && selectedProposal.state === 'submitted' && (
                   <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-                    <Field label="Mentor Remarks (required for Modify & Approve, Request Changes, and Deny)">
+                    <Field
+                      label="Mentor Remarks (required for Modify & Approve, Request Changes, and Deny)"
+                      error={fieldErrors.reviewReason}
+                    >
                       <Textarea
                         rows={2}
                         value={reviewReason}
-                        onChange={(e) => setReviewReason(e.target.value)}
+                        invalid={Boolean(fieldErrors.reviewReason)}
+                        onChange={(e) => {
+                          setReviewReason(e.target.value);
+                          if (fieldErrors.reviewReason && e.target.value.trim().length >= 3) {
+                            setFieldErrors((prev) => ({ ...prev, reviewReason: '' }));
+                          }
+                        }}
                       />
                     </Field>
                     <div className="flex flex-wrap justify-end gap-2">
                       <Button
-                        variant="secondary"
+                        variant="danger"
                         disabled={busy}
-                        onClick={() =>
+                        onClick={() => {
+                          if (!validateEditor({ requireReviewReason: true })) return;
                           void runAction(
                             {
                               action: 'review',
@@ -2202,15 +2303,16 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                               reason: reviewReason,
                             },
                             'Task proposal denied.',
-                          )
-                        }
+                          );
+                        }}
                       >
                         Deny
                       </Button>
                       <Button
                         variant="secondary"
                         disabled={busy}
-                        onClick={() =>
+                        onClick={() => {
+                          if (!validateEditor({ requireReviewReason: true })) return;
                           void runAction(
                             {
                               action: 'review',
@@ -2221,8 +2323,8 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                               reason: reviewReason,
                             },
                             'Changes requested from student.',
-                          )
-                        }
+                          );
+                        }}
                       >
                         Request Changes
                       </Button>
@@ -2230,6 +2332,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                         variant="secondary"
                         disabled={busy}
                         onClick={() => {
+                          if (!validateEditor({ requireMentorScoring: true, requireReviewReason: true })) return;
                           const subtasks = mentorSubtasksText
                             .split('\n')
                             .map((s) => s.trim())
@@ -2253,7 +2356,8 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                       </Button>
                       <Button
                         disabled={busy}
-                        onClick={() =>
+                        onClick={() => {
+                          if (!validateEditor({ requireMentorScoring: true })) return;
                           void runAction(
                             {
                               action: 'review',
@@ -2266,8 +2370,8 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                               owners: editorBody.owners,
                             },
                             'Task approved and added to My To-Do and Team Kanban.',
-                          )
-                        }
+                          );
+                        }}
                       >
                         Approve
                       </Button>

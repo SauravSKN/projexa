@@ -568,6 +568,7 @@ export function MentorStudentDirectoryPage() {
       <Modal
         open={inspecting !== null}
         onClose={() => setInspecting(null)}
+        size="lg"
         title={inspecting?.fullName ?? 'Student Profile'}
         description={inspecting?.email}
       >
@@ -670,12 +671,13 @@ export function MentorStudentDirectoryPage() {
       <Modal
         open={createOpen}
         onClose={() => { if (!busy) setCreateOpen(false); }}
+        size="sm"
         title="Form Draft Team"
         description={`Send team invitations to ${selectedIds.length} selected eligible student(s).`}
       >
         <form onSubmit={handleCreateTeam} className="space-y-4">
           {createError && <Notice tone="error">{createError}</Notice>}
-          <Field label="Draft team name" htmlFor="dt-name">
+          <Field label="Draft team name" htmlFor="dt-name" required>
             <Input
               id="dt-name"
               required
@@ -686,7 +688,7 @@ export function MentorStudentDirectoryPage() {
               placeholder="e.g. Cloud Analytics Squad"
             />
           </Field>
-          <Field label="Academic session" htmlFor="dt-session">
+          <Field label="Academic session" htmlFor="dt-session" required>
             <Select
               id="dt-session"
               required

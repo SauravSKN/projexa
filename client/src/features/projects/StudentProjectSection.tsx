@@ -195,17 +195,32 @@ export function StudentProjectSection() {
     }
   }
 
+  const [modFieldErrors, setModFieldErrors] = useState<Record<string, string>>({});
+
   function openModificationModal() {
     if (!data?.project) return;
     const base = data.project.openModification?.proposedProposal ?? data.project.approvedVersion?.proposal ?? EMPTY_PROPOSAL;
     setModForm({ ...EMPTY_PROPOSAL, ...base });
     setModReason(data.project.openModification?.reason ?? '');
     setModError('');
+    setModFieldErrors({});
     setModModalOpen(true);
   }
 
   async function handleSaveModification(submitAfter: boolean) {
     if (!data?.project) return;
+    const errs: Record<string, string> = {};
+    if (modReason.trim().length < 5) {
+      errs.reason = 'Modification reason must be at least 5 characters.';
+    }
+    if (modForm.title.trim().length < 3) {
+      errs.title = 'Project title must be at least 3 characters.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setModFieldErrors(errs);
+      return;
+    }
+    setModFieldErrors({});
     setBusy(true);
     setModError('');
     try {
@@ -665,6 +680,7 @@ export function StudentProjectSection() {
       <Modal
         open={inspectingVersion !== null}
         onClose={() => setInspectingVersionNum(null)}
+        size="lg"
         title={`Proposal v${inspectingVersion?.number ?? ''} — ${inspectingVersion?.proposal.title ?? ''}`}
         description={
           inspectingVersion
@@ -704,27 +720,40 @@ export function StudentProjectSection() {
         onClose={() => {
           if (!busy) setModModalOpen(false);
         }}
+        size="lg"
         title="Request Project Modification"
         description="Official approved content stays active while your modification request is reviewed."
       >
         <div className="space-y-3">
           {modError && <Notice tone="error">{modError}</Notice>}
-          <Field label="Reason for modification" htmlFor="mod-reason">
+          <Field label="Reason for modification" htmlFor="mod-reason" required error={modFieldErrors.reason}>
             <Input
               id="mod-reason"
               value={modReason}
-              onChange={(e) => setModReason(e.target.value)}
+              invalid={Boolean(modFieldErrors.reason)}
+              onChange={(e) => {
+                setModReason(e.target.value);
+                if (modFieldErrors.reason && e.target.value.trim().length >= 5) {
+                  setModFieldErrors((prev) => ({ ...prev, reason: '' }));
+                }
+              }}
               placeholder="Explain why the approved project needs updates"
               minLength={5}
               maxLength={500}
               required
             />
           </Field>
-          <Field label="Project Title" htmlFor="mod-title">
+          <Field label="Project Title" htmlFor="mod-title" required error={modFieldErrors.title}>
             <Input
               id="mod-title"
               value={modForm.title}
-              onChange={(e) => setModForm((prev) => ({ ...prev, title: e.target.value }))}
+              invalid={Boolean(modFieldErrors.title)}
+              onChange={(e) => {
+                setModForm((prev) => ({ ...prev, title: e.target.value }));
+                if (modFieldErrors.title && e.target.value.trim().length >= 3) {
+                  setModFieldErrors((prev) => ({ ...prev, title: '' }));
+                }
+              }}
             />
           </Field>
           <Field label="Technology Stack" htmlFor="mod-tech">

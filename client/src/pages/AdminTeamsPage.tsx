@@ -952,6 +952,7 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
           <Modal
             open={Boolean(selectedEvidence)}
             onClose={() => setSelectedEvidence(null)}
+            size="lg"
             title={selectedEvidence?.title ?? 'Evidence Details'}
             description={selectedEvidence ? `${selectedEvidence.category} · ${selectedEvidence.teamName} · Task: ${selectedEvidence.taskTitle}` : ''}
           >
@@ -1263,6 +1264,7 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
       <Modal
         open={selectedTeam !== null}
         onClose={() => setSelectedTeam(null)}
+        size="lg"
         title={`${selectedTeam?.groupNumber ? `${selectedTeam.groupNumber} · ` : ''}${selectedTeam?.name ?? 'Team'}`}
         description={
           selectedTeam
@@ -1306,6 +1308,7 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
       <Modal
         open={selectedProject !== null}
         onClose={() => setSelectedProject(null)}
+        size="lg"
         title={`${selectedProject?.projectCode ?? ''} · ${selectedProject?.title || 'Project Details'}`}
         description={
           selectedProject

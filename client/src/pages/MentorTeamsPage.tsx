@@ -944,6 +944,7 @@ export function MentorTeamsPage() {
         onClose={() => {
           if (!busy) setRemovingMember(null);
         }}
+        size="sm"
         title={`Remove ${removingMember?.member.fullName ?? 'student'}`}
         description={
           removingMember ? `Confirm removal from ${removingMember.team.name} (${removingMember.team.sessionLabel})` : ''
@@ -964,7 +965,7 @@ export function MentorTeamsPage() {
               </div>
             </Notice>
 
-            <Field label="Reason for removal" htmlFor="removal-reason">
+            <Field label="Reason for removal" htmlFor="removal-reason" required>
               <Input
                 id="removal-reason"
                 value={removalReason}
@@ -980,7 +981,7 @@ export function MentorTeamsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setRemovingMember(null)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="primary" disabled={busy}>
+              <Button type="submit" variant="danger" disabled={busy}>
                 {busy ? 'Removing...' : 'Confirm Removal'}
               </Button>
             </div>
@@ -993,13 +994,14 @@ export function MentorTeamsPage() {
         onClose={() => {
           if (!busy) setRenamingTeam(null);
         }}
+        size="sm"
         title={`Rename ${renamingTeam?.groupNumber ?? renamingTeam?.name ?? 'team'}`}
         description="Update the human-readable display name. Official group identifiers remain unchanged."
       >
         {renamingTeam && (
           <form onSubmit={handleConfirmRename} className="space-y-4">
             {renameError && <Notice tone="error">{renameError}</Notice>}
-            <Field label="Team display name" htmlFor="rename-team-input">
+            <Field label="Team display name" htmlFor="rename-team-input" required>
               <Input
                 id="rename-team-input"
                 value={nextTeamName}
@@ -1027,6 +1029,7 @@ export function MentorTeamsPage() {
         onClose={() => {
           if (!busy) setRejectingRequest(null);
         }}
+        size="sm"
         title={`Reject request — ${rejectingRequest?.studentName ?? ''}`}
         description="Optionally provide feedback explaining why this request is rejected."
       >
@@ -1046,7 +1049,7 @@ export function MentorTeamsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setRejectingRequest(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" variant="danger" disabled={busy}>
                 {busy ? 'Rejecting...' : 'Confirm Rejection'}
               </Button>
             </div>

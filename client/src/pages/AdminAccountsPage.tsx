@@ -432,6 +432,7 @@ export function AdminAccountsPage() {
         onClose={() => {
           if (!busy) openModal(null);
         }}
+        size={modal?.type === 'import' || modal?.type === 'details' || modal?.type === 'create' ? 'lg' : 'md'}
         title={
           modal?.type === 'create'
             ? 'Create account'
@@ -671,14 +672,14 @@ export function AdminAccountsPage() {
             <p className="text-sm text-[var(--text-muted)]">
               {modal.user.fullName} ({modal.user.email})
             </p>
-            <Field label="Reason for audit log" htmlFor="s-reason">
+            <Field label="Reason for audit log" htmlFor="s-reason" required>
               <Textarea id="s-reason" name="reason" required minLength={3} maxLength={300} placeholder="State administrative reason..." />
             </Field>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" disabled={busy} onClick={() => openModal({ type: 'details', user: modal.user })}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" variant={modal.user.status === 'active' ? 'danger' : 'primary'} disabled={busy}>
                 {busy ? 'Updating...' : modal.user.status === 'active' ? 'Confirm deactivation' : 'Confirm activation'}
               </Button>
             </div>

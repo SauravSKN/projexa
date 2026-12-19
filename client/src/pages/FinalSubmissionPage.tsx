@@ -264,21 +264,33 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
     setReqName('');
     setReqInstructions('');
     setReqRequired(true);
+    setReqModalError('');
+    setReqNameError('');
     setReqModalOpen(true);
   };
+
+  const [reqModalError, setReqModalError] = useState('');
+  const [reqNameError, setReqNameError] = useState('');
 
   const openEditReq = (req: FinalSubmissionRequirement) => {
     setEditingReq(req);
     setReqName(req.name);
     setReqInstructions(req.instructions);
     setReqRequired(req.isRequired);
+    setReqModalError('');
+    setReqNameError('');
     setReqModalOpen(true);
   };
 
   const handleSaveReq = async () => {
     if (!ws) return;
+    if (reqName.trim().length < 2) {
+      setReqNameError('Document name must be at least 2 characters.');
+      return;
+    }
+    setReqNameError('');
+    setReqModalError('');
     setBusy(true);
-    setActionError('');
     try {
       const updated = editingReq
         ? await api.updateFinalSubmissionRequirement(ws.project.id, editingReq.id, {
@@ -295,7 +307,7 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
       setReqModalOpen(false);
       setNotice(editingReq ? 'Requirement updated.' : 'Requirement added.');
     } catch (err) {
-      setActionError(messageFor(err));
+      setReqModalError(messageFor(err));
     } finally {
       setBusy(false);
     }
@@ -894,6 +906,7 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
       <Modal
         open={Boolean(viewVersion)}
         onClose={() => setViewVersion(null)}
+        size="lg"
         title={viewVersion ? `Submission Version v${viewVersion.versionNumber}` : ''}
       >
         {viewVersion && ws && (
@@ -952,14 +965,22 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
       {/* Mentor Requirement Modal */}
       <Modal
         open={reqModalOpen}
-        onClose={() => setReqModalOpen(false)}
+        onClose={() => {
+          if (!busy) setReqModalOpen(false);
+        }}
+        size="sm"
         title={editingReq ? 'Edit Document Requirement' : 'Add Document Requirement'}
       >
         <div className="space-y-3">
-          <Field label="Document Name">
+          {reqModalError && <Notice tone="error">{reqModalError}</Notice>}
+          <Field label="Document Name" required error={reqNameError}>
             <Input
               value={reqName}
-              onChange={(e) => setReqName(e.target.value)}
+              invalid={Boolean(reqNameError)}
+              onChange={(e) => {
+                setReqName(e.target.value);
+                if (reqNameError && e.target.value.trim().length >= 2) setReqNameError('');
+              }}
               placeholder="e.g., Testing Report or System Architecture Document"
             />
           </Field>
