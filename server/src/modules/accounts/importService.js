@@ -3,10 +3,11 @@ import { accountInput, ApiError } from './validation.js';
 
 const BASE_HEADINGS = ['fullName', 'email', 'enrollment', 'department', 'batch', 'sessionCode'];
 const EXTENDED_HEADINGS = ['fullName', 'email', 'enrollment', 'rollNumber', 'department', 'batch', 'sessionCode'];
+const MENTOR_HEADINGS = ['fullName', 'email', 'department'];
 
 const invalid = (message) => new ApiError(400, 'VALIDATION_ERROR', message);
 
-export function parseCsv(source) {
+export function parseCsv(source, customAllowedHeaders = null) {
   if (typeof source !== 'string' || !source.trim() || source.length > 12000) {
     throw invalid('Upload a CSV up to 12,000 characters.');
   }
@@ -54,6 +55,18 @@ export function parseCsv(source) {
   if (quoted) throw invalid('An unclosed quoted field was found.');
 
   const header = records.shift()?.record.map((item) => item.trim());
+  if (customAllowedHeaders) {
+    const okCustom =
+      header?.length === customAllowedHeaders.length &&
+      customAllowedHeaders.every((key, index) => key === header[index]);
+    if (!okCustom) {
+      throw invalid(`Use the supplied template and keep its column headers in order: ${customAllowedHeaders.join(', ')}`);
+    }
+    if (!records.length || records.length > 40) {
+      throw invalid('Include 1–40 rows per import.');
+    }
+    return { headings: customAllowedHeaders, records };
+  }
   const isBase =
     header?.length === BASE_HEADINGS.length && BASE_HEADINGS.every((key, index) => key === header[index]);
   const isExtended =
@@ -183,5 +196,87 @@ export function createImportService(pool, accountService) {
       const failed = results.filter((r) => r.outcome === 'failed').length;
       return { created, skipped, failed, results };
     },
+
+    mentorTemplateCsv() {
+      return `${MENTOR_HEADINGS.join(',')}\r\nDr. Sample Mentor,mentor.name@institution.edu,Computer Science\r\n`;
+    },
+
+    async previewMentors(actor, payload) {
+      const items = await validateMentorRows(actor, payload);
+      return items.map(({ line, data, errors }) => ({ line, data, errors }));
+    },
+
+    async commitMentors(actor, payload) {
+      const items = await validateMentorRows(actor, payload);
+      const results = [];
+      for (const item of items) {
+        const base = { line: item.line, email: item.data.email };
+        if (item.errors.length) {
+          results.push({ ...base, outcome: 'skipped', messages: item.errors });
+          continue;
+        }
+        try {
+          const account = await accountService.createUser(actor, item.account);
+          results.push({ ...base, outcome: 'created', messages: [], ...account });
+        } catch (err) {
+          results.push({
+            ...base,
+            outcome: 'failed',
+            messages: [
+              err instanceof ApiError && err.status < 500
+                ? err.message
+                : 'Provisioning could not be confirmed.',
+            ],
+          });
+        }
+      }
+      return {
+        created: results.filter((r) => r.outcome === 'created').length,
+        skipped: results.filter((r) => r.outcome === 'skipped').length,
+        failed: results.filter((r) => r.outcome === 'failed').length,
+        results,
+      };
+    },
   };
+
+  async function validateMentorRows(actor, payload) {
+    requireAdmin(actor);
+    const { headings, records } = parseCsv(payload?.csv, MENTOR_HEADINGS);
+    const seenEmails = new Set();
+    const items = records.map(({ line, record }) => {
+      const data = Object.fromEntries(headings.map((key, index) => [key, (record[index] ?? '').trim()]));
+      return { line, data, errors: [], account: null };
+    });
+
+    const existingEmails = new Set(
+      (await pool.query(`select lower(email) as email from projexa.profiles`)).rows.map((r) => r.email),
+    );
+    const activeDepts = new Set(
+      (
+        await pool.query(`select lower(btrim(name)) as name from projexa.academic_departments where is_active = true`)
+      ).rows.map((r) => r.name),
+    );
+
+    for (const item of items) {
+      try {
+        const account = accountInput({
+          role: 'mentor',
+          fullName: item.data.fullName,
+          email: item.data.email,
+          department: item.data.department,
+        });
+        item.account = account;
+        if (seenEmails.has(account.email)) item.errors.push('Duplicate email in CSV.');
+        seenEmails.add(account.email);
+        if (existingEmails.has(account.email)) item.errors.push('An account with this email already exists.');
+        if (account.department && activeDepts.size > 0 && !activeDepts.has(account.department.toLowerCase())) {
+          item.errors.push('Department is not an active institutional department.');
+        }
+      } catch (err) {
+        if (!(err instanceof ApiError)) throw err;
+        item.errors.push(err.message);
+      }
+    }
+    return items;
+  }
 }

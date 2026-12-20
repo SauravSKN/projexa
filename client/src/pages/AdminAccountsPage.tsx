@@ -35,8 +35,10 @@ type ActiveModal =
   | { type: 'credentials'; result: ProvisionedAccount }
   | { type: 'details'; user: Profile }
   | { type: 'academics'; user: Profile }
+  | { type: 'official'; user: Profile }
   | { type: 'status'; user: Profile }
-  | { type: 'import' };
+  | { type: 'import' }
+  | { type: 'importMentor' };
 
 export function AdminAccountsPage() {
   const { current } = useSession();
@@ -243,11 +245,16 @@ export function AdminAccountsPage() {
     setBusy(true);
     setFormError('');
     try {
+      const isMentorImport = modal?.type === 'importMentor';
       if (!importPreview) {
-        const rows = await api.adminImportPreview(csvText);
+        const rows = isMentorImport
+          ? ((await api.adminPreviewMentorImport(csvText)) as unknown as ImportRow[])
+          : await api.adminImportPreview(csvText);
         setImportPreview(rows);
       } else {
-        const result = await api.adminImportCommit(csvText);
+        const result = isMentorImport
+          ? await api.adminCommitMentorImport(csvText)
+          : await api.adminImportCommit(csvText);
         setImportResult(result);
         setImportPreview(null);
         setPage(1);
@@ -284,6 +291,10 @@ export function AdminAccountsPage() {
           <Button variant="secondary" onClick={() => openModal({ type: 'import' })}>
             <FileUp size={16} aria-hidden />
             Import students
+          </Button>
+          <Button variant="secondary" onClick={() => openModal({ type: 'importMentor' })}>
+            <FileUp size={16} aria-hidden />
+            Import mentors
           </Button>
           <Button onClick={() => openModal({ type: 'create' })}>
             <UserPlus size={16} aria-hidden />
@@ -432,7 +443,7 @@ export function AdminAccountsPage() {
         onClose={() => {
           if (!busy) openModal(null);
         }}
-        size={modal?.type === 'import' || modal?.type === 'details' || modal?.type === 'create' ? 'lg' : 'md'}
+        size={modal?.type === 'import' || modal?.type === 'importMentor' || modal?.type === 'details' || modal?.type === 'create' ? 'lg' : 'md'}
         title={
           modal?.type === 'create'
             ? 'Create account'
@@ -440,13 +451,17 @@ export function AdminAccountsPage() {
               ? 'Temporary credentials'
               : modal?.type === 'academics'
                 ? 'Edit official academic info'
-                : modal?.type === 'status'
-                  ? modal.user.status === 'active'
-                    ? 'Deactivate account'
-                    : 'Activate account'
-                  : modal?.type === 'import'
-                    ? 'Bulk student registration'
-                    : 'Account details'
+                : modal?.type === 'official'
+                  ? 'Edit official account info'
+                  : modal?.type === 'status'
+                    ? modal.user.status === 'active'
+                      ? 'Deactivate account'
+                      : 'Activate account'
+                    : modal?.type === 'import'
+                      ? 'Bulk student registration'
+                      : modal?.type === 'importMentor'
+                        ? 'Bulk mentor registration'
+                        : 'Account details'
         }
       >
         {formError && <div className="mb-4"><Notice tone="error">{formError}</Notice></div>}
@@ -605,17 +620,54 @@ export function AdminAccountsPage() {
                   </div>
                 </>
               )}
+              <div>
+                <p className="text-xs text-[var(--text-muted)]">Registered / Last Login</p>
+                <p className="text-xs font-medium">
+                  {modal.user.createdAt ? new Date(modal.user.createdAt).toLocaleDateString() : '—'} ·{' '}
+                  {(modal.user as Profile & { lastLoginAt?: string | null }).lastLoginAt
+                    ? new Date((modal.user as Profile & { lastLoginAt?: string | null }).lastLoginAt!).toLocaleString()
+                    : 'Never'}
+                </p>
+              </div>
+              {modal.user.role !== 'student' && (
+                <div>
+                  <p className="text-xs text-[var(--text-muted)]">Department</p>
+                  <p className="font-medium">{modal.user.department ?? 'Institutional'}</p>
+                </div>
+              )}
             </div>
-
             {modal.user.id !== current.user?.id && (
               <div className="flex flex-wrap justify-end gap-2">
-                {modal.user.role === 'student' && (
+                {modal.user.role === 'student' ? (
                   <Button variant="secondary" onClick={() => openModal({ type: 'academics', user: modal.user })}>
                     Edit academics
                   </Button>
+                ) : (
+                  <Button variant="secondary" onClick={() => openModal({ type: 'official', user: modal.user })}>
+                    Edit official info
+                  </Button>
                 )}
                 <Button
-                  variant={modal.user.status === 'active' ? 'primary' : 'secondary'}
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setFormError('');
+                    try {
+                      const res = await api.adminResetUserPassword(modal.user.id);
+                      openModal({ type: 'credentials', result: res as ProvisionedAccount });
+                      loadData();
+                    } catch (err) {
+                      setFormError(messageFor(err));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Reset password
+                </Button>
+                <Button
+                  variant={modal.user.status === 'active' ? 'danger' : 'secondary'}
                   onClick={() => openModal({ type: 'status', user: modal.user })}
                 >
                   {modal.user.status === 'active' ? 'Deactivate account' : 'Activate account'}
@@ -623,6 +675,46 @@ export function AdminAccountsPage() {
               </div>
             )}
           </div>
+        )}
+
+        {modal?.type === 'official' && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              setBusy(true);
+              setFormError('');
+              try {
+                await api.adminUpdateUserOfficial(modal.user.id, {
+                  fullName: String(fd.get('fullName') ?? '').trim(),
+                  department: String(fd.get('department') ?? '').trim() || null,
+                });
+                setFlash('Official account info updated.');
+                loadData();
+                openModal(null);
+              } catch (err) {
+                setFormError(messageFor(err));
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            <Field label="Full name" htmlFor="off-name" required>
+              <Input id="off-name" name="fullName" defaultValue={modal.user.fullName} required />
+            </Field>
+            <Field label="Department" htmlFor="off-dept">
+              <Input id="off-dept" name="department" defaultValue={modal.user.department ?? ''} placeholder="Computer Science" />
+            </Field>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => openModal({ type: 'details', user: modal.user })}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? 'Saving...' : 'Save changes'}
+              </Button>
+            </div>
+          </form>
         )}
 
         {modal?.type === 'academics' && (
@@ -686,13 +778,21 @@ export function AdminAccountsPage() {
           </form>
         )}
 
-        {modal?.type === 'import' && (
+        {(modal?.type === 'import' || modal?.type === 'importMentor') && (
           <div className="space-y-4">
             {!importResult ? (
               <form onSubmit={handleImportSubmit} className="space-y-4">
                 <div className="flex items-center justify-between rounded-lg border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3 text-xs">
-                  <span>Use the official CSV template (1–40 students).</span>
-                  <a href={api.adminImportTemplateUrl} download className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline">
+                  <span>
+                    {modal.type === 'importMentor'
+                      ? 'Use the official Mentor CSV template (1–40 mentors).'
+                      : 'Use the official CSV template (1–40 students).'}
+                  </span>
+                  <a
+                    href={modal.type === 'importMentor' ? api.adminMentorImportTemplateUrl : api.adminImportTemplateUrl}
+                    download
+                    className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline"
+                  >
                     <Download size={14} /> Template CSV
                   </a>
                 </div>

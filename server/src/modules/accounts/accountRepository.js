@@ -9,10 +9,11 @@ const PROFILE_SELECT = `
     p.status,
     p.must_change_password as "mustChangePassword",
     p.temporary_until as "temporaryUntil",
+    p.last_login_at::text as "lastLoginAt",
     p.created_at as "createdAt",
     sa.enrollment,
     sa.roll_number as "rollNumber",
-    sa.department,
+    coalesce(sa.department, p.department) as department,
     sa.academic_session_id as "academicSessionId",
     s.label as "academicSession",
     s.academic_year as "academicYear",
@@ -49,12 +50,46 @@ function mapStore(db) {
         [profileId],
       );
     },
+    async recordLogin(profileId) {
+      await db.query(`update projexa.profiles set last_login_at = now() where id = $1`, [profileId]);
+    },
+    async resetTemporaryPassword(profileId, temporaryUntil) {
+      await db.query(
+        `update projexa.profiles set must_change_password = true, temporary_until = $2, updated_at = now() where id = $1`,
+        [profileId, temporaryUntil],
+      );
+    },
+    async updateOfficialInfo(profileId, { fullName, department }) {
+      await db.query(
+        `update projexa.profiles
+         set full_name = coalesce($2, full_name),
+             department = coalesce($3, department),
+             updated_at = now()
+         where id = $1`,
+        [profileId, fullName ?? null, department ?? null],
+      );
+      const res = await db.query(`${PROFILE_SELECT} where p.id = $1`, [profileId]);
+      return res.rows[0];
+    },
+    async countActiveAdmins() {
+      const res = await db.query(
+        `select count(*)::int as cnt from projexa.profiles where role = 'admin' and status = 'active'`,
+      );
+      return res.rows[0]?.cnt ?? 0;
+    },
+    async countMentorAssignedTeams(mentorId) {
+      const res = await db.query(
+        `select count(*)::int as cnt from projexa.teams where mentor_id = $1 and state in ('forming', 'approved')`,
+        [mentorId],
+      );
+      return res.rows[0]?.cnt ?? 0;
+    },
     async createProfile(input) {
       const res = await db.query(
-        `insert into projexa.profiles(id, email, full_name, role, status, must_change_password, temporary_until)
-         values($1, $2, $3, $4, 'active', true, $5)
+        `insert into projexa.profiles(id, email, full_name, role, status, must_change_password, temporary_until, department)
+         values($1, $2, $3, $4, 'active', true, $5, $6)
          returning id`,
-        [input.id, input.email, input.fullName, input.role, input.temporaryUntil],
+        [input.id, input.email, input.fullName, input.role, input.temporaryUntil, input.department ?? null],
       );
       if (input.role === 'student') {
         await db.query(
@@ -173,7 +208,7 @@ export function createAccountRepository(pool) {
           and ($2 = '' or p.role::text = $2)
           and ($3 = '' or p.status::text = $3)
           and ($4 = '' or sa.academic_session_id::text = $4)
-          and ($5 = '' or lower(coalesce(sa.department, '')) = $5)
+          and ($5 = '' or lower(coalesce(sa.department, p.department, '')) = $5)
       `;
       const [rowsRes, countRes] = await Promise.all([
         pool.query(

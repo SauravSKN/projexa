@@ -218,8 +218,36 @@ export function accountRoutes(service, access, config, pool, storage = null) {
       uuidParam(req.params.id, 'User ID'),
       status,
       field(req.body?.reason, 'Reason', 3, 300),
+      { confirmMentorDeactivation: Boolean(req.body?.confirmMentorDeactivation) },
     );
     return ok(res, updated);
+  }));
+
+  router.post('/admin/users/:id/reset-password', ...admin, limitRequests(15 * 60 * 1000, 30), asyncRoute(async (req, res) => {
+    const result = await service.adminResetPassword(req.user, uuidParam(req.params.id, 'User ID'));
+    return ok(res, result);
+  }));
+
+  router.patch('/admin/users/:id/official', ...admin, asyncRoute(async (req, res) => {
+    const updated = await service.updateOfficialUser(req.user, uuidParam(req.params.id, 'User ID'), {
+      fullName: req.body?.fullName !== undefined ? field(req.body.fullName, 'Full name', 2, 100) : undefined,
+      department: req.body?.department !== undefined ? optionalText(req.body.department, 'Department', 100) || null : undefined,
+    });
+    return ok(res, updated);
+  }));
+
+  router.get('/admin/mentor-import/template', ...admin, (_req, res) => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="projexa-mentor-import.csv"');
+    return res.status(200).send(imports.mentorTemplateCsv());
+  });
+
+  router.post('/admin/mentor-import/preview', ...admin, asyncRoute(async (req, res) => {
+    return ok(res, await imports.previewMentors(req.user, req.body));
+  }));
+
+  router.post('/admin/mentor-import/commit', ...admin, limitRequests(15 * 60 * 1000, 20), asyncRoute(async (req, res) => {
+    return ok(res, await imports.commitMentors(req.user, req.body));
   }));
 
   router.get('/admin/student-import/template', ...admin, (_req, res) => {

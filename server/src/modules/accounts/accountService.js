@@ -62,7 +62,9 @@ export function createAccountService(store, identity) {
       return store.transaction(async (tx) => {
         const profile = await tx.lockBy('email', email);
         if (!profile || identityId !== profile.id) throw credentialsError();
-        return issueSession(tx, requireUsable(profile));
+        const usable = requireUsable(profile);
+        await tx.recordLogin(usable.id);
+        return issueSession(tx, usable);
       });
     },
 
@@ -175,7 +177,7 @@ export function createAccountService(store, identity) {
       });
     },
 
-    async updateStatus(actor, targetId, nextStatus, reason) {
+    async updateStatus(actor, targetId, nextStatus, reason, options = {}) {
       requireAdmin(actor);
       if (actor.id === targetId && nextStatus === 'disabled') {
         throw new ApiError(400, 'SELF_DEACTIVATION_BLOCKED', 'You cannot deactivate your own administrator account.');
@@ -183,6 +185,23 @@ export function createAccountService(store, identity) {
       return store.transaction(async (tx) => {
         const target = await tx.lockBy('id', targetId);
         if (!target) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
+        if (target.role === 'admin' && nextStatus === 'disabled' && target.status === 'active') {
+          const activeAdmins = await tx.countActiveAdmins();
+          if (activeAdmins <= 1) {
+            throw new ApiError(409, 'LAST_ADMIN_BLOCKED', 'Cannot deactivate the last active administrator account.');
+          }
+        }
+        if (target.role === 'mentor' && nextStatus === 'disabled' && target.status === 'active') {
+          const assignedTeams = await tx.countMentorAssignedTeams(targetId);
+          if (assignedTeams > 0 && !options.confirmMentorDeactivation) {
+            throw new ApiError(
+              409,
+              'MENTOR_HAS_ASSIGNED_TEAMS',
+              `This mentor supervises ${assignedTeams} team(s). Reassign teams or confirm deactivation.`,
+              { assignedTeams },
+            );
+          }
+        }
         await tx.updateStatus(targetId, nextStatus);
         await tx.revokeSessions(targetId);
         await tx.audit(actor.id, targetId, nextStatus === 'disabled' ? 'ACCOUNT_DEACTIVATED' : 'ACCOUNT_ACTIVATED', reason);
@@ -198,6 +217,35 @@ export function createAccountService(store, identity) {
           });
         }
         return { ...publicProfile(target), status: nextStatus };
+      });
+    },
+
+    async adminResetPassword(actor, targetId) {
+      requireAdmin(actor);
+      const temporaryPassword = `${randomBytes(9).toString('base64url')}Aa1!`;
+      const temporaryUntil = new Date(Date.now() + TEMP_PASSWORD_TTL_MS).toISOString();
+      const exists = await store.transaction(async (tx) => tx.lockBy('id', targetId));
+      if (!exists) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
+      await identity.setPassword(targetId, temporaryPassword);
+      const updated = await store.transaction(async (tx) => {
+        const target = await tx.lockBy('id', targetId);
+        if (!target) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
+        await tx.resetTemporaryPassword(targetId, temporaryUntil);
+        await tx.revokeSessions(targetId);
+        await tx.audit(actor.id, targetId, 'ADMIN_PASSWORD_RESET', 'Administrative temporary password issued');
+        return publicProfile(target);
+      });
+      return { user: updated, temporaryPassword, temporaryUntil };
+    },
+
+    async updateOfficialUser(actor, targetId, { fullName, department }) {
+      requireAdmin(actor);
+      return store.transaction(async (tx) => {
+        const target = await tx.lockBy('id', targetId);
+        if (!target) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
+        const updated = await tx.updateOfficialInfo(targetId, { fullName, department });
+        await tx.audit(actor.id, targetId, 'ADMIN_ACCOUNT_UPDATED', 'Official institutional info updated');
+        return publicProfile(updated);
       });
     },
 
