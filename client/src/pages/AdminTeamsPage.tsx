@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CalendarDays, ChartNoAxesCombined, ClipboardList, Eye, FileCheck2, FolderOpen, History, ShieldCheck, UsersRound } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { AlertTriangle, CalendarDays, ChartNoAxesCombined, ClipboardList, Download, Eye, FileCheck2, FolderOpen, History, Plus, RefreshCw, ShieldCheck, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type {
-  AdminAuditHistoryResponse,
+  AdminAuditEventItem,
+  AdminAuditLogsResponse,
   AdminEvidenceMonitoringResponse,
   AdminFinalSubmissionsMonitoringResponse,
   AdminMeetingsMonitoringResponse,
+  AdminMentorWorkloadItem,
   AdminProgressMonitoringResponse,
   AdminProjectsMonitoringResponse,
   AdminTasksMonitoringResponse,
@@ -20,8 +22,11 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  Field,
+  Input,
   LoadingState,
   Modal,
+  Notice,
   SearchField,
   Select,
   TabButton,
@@ -29,7 +34,7 @@ import {
 import { api, messageFor } from '../services/api';
 import { OtherTeamsProgressSection } from './ProgressWorkspacePage';
 
-type AdminTab = 'teams' | 'projects' | 'tasks' | 'evidence' | 'meetings' | 'progress' | 'final_submissions' | 'unassigned' | 'incomplete' | 'audit';
+type AdminTab = 'teams' | 'workload' | 'projects' | 'tasks' | 'evidence' | 'meetings' | 'progress' | 'final_submissions' | 'unassigned' | 'incomplete' | 'audit';
 
 const ALLOCATION_LABELS: Record<string, { label: string; tone: 'neutral' | 'accent' | 'danger' | 'success' }> = {
   no_team: { label: 'No team', tone: 'neutral' },
@@ -56,12 +61,43 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
   const [error, setError] = useState('');
   const [selectedTeam, setSelectedTeam] = useState<AdminTeamOverviewItem | null>(null);
 
-  // Audit history
+  // Audit history (server-side filtered & exportable)
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditRole, setAuditRole] = useState('');
   const [auditAction, setAuditAction] = useState('');
+  const [auditEntity, setAuditEntity] = useState('');
+  const [auditFrom, setAuditFrom] = useState('');
+  const [auditTo, setAuditTo] = useState('');
   const [auditPage, setAuditPage] = useState(1);
-  const [auditData, setAuditData] = useState<AdminAuditHistoryResponse | null>(null);
+  const [auditData, setAuditData] = useState<AdminAuditLogsResponse | null>(null);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState('');
+  const [selectedAudit, setSelectedAudit] = useState<AdminAuditEventItem | null>(null);
+
+  // Mentor Workload tab
+  const [workloadData, setWorkloadData] = useState<AdminMentorWorkloadItem[]>([]);
+  const [workloadLoading, setWorkloadLoading] = useState(false);
+  const [workloadError, setWorkloadError] = useState('');
+  const [wlAssignFilter, setWlAssignFilter] = useState('');
+  const [wlPendingFilter, setWlPendingFilter] = useState('');
+
+  // Admin-assisted team formation & mentor reassignment
+  const [actionFlash, setActionFlash] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+  const [createTeamOpen, setCreateTeamOpen] = useState(false);
+  const [ctSessionId, setCtSessionId] = useState('');
+  const [ctMentorId, setCtMentorId] = useState('');
+  const [ctName, setCtName] = useState('');
+  const [ctStudentIds, setCtStudentIds] = useState<string[]>([]);
+  const [ctError, setCtError] = useState('');
+
+  const [reassignTeam, setReassignTeam] = useState<AdminTeamOverviewItem | null>(null);
+  const [rmMentorId, setRmMentorId] = useState('');
+  const [rmReason, setRmReason] = useState('');
+  const [rmError, setRmError] = useState('');
+
+  const [historyTeam, setHistoryTeam] = useState<AdminTeamOverviewItem | null>(null);
+  const [mentorHistory, setMentorHistory] = useState<Array<{ id: string; previousMentorName: string | null; newMentorName: string; assignedByName: string; reason: string; createdAt: string }>>([]);
 
   // Projects monitoring
   const [projectsData, setProjectsData] = useState<AdminProjectsMonitoringResponse | null>(null);
@@ -126,12 +162,15 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
     (signal?: AbortSignal) => {
       setAuditLoading(true);
       setAuditError('');
-      const params = new URLSearchParams({
-        action: auditAction,
-        page: String(auditPage),
-      });
+      const params = new URLSearchParams({ page: String(auditPage) });
+      if (auditSearch.trim()) params.set('search', auditSearch.trim());
+      if (auditRole) params.set('role', auditRole);
+      if (auditAction) params.set('action', auditAction);
+      if (auditEntity) params.set('entityType', auditEntity);
+      if (auditFrom) params.set('fromDate', auditFrom);
+      if (auditTo) params.set('toDate', auditTo);
       api
-        .adminAuditHistory(params, signal)
+        .adminAuditLogs(params, signal)
         .then((res) => {
           if (!signal?.aborted) setAuditData(res);
         })
@@ -142,7 +181,32 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
           if (!signal?.aborted) setAuditLoading(false);
         });
     },
-    [auditAction, auditPage],
+    [auditSearch, auditRole, auditAction, auditEntity, auditFrom, auditTo, auditPage],
+  );
+
+  const loadWorkload = useCallback(
+    (signal?: AbortSignal) => {
+      setWorkloadLoading(true);
+      setWorkloadError('');
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (department) params.set('department', department);
+      if (sessionId) params.set('sessionId', sessionId);
+      if (wlAssignFilter) params.set('assignmentStatus', wlAssignFilter);
+      if (wlPendingFilter) params.set('pendingStatus', wlPendingFilter);
+      api
+        .adminMentorWorkload(params, signal)
+        .then((res) => {
+          if (!signal?.aborted) setWorkloadData(res);
+        })
+        .catch((err) => {
+          if (!signal?.aborted) setWorkloadError(messageFor(err));
+        })
+        .finally(() => {
+          if (!signal?.aborted) setWorkloadLoading(false);
+        });
+    },
+    [search, department, sessionId, wlAssignFilter, wlPendingFilter],
   );
 
   useEffect(() => {
@@ -157,6 +221,13 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
     loadAudit(controller.signal);
     return () => controller.abort();
   }, [tab, loadAudit]);
+
+  useEffect(() => {
+    if (tab !== 'workload') return;
+    const controller = new AbortController();
+    loadWorkload(controller.signal);
+    return () => controller.abort();
+  }, [tab, loadWorkload]);
 
   const loadProjects = useCallback(
     (signal?: AbortSignal) => {
@@ -385,11 +456,18 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         </div>
       )}
 
+      {actionFlash && <Notice tone="success">{actionFlash}</Notice>}
+
       {/* Tabs */}
-      <div role="tablist" aria-label="Admin monitoring sections" className="flex flex-wrap gap-2 border-b border-[var(--border-warm)] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-warm)] pb-3">
+      <div role="tablist" aria-label="Admin monitoring sections" className="flex flex-wrap gap-2">
         <TabButton active={tab === 'teams'} onClick={() => setTab('teams')}>
           <UsersRound size={14} aria-hidden />
           All Teams ({data?.teams.length ?? 0})
+        </TabButton>
+        <TabButton active={tab === 'workload'} onClick={() => setTab('workload')}>
+          <ChartNoAxesCombined size={14} aria-hidden />
+          Mentor Workload
         </TabButton>
         <TabButton active={tab === 'projects'} onClick={() => setTab('projects')}>
           <FolderOpen size={14} aria-hidden />
@@ -426,6 +504,21 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
           <History size={14} aria-hidden />
           Audit History
         </TabButton>
+      </div>
+      <Button
+        size="sm"
+        onClick={() => {
+          setCtSessionId(data?.facets.sessions[0]?.id ?? '');
+          setCtMentorId(data?.facets.mentors[0]?.id ?? '');
+          setCtName('');
+          setCtStudentIds([]);
+          setCtError('');
+          setCreateTeamOpen(true);
+        }}
+      >
+        <Plus size={14} aria-hidden />
+        Form Draft Team
+      </Button>
       </div>
 
       {/* Filters for Teams / Unassigned / Incomplete */}
@@ -529,10 +622,36 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button variant="secondary" size="sm" onClick={() => setSelectedTeam(t)}>
-                        <Eye size={14} aria-hidden />
-                        View
-                      </Button>
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        <Button variant="secondary" size="sm" onClick={() => setSelectedTeam(t)}>
+                          <Eye size={14} aria-hidden />
+                          View
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setReassignTeam(t);
+                            setRmMentorId('');
+                            setRmReason('');
+                            setRmError('');
+                          }}
+                        >
+                          <RefreshCw size={14} aria-hidden />
+                          Reassign
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setHistoryTeam(t);
+                            setMentorHistory([]);
+                            void api.adminTeamMentorHistory(t.id).then(setMentorHistory).catch(() => {});
+                          }}
+                        >
+                          <History size={14} aria-hidden />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -609,9 +728,108 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         )
       )}
 
+      {tab === 'workload' && (
+        <div className="space-y-4">
+          <Card className="flex flex-wrap gap-3">
+            <Select
+              aria-label="Filter by assignment status"
+              value={wlAssignFilter}
+              onChange={(e) => setWlAssignFilter(e.target.value)}
+              className="w-auto"
+            >
+              <option value="">All mentors</option>
+              <option value="assigned">Has assigned teams</option>
+              <option value="unassigned">Unassigned</option>
+            </Select>
+            <Select
+              aria-label="Filter by pending reviews"
+              value={wlPendingFilter}
+              onChange={(e) => setWlPendingFilter(e.target.value)}
+              className="w-auto"
+            >
+              <option value="">All review states</option>
+              <option value="has_pending">Has pending reviews</option>
+              <option value="none">No pending reviews</option>
+            </Select>
+          </Card>
+
+          {workloadError ? (
+            <ErrorState message={workloadError} onRetry={() => loadWorkload()} />
+          ) : workloadLoading ? (
+            <LoadingState label="Loading mentor workload..." />
+          ) : workloadData.length === 0 ? (
+            <EmptyState title="No mentors match filters" description="Try clearing search or workload filters." />
+          ) : (
+            <Card className="overflow-x-auto p-0">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-canvas)] text-xs text-[var(--text-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">Mentor</th>
+                    <th className="px-4 py-3">Department &amp; Specialization</th>
+                    <th className="px-4 py-3">Assigned Teams</th>
+                    <th className="px-4 py-3">Students</th>
+                    <th className="px-4 py-3">Pending Reviews</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-warm)]">
+                  {workloadData.map((m) => (
+                    <tr key={m.id}>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-[var(--text-ink)]">{m.fullName}</div>
+                        <div className="text-xs text-[var(--text-muted)]">{m.email}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        <div>{m.department ?? 'Institutional'}</div>
+                        <div className="text-[var(--text-muted)]">{m.specialization || m.designation || '—'}</div>
+                      </td>
+                      <td className="px-4 py-3 tabular-nums">{m.assignedTeamsCount}</td>
+                      <td className="px-4 py-3 tabular-nums">{m.assignedStudentsCount}</td>
+                      <td className="px-4 py-3 text-xs">
+                        <Badge tone={m.totalPending > 0 ? 'accent' : 'success'}>
+                          {m.totalPending} pending
+                        </Badge>
+                        {m.totalPending > 0 && (
+                          <div className="mt-1 text-[var(--text-muted)]">
+                            Proj: {m.pending.projectProposals + m.pending.projectModifications} · Tasks: {m.pending.taskProposals + m.pending.taskCompletions} · Ev: {m.pending.evidenceReviews} · Meet: {m.pending.meetingRequests + m.pending.attendanceCorrections} · Final: {m.pending.finalSubmissions}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+        </div>
+      )}
+
       {tab === 'audit' && (
         <div className="space-y-4">
-          <Card className="flex flex-wrap items-center gap-3">
+          <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <div className="lg:col-span-2">
+              <SearchField
+                aria-label="Search audit logs"
+                placeholder="Search actor, action, reason, entity..."
+                value={auditSearch}
+                onChange={(e) => {
+                  setAuditSearch(e.target.value);
+                  setAuditPage(1);
+                }}
+              />
+            </div>
+            <Select
+              aria-label="Filter by role"
+              value={auditRole}
+              onChange={(e) => {
+                setAuditRole(e.target.value);
+                setAuditPage(1);
+              }}
+            >
+              <option value="">All roles</option>
+              <option value="admin">Admin</option>
+              <option value="mentor">Mentor</option>
+              <option value="student">Student</option>
+            </Select>
             <Select
               aria-label="Filter by audit action"
               value={auditAction}
@@ -619,26 +837,74 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
                 setAuditAction(e.target.value);
                 setAuditPage(1);
               }}
-              className="w-auto"
             >
-              <option value="">All audit actions</option>
-              <option value="TEAM_CREATED">TEAM_CREATED</option>
-              <option value="TEAM_FINALIZED">TEAM_FINALIZED</option>
-              <option value="TEAM_RENAMED">TEAM_RENAMED</option>
-              <option value="TEAM_LEADER_APPOINTED">TEAM_LEADER_APPOINTED</option>
-              <option value="TEAM_RESPONSIBILITIES_ASSIGNED">TEAM_RESPONSIBILITIES_ASSIGNED</option>
-              <option value="TEAM_MEMBER_REMOVED">TEAM_MEMBER_REMOVED</option>
-              <option value="TEAM_REQUEST_SUBMITTED">TEAM_REQUEST_SUBMITTED</option>
-              <option value="TEAM_REQUEST_APPROVED">TEAM_REQUEST_APPROVED</option>
-              <option value="TEAM_REQUEST_REJECTED">TEAM_REQUEST_REJECTED</option>
-              <option value="INVITATION_REMINDED">INVITATION_REMINDED</option>
-              <option value="INVITATION_CANCELLED">INVITATION_CANCELLED</option>
-              <option value="INVITATION_RESENT">INVITATION_RESENT</option>
+              <option value="">All actions</option>
+              {(auditData?.facets.actions ?? []).map((act) => (
+                <option key={act} value={act}>
+                  {act}
+                </option>
+              ))}
             </Select>
-            <span className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            <Select
+              aria-label="Filter by entity type"
+              value={auditEntity}
+              onChange={(e) => {
+                setAuditEntity(e.target.value);
+                setAuditPage(1);
+              }}
+            >
+              <option value="">All entities</option>
+              {(auditData?.facets.entityTypes ?? []).map((et) => (
+                <option key={et} value={et}>
+                  {et}
+                </option>
+              ))}
+            </Select>
+            <div className="flex items-center justify-end gap-2">
+              <a
+                href={api.adminAuditExportUrl(
+                  new URLSearchParams({
+                    ...(auditSearch ? { search: auditSearch } : {}),
+                    ...(auditRole ? { role: auditRole } : {}),
+                    ...(auditAction ? { action: auditAction } : {}),
+                    ...(auditEntity ? { entityType: auditEntity } : {}),
+                    ...(auditFrom ? { fromDate: auditFrom } : {}),
+                    ...(auditTo ? { toDate: auditTo } : {}),
+                  }),
+                  'pdf',
+                )}
+              >
+                <Button variant="secondary" size="sm">
+                  <Download size={13} aria-hidden /> PDF
+                </Button>
+              </a>
+              <a
+                href={api.adminAuditExportUrl(
+                  new URLSearchParams({
+                    ...(auditSearch ? { search: auditSearch } : {}),
+                    ...(auditRole ? { role: auditRole } : {}),
+                    ...(auditAction ? { action: auditAction } : {}),
+                    ...(auditEntity ? { entityType: auditEntity } : {}),
+                    ...(auditFrom ? { fromDate: auditFrom } : {}),
+                    ...(auditTo ? { toDate: auditTo } : {}),
+                  }),
+                  'xlsx',
+                )}
+              >
+                <Button variant="secondary" size="sm">
+                  <Download size={13} aria-hidden /> Excel
+                </Button>
+              </a>
+            </div>
+            <div className="flex items-center gap-2 lg:col-span-3">
+              <Input type="date" aria-label="From date" value={auditFrom} onChange={(e) => { setAuditFrom(e.target.value); setAuditPage(1); }} />
+              <span className="text-xs text-[var(--text-muted)]">to</span>
+              <Input type="date" aria-label="To date" value={auditTo} onChange={(e) => { setAuditTo(e.target.value); setAuditPage(1); }} />
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] lg:col-span-3">
               <ShieldCheck size={14} aria-hidden />
               Append-only audit trail ({auditData?.total ?? 0} records)
-            </span>
+            </div>
           </Card>
 
           {auditError ? (
@@ -646,29 +912,29 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
           ) : auditLoading && !auditData ? (
             <LoadingState label="Loading audit history..." />
           ) : !auditData || auditData.items.length === 0 ? (
-            <EmptyState title="No audit events found" description="Try clearing the action filter." />
+            <EmptyState title="No audit events found" description="Try clearing your audit search or filters." />
           ) : (
             <>
               <Card className="divide-y divide-[var(--border-warm)] p-0">
                 {auditData.items.map((ev) => (
-                  <div key={ev.id} className="space-y-1 p-4 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div key={ev.id} className="flex flex-wrap items-center justify-between gap-2 p-4 text-xs">
+                    <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone="accent">{ev.action}</Badge>
                         <span className="font-semibold text-[var(--text-ink)]">
                           {ev.actorName ?? 'System'} {ev.actorRole ? `(${ev.actorRole})` : ''}
                         </span>
-                        {ev.teamName && (
-                          <span className="text-[var(--text-muted)]">
-                            · {ev.groupNumber ? `${ev.groupNumber} ` : ''}
-                            {ev.teamName}
-                          </span>
-                        )}
+                        {ev.entityType && <span className="text-[var(--text-muted)]">· {ev.entityType}</span>}
                         {ev.targetName && <span className="text-[var(--text-muted)]">→ {ev.targetName}</span>}
                       </div>
-                      <span className="text-[var(--text-muted)]">{new Date(ev.createdAt).toLocaleString()}</span>
+                      {ev.reason && <p className="text-[var(--text-muted)]">Reason: {ev.reason}</p>}
                     </div>
-                    {ev.reason && <p className="text-[var(--text-muted)]">Reason: {ev.reason}</p>}
+                    <div className="flex items-center gap-2">
+                      <span className="text-[var(--text-muted)]">{new Date(ev.createdAt).toLocaleString()}</span>
+                      <Button variant="secondary" size="sm" onClick={() => setSelectedAudit(ev)}>
+                        Details
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </Card>
@@ -1344,6 +1610,238 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
                 </div>
               )}
             </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Admin-Assisted Draft Team Formation Modal */}
+      <Modal
+        open={createTeamOpen}
+        onClose={() => { if (!actionBusy) setCreateTeamOpen(false); }}
+        size="lg"
+        title="Form Draft Team (Admin-Assisted)"
+        description="Invites 1–4 eligible students with consent. Assigned mentor retains academic approval authority."
+      >
+        <form
+          onSubmit={async (e: FormEvent) => {
+            e.preventDefault();
+            setCtError('');
+            if (!ctSessionId || !ctMentorId || ctName.trim().length < 2 || ctStudentIds.length === 0) {
+              setCtError('Select session, mentor, team name (min 2 chars), and 1–4 eligible students.');
+              return;
+            }
+            setActionBusy(true);
+            try {
+              await api.adminCreateTeam({
+                sessionId: ctSessionId,
+                mentorId: ctMentorId,
+                name: ctName.trim(),
+                studentIds: ctStudentIds,
+              });
+              setActionFlash('Draft team created and invitations sent.');
+              setCreateTeamOpen(false);
+              loadMonitoring();
+            } catch (err) {
+              setCtError(messageFor(err));
+            } finally {
+              setActionBusy(false);
+            }
+          }}
+          className="space-y-4"
+        >
+          {ctError && <Notice tone="error">{ctError}</Notice>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Academic Session" htmlFor="ct-session" required>
+              <Select id="ct-session" value={ctSessionId} onChange={(e) => { setCtSessionId(e.target.value); setCtStudentIds([]); }}>
+                <option value="">Select session...</option>
+                {(data?.facets.sessions ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>{s.label}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Assigned Mentor" htmlFor="ct-mentor" required>
+              <Select id="ct-mentor" value={ctMentorId} onChange={(e) => setCtMentorId(e.target.value)}>
+                <option value="">Select mentor...</option>
+                {(data?.facets.mentors ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>{m.fullName}</option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <Field label="Team Name" htmlFor="ct-name" required>
+            <Input id="ct-name" value={ctName} onChange={(e) => setCtName(e.target.value)} placeholder="e.g., Systems Squad" required />
+          </Field>
+          <Field label="Eligible Unassigned Students (select 1–4)" required>
+            <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-[var(--border-warm)] p-2 text-xs">
+              {(data?.unassignedStudents ?? [])
+                .filter((st) => !ctSessionId || st.sessionId === ctSessionId)
+                .map((st) => {
+                  const checked = ctStudentIds.includes(st.id);
+                  return (
+                    <label key={st.id} className="flex items-center justify-between gap-2 rounded p-1.5 hover:bg-[var(--bg-canvas)]">
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={!checked && ctStudentIds.length >= 4}
+                          onChange={(e) =>
+                            setCtStudentIds((prev) =>
+                              e.target.checked ? [...prev, st.id] : prev.filter((id) => id !== st.id),
+                            )
+                          }
+                        />
+                        <span className="font-medium text-[var(--text-ink)]">{st.fullName}</span>
+                        <span className="text-[var(--text-muted)]">({st.enrollment ?? st.email})</span>
+                      </span>
+                      <Badge tone="neutral">{st.batch ?? '—'}</Badge>
+                    </label>
+                  );
+                })}
+            </div>
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" disabled={actionBusy} onClick={() => setCreateTeamOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={actionBusy}>
+              {actionBusy ? 'Creating...' : 'Create & Send Invitations'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Mentor Reassignment Modal */}
+      <Modal
+        open={reassignTeam !== null}
+        onClose={() => { if (!actionBusy) setReassignTeam(null); }}
+        size="sm"
+        title={`Reassign Mentor — ${reassignTeam?.name ?? ''}`}
+        description={`Current mentor: ${reassignTeam?.mentorName ?? ''}`}
+      >
+        {reassignTeam && (
+          <form
+            onSubmit={async (e: FormEvent) => {
+              e.preventDefault();
+              setRmError('');
+              if (!rmMentorId || rmReason.trim().length < 3) {
+                setRmError('Select a replacement mentor and provide a reason (min 3 chars).');
+                return;
+              }
+              setActionBusy(true);
+              try {
+                await api.adminReassignMentor(reassignTeam.id, {
+                  mentorId: rmMentorId,
+                  reason: rmReason.trim(),
+                });
+                setActionFlash(`Mentor reassigned for ${reassignTeam.name}.`);
+                setReassignTeam(null);
+                loadMonitoring();
+              } catch (err) {
+                setRmError(messageFor(err));
+              } finally {
+                setActionBusy(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            {rmError && <Notice tone="error">{rmError}</Notice>}
+            <Field label="Replacement Mentor" htmlFor="rm-mentor" required>
+              <Select id="rm-mentor" value={rmMentorId} onChange={(e) => setRmMentorId(e.target.value)} required>
+                <option value="">Select replacement mentor...</option>
+                {(data?.facets.mentors ?? [])
+                  .filter((m) => m.id !== reassignTeam.mentorId)
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>{m.fullName}</option>
+                  ))}
+              </Select>
+            </Field>
+            <Field label="Reason for Reassignment" htmlFor="rm-reason" required>
+              <Input
+                id="rm-reason"
+                value={rmReason}
+                onChange={(e) => setRmReason(e.target.value)}
+                minLength={3}
+                required
+                placeholder="State administrative reason..."
+              />
+            </Field>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" disabled={actionBusy} onClick={() => setReassignTeam(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={actionBusy}>
+                {actionBusy ? 'Reassigning...' : 'Confirm Reassignment'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Mentor Assignment History Modal */}
+      <Modal
+        open={historyTeam !== null}
+        onClose={() => setHistoryTeam(null)}
+        size="lg"
+        title={`Mentor Assignment History — ${historyTeam?.name ?? ''}`}
+      >
+        <div className="space-y-2 text-xs">
+          {mentorHistory.length === 0 ? (
+            <p className="text-[var(--text-muted)]">No mentor reassignments recorded for this team.</p>
+          ) : (
+            mentorHistory.map((h) => (
+              <div key={h.id} className="rounded-lg border border-[var(--border-warm)] p-3 space-y-1">
+                <div className="flex justify-between font-semibold text-[var(--text-ink)]">
+                  <span>{h.previousMentorName ? `${h.previousMentorName} → ${h.newMentorName}` : `Assigned: ${h.newMentorName}`}</span>
+                  <span className="text-[var(--text-muted)]">{new Date(h.createdAt).toLocaleString()}</span>
+                </div>
+                <p className="text-[var(--text-muted)]">By {h.assignedByName} · Reason: {h.reason}</p>
+              </div>
+            ))
+          )}
+        </div>
+      </Modal>
+
+      {/* Audit Event Detail Modal */}
+      <Modal
+        open={selectedAudit !== null}
+        onClose={() => setSelectedAudit(null)}
+        size="md"
+        title={selectedAudit?.action ?? 'Audit Event'}
+      >
+        {selectedAudit && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-2 rounded-lg bg-[var(--bg-canvas)] p-3">
+              <div>
+                <p className="text-[var(--text-muted)]">Actor</p>
+                <p className="font-semibold">{selectedAudit.actorName ?? 'System'} ({selectedAudit.actorRole ?? '—'})</p>
+              </div>
+              <div>
+                <p className="text-[var(--text-muted)]">Timestamp</p>
+                <p className="font-semibold">{new Date(selectedAudit.createdAt).toLocaleString()}</p>
+              </div>
+              <div>
+                <p className="text-[var(--text-muted)]">Entity</p>
+                <p className="font-semibold">{selectedAudit.entityType ?? '—'} {selectedAudit.entityId ? `(${selectedAudit.entityId})` : ''}</p>
+              </div>
+              <div>
+                <p className="text-[var(--text-muted)]">Target</p>
+                <p className="font-semibold">{selectedAudit.targetName ?? '—'}</p>
+              </div>
+            </div>
+            {selectedAudit.reason && (
+              <div>
+                <p className="font-semibold text-[var(--text-muted)]">Reason</p>
+                <p className="mt-1 text-[var(--text-ink)]">{selectedAudit.reason}</p>
+              </div>
+            )}
+            {selectedAudit.details && (
+              <div>
+                <p className="font-semibold text-[var(--text-muted)]">Safe Event Metadata</p>
+                <pre className="mt-1 overflow-x-auto rounded-lg bg-[var(--bg-canvas)] p-2 text-[11px]">
+                  {JSON.stringify(selectedAudit.details, null, 2)}
+                </pre>
+              </div>
+            )}
           </div>
         )}
       </Modal>

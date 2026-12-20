@@ -6,6 +6,8 @@ import { accountRoutes } from './modules/accounts/accountRoutes.js';
 import { createAccountService } from './modules/accounts/accountService.js';
 import { ApiError, ROLES } from './modules/accounts/validation.js';
 import { adminTeamsRoutes } from './modules/admin/adminTeamsRoutes.js';
+import { createAdminGovernanceService } from './modules/admin/adminGovernanceService.js';
+import { createAdminOperationsService } from './modules/admin/adminOperationsService.js';
 import { createAdminTeamsService } from './modules/admin/adminTeamsService.js';
 import { notificationRoutes } from './modules/notifications/notificationRoutes.js';
 import { createNotificationService } from './modules/notifications/notificationService.js';
@@ -124,7 +126,9 @@ export function createApp({ pool, identity, config, storage = null }) {
   app.use('/api/v1', notificationRoutes(notificationService, access));
 
   const adminTeamsService = createAdminTeamsService(pool);
-  app.use('/api/v1', adminTeamsRoutes(adminTeamsService, access));
+  const adminGovernanceService = createAdminGovernanceService(pool);
+  const adminOperationsService = createAdminOperationsService(pool);
+  app.use('/api/v1', adminTeamsRoutes(adminTeamsService, access, adminGovernanceService, adminOperationsService));
 
   const projectService = createProjectService(pool, storage);
   app.use('/api/v1', projectRoutes(projectService, access));

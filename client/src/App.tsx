@@ -4,6 +4,9 @@ import { NotificationProvider } from './features/notifications/NotificationConte
 import { AppShell } from './layouts/AppShell';
 import { AccountProfilePage } from './pages/AccountProfilePage';
 import { AdminAccountsPage } from './pages/AdminAccountsPage';
+import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AdminReportsPage } from './pages/AdminReportsPage';
+import { AdminSessionsPage } from './pages/AdminSessionsPage';
 import { AdminTeamsPage } from './pages/AdminTeamsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { FinalSubmissionPage } from './pages/FinalSubmissionPage';
@@ -22,7 +25,6 @@ import { StudentDashboardPage } from './pages/StudentDashboardPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
 import { StudentTeamPage } from './pages/StudentTeamPage';
 import { TaskWorkspacePage } from './pages/TaskWorkspacePage';
-import { WorkspacePlaceholderPage } from './pages/WorkspacePlaceholderPage';
 import { LoadingState } from './components/ui';
 
 function RootRedirect() {
@@ -107,15 +109,15 @@ export function App() {
             }
           >
             <Route index element={<Navigate to="home" replace />} />
-            <Route path="home" element={<WorkspacePlaceholderPage title="Admin Overview" description="Institution-wide academic health, sessions, and governance metrics." />} />
+            <Route path="home" element={<AdminDashboardPage />} />
             <Route path="accounts" element={<AdminAccountsPage />} />
-            <Route path="sessions" element={<WorkspacePlaceholderPage title="Academic Sessions" description="Configure academic sessions, eligible batches, and CSV imports." />} />
+            <Route path="sessions" element={<AdminSessionsPage />} />
             <Route path="projects" element={<AdminTeamsPage defaultTab="teams" />} />
             <Route path="teams" element={<AdminTeamsPage defaultTab="teams" />} />
             <Route path="tasks/:projectId" element={<TaskWorkspacePage role="admin" />} />
             <Route path="final-submissions/:projectId" element={<FinalSubmissionPage role="admin" />} />
             <Route path="milestones/:projectId" element={<Navigate to="/admin/projects" replace />} />
-            <Route path="reports" element={<WorkspacePlaceholderPage title="Policies & Reports" description="Evaluation policies and institutional reports." />} />
+            <Route path="reports" element={<AdminReportsPage />} />
             <Route path="settings" element={<AdminTeamsPage defaultTab="audit" />} />
             <Route path="profile" element={<AccountProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />

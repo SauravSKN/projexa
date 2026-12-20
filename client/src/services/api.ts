@@ -1,10 +1,17 @@
 import { ApiError, createApi } from '../../../packages/api-client';
 import type {
+  AcademicClassificationsResponse,
   AcademicSessionOption,
+  AdminAcademicSessionItem,
   AdminAuditHistoryResponse,
+  AdminAuditLogsResponse,
+  AdminDashboardResponse,
+  AdminMentorWorkloadItem,
   AssignedMentorPublicProfile,
+  EligibilityPreviewResponse,
   MentorProfileResponse,
   MentorTeamMonitoringDetail,
+  SessionClosurePreviewResponse,
   AdminEvidenceMonitoringResponse,
   AdminFinalSubmissionsMonitoringResponse,
   AdminMeetingsMonitoringResponse,
@@ -481,5 +488,95 @@ export const api = {
       return `/api/v1/mentor/reports/attendance/${teamId}?format=${format}${studentId ? `&studentId=${studentId}` : ''}`;
     }
     return `/api/v1/mentor/reports/${type}/${teamId}?format=${format}`;
+  },
+  // Phase 05 Admin Governance, Operations & Reports
+  getClassifications: (signal?: AbortSignal) =>
+    request<AcademicClassificationsResponse>('/academics/classifications', { signal }),
+  adminCreateDepartment: (body: { code?: string; name: string }) =>
+    request('/admin/classifications/departments', { method: 'POST', body }),
+  adminUpdateDepartment: (id: string, body: { name?: string; isActive?: boolean }) =>
+    request(`/admin/classifications/departments/${id}`, { method: 'PATCH', body }),
+  adminCreateBatch: (body: { code: string; label?: string }) =>
+    request('/admin/classifications/batches', { method: 'POST', body }),
+  adminUpdateBatch: (id: string, body: { label?: string; isActive?: boolean }) =>
+    request(`/admin/classifications/batches/${id}`, { method: 'PATCH', body }),
+  adminCreateSemester: (body: { code?: string; label: string; departmentCode?: string | null }) =>
+    request('/admin/classifications/semesters', { method: 'POST', body }),
+  adminUpdateSemester: (id: string, body: { label?: string; isActive?: boolean }) =>
+    request(`/admin/classifications/semesters/${id}`, { method: 'PATCH', body }),
+  adminSessionsList: (params?: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminAcademicSessionItem[]>(
+      `/admin/academic-sessions${params?.toString() ? `?${params.toString()}` : ''}`,
+      { signal },
+    ),
+  adminCreateSession: (body: Record<string, unknown>) =>
+    request<{ id: string; code: string; label: string; state: string }>('/admin/academic-sessions', { method: 'POST', body }),
+  adminUpdateSession: (id: string, body: Record<string, unknown>) =>
+    request(`/admin/academic-sessions/${id}`, { method: 'PATCH', body }),
+  adminActivateSession: (id: string) =>
+    request(`/admin/academic-sessions/${id}/activate`, { method: 'POST', body: {} }),
+  adminEligibilityPreview: (id: string, body: Record<string, unknown>) =>
+    request<EligibilityPreviewResponse>(`/admin/academic-sessions/${id}/eligibility-preview`, { method: 'POST', body }),
+  adminClosurePreview: (id: string, signal?: AbortSignal) =>
+    request<SessionClosurePreviewResponse>(`/admin/academic-sessions/${id}/closure-preview`, { signal }),
+  adminArchiveSession: (id: string, reason: string) =>
+    request(`/admin/academic-sessions/${id}/archive`, { method: 'POST', body: { reason } }),
+  adminResetUserPassword: (userId: string) =>
+    request<{ user: unknown; temporaryPassword: string; temporaryUntil: string }>(`/admin/users/${userId}/reset-password`, { method: 'POST', body: {} }),
+  adminUpdateUserOfficial: (userId: string, body: { fullName?: string; department?: string | null }) =>
+    request(`/admin/users/${userId}/official`, { method: 'PATCH', body }),
+  adminMentorImportTemplateUrl: '/api/v1/admin/mentor-import/template',
+  adminPreviewMentorImport: (csv: string) =>
+    request<Array<{ line: number; data: Record<string, string>; errors: string[] }>>('/admin/mentor-import/preview', { method: 'POST', body: { csv } }),
+  adminCommitMentorImport: (csv: string) =>
+    request<ImportResult>('/admin/mentor-import/commit', { method: 'POST', body: { csv } }),
+  adminCreateTeam: (body: { sessionId: string; mentorId: string; name: string; studentIds: string[] }) =>
+    request('/admin/teams', { method: 'POST', body }),
+  adminReassignMentor: (teamId: string, body: { mentorId: string; reason: string }) =>
+    request(`/admin/teams/${teamId}/mentor`, { method: 'POST', body }),
+  adminTeamMentorHistory: (teamId: string, signal?: AbortSignal) =>
+    request<Array<{ id: string; previousMentorName: string | null; newMentorName: string; assignedByName: string; reason: string; createdAt: string }>>(
+      `/admin/teams/${teamId}/mentor-history`,
+      { signal },
+    ),
+  adminMentorWorkload: (params?: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminMentorWorkloadItem[]>(
+      `/admin/mentors/workload${params?.toString() ? `?${params.toString()}` : ''}`,
+      { signal },
+    ),
+  adminDashboard: (params?: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminDashboardResponse>(
+      `/admin/dashboard${params?.toString() ? `?${params.toString()}` : ''}`,
+      { signal },
+    ),
+  adminAuditLogs: (params?: URLSearchParams, signal?: AbortSignal) =>
+    request<AdminAuditLogsResponse>(
+      `/admin/audit/logs${params?.toString() ? `?${params.toString()}` : ''}`,
+      { signal },
+    ),
+  adminAuditExportUrl: (params: URLSearchParams, format: 'pdf' | 'xlsx') => {
+    const p = new URLSearchParams(params);
+    p.set('format', format);
+    return `/api/v1/admin/audit/export?${p.toString()}`;
+  },
+  adminReportUrl: (
+    type: 'institutional' | 'mentor-workload' | 'student' | 'team' | 'attendance' | 'project',
+    format: 'pdf' | 'xlsx',
+    opts: { sessionId?: string; department?: string; batch?: string; teamId?: string; studentId?: string } = {},
+  ) => {
+    const q = new URLSearchParams({ format });
+    if (opts.sessionId) q.set('sessionId', opts.sessionId);
+    if (opts.department) q.set('department', opts.department);
+    if (opts.batch) q.set('batch', opts.batch);
+    if (type === 'institutional' || type === 'mentor-workload') {
+      return `/api/v1/admin/reports/${type}?${q.toString()}`;
+    }
+    if (type === 'student' && opts.teamId && opts.studentId) {
+      return `/api/v1/admin/reports/student/${opts.teamId}/${opts.studentId}?format=${format}`;
+    }
+    if (type === 'attendance' && opts.teamId) {
+      return `/api/v1/admin/reports/attendance/${opts.teamId}?format=${format}${opts.studentId ? `&studentId=${opts.studentId}` : ''}`;
+    }
+    return `/api/v1/admin/reports/${type}/${opts.teamId ?? ''}?format=${format}`;
   },
 };

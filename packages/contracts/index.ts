@@ -664,6 +664,179 @@ export interface MentorTeamMonitoringDetail {
   teammatesProgress: TeammateProgressSummary[];
 }
 
+export interface ClassificationDepartment {
+  id: string;
+  code: string;
+  name: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface ClassificationBatch {
+  id: string;
+  code: string;
+  label: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface ClassificationSemester {
+  id: string;
+  code: string;
+  label: string;
+  departmentCode: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AcademicClassificationsResponse {
+  departments: ClassificationDepartment[];
+  batches: ClassificationBatch[];
+  semesters: ClassificationSemester[];
+}
+
+export interface AdminAcademicSessionItem {
+  id: string;
+  code: string;
+  label: string;
+  academicYear: string;
+  semester: string;
+  department: string;
+  eligibleBatches: string[];
+  eligibleDepartments: string[];
+  eligibleSemesters: string[];
+  state: 'draft' | 'active' | 'closed';
+  statusLabel: string;
+  startsOn: string;
+  endsOn: string;
+  archivedAt: string | null;
+  archiveReason: string | null;
+  eligibleStudents: number;
+  assignedStudents: number;
+  unassignedStudents: number;
+  mentorCount: number;
+  teamCount: number;
+  projectCount: number;
+  finalSubmissionCount: number;
+}
+
+export interface EligibilityPreviewResponse {
+  sessionId: string;
+  totalMatching: number;
+  eligible: number;
+  alreadyAssigned: number;
+  unassigned: number;
+  restricted: number;
+  conflictingSessions: Array<{ id: string; code: string; label: string }>;
+}
+
+export interface SessionClosurePreviewResponse {
+  session: AdminAcademicSessionItem;
+  teamCount: number;
+  formingTeams: number;
+  approvedProjects: number;
+  pendingProjectReviews: number;
+  pendingProjectModifications: number;
+  pendingTaskProposals: number;
+  pendingTaskCompletions: number;
+  pendingEvidenceReviews: number;
+  unresolvedMeetingRequests: number;
+  pendingAttendanceCorrections: number;
+  pendingFinalSubmissions: number;
+  approvedFinalSubmissions: number;
+  activeInvitations: number;
+  blockers: string[];
+  canArchive: boolean;
+}
+
+export interface AdminDashboardResponse {
+  scope: {
+    sessionId: string | null;
+    department: string | null;
+    batch: string | null;
+  };
+  institution: {
+    totalStudents: number;
+    activeStudents: number;
+    totalMentors: number;
+    activeMentors: number;
+    activeSessions: number;
+    archivedSessions: number;
+    draftSessions: number;
+  };
+  academic: {
+    activeTeams: number;
+    incompleteTeams: number;
+    unassignedEligibleStudents: number;
+    approvedProjects: number;
+    pendingProjectReviews: number;
+    officialTasksTotal: number;
+    officialTasksCompleted: number;
+    verifiedEvidence: number;
+    attendancePresent: number;
+    attendanceTotal: number;
+    attendancePercent: number | null;
+    finalSubmissionsPending: number;
+    finalSubmissionsApproved: number;
+    progressDistribution: {
+      complete: number;
+      provisional: number;
+      unavailable: number;
+    };
+  };
+}
+
+export interface AdminMentorWorkloadItem {
+  id: string;
+  fullName: string;
+  email: string;
+  status: AccountStatus;
+  department: string | null;
+  designation: string;
+  specialization: string;
+  technicalExpertise: string[];
+  assignedTeamsCount: number;
+  assignedStudentsCount: number;
+  teams: Array<{ id: string; name: string; state: string; sessionLabel: string; memberCount: number }>;
+  pending: {
+    projectProposals: number;
+    projectModifications: number;
+    taskProposals: number;
+    taskCompletions: number;
+    evidenceReviews: number;
+    meetingRequests: number;
+    attendanceCorrections: number;
+    finalSubmissions: number;
+  };
+  totalPending: number;
+}
+
+export interface AdminAuditEventItem {
+  id: string;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  reason: string | null;
+  details: Record<string, unknown> | null;
+  createdAt: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: Role | null;
+  targetName: string | null;
+}
+
+export interface AdminAuditLogsResponse {
+  items: AdminAuditEventItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasNext: boolean;
+  facets: {
+    actions: string[];
+    entityTypes: string[];
+  };
+}
+
 export interface StudentTeamWorkspaceResponse {
   invitations: TeamInvitationItem[];
   generalPreferredResponsibilities: string[];
@@ -742,6 +915,7 @@ export interface AdminUnassignedStudentItem {
   department: string | null;
   semester: string | null;
   batch: string | null;
+  sessionId?: string | null;
   sessionLabel: string | null;
   allocationStatus: 'no_team' | 'pending_invite' | 'accepted_draft' | 'removed_previously' | 'on_team';
 }
