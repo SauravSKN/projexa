@@ -118,6 +118,7 @@ export function App() {
             <Route path="final-submissions/:projectId" element={<FinalSubmissionPage role="admin" />} />
             <Route path="milestones/:projectId" element={<Navigate to="/admin/projects" replace />} />
             <Route path="reports" element={<AdminReportsPage />} />
+            <Route path="audit" element={<AdminTeamsPage defaultTab="audit" />} />
             <Route path="settings" element={<AdminTeamsPage defaultTab="audit" />} />
             <Route path="profile" element={<AccountProfilePage />} />
             <Route path="notifications" element={<NotificationsPage />} />

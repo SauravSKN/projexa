@@ -206,7 +206,6 @@ function TaskProjectsIndex({ role }: { role: Role }) {
                     <Badge tone="accent">{p.pending + p.changes} proposal reviews</Badge>
                   )}
                   {p.inReview > 0 && <Badge tone="accent">{p.inReview} completion reviews</Badge>}
-                  {p.overdue > 0 && <Badge tone="danger">{p.overdue} overdue</Badge>}
                   {p.needsReassignment > 0 && <Badge tone="danger">{p.needsReassignment} needs reassignment</Badge>}
                 </div>
               </div>
@@ -1315,7 +1314,6 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                     <Badge tone="success">Completion Certified ({formatDateTime(selectedTask.completion_certified_at)})</Badge>
                   )}
                   {selectedTask.needs_reassignment && <Badge tone="danger">Needs Reassignment</Badge>}
-                  {selectedTask.overdue && <Badge tone="danger">Overdue</Badge>}
                   {selectedTask.blocked.length > 0 && <Badge tone="danger">Blocked by prerequisite</Badge>}
                 </div>
 

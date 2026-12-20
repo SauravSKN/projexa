@@ -275,8 +275,7 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
             Tasks (40%) count completion-pinned certified points divided by total eligible official task points. Evidence (40%)
             counts currently eligible mentor-verified evidence linked to certified tasks (capped at each student&apos;s task
             allocation; extra files do not multiply credit). Attendance (20%) counts finalized Present / (Present + Absent).
-            Milestones remain a separate planning metric and carry zero extra weight. Progress can decrease when tasks are
-            reopened or new official tasks are approved.
+            Progress can decrease when tasks are reopened or new official tasks are approved.
           </p>
         </div>
       </Card>
