@@ -110,9 +110,10 @@ export function createLocalIdentity(pool, { outboxFile = null, webOrigin = 'http
         [id, hash],
       );
     },
-    async setPassword(id, password) {
+    async setPassword(id, password, tx = null) {
+      const db = tx || pool;
       const hash = hashLocalPassword(password);
-      await pool.query(
+      await db.query(
         `insert into projexa.local_credentials(profile_id, password_hash)
          values($1, $2)
          on conflict (profile_id) do update set password_hash = excluded.password_hash, updated_at = now()`,

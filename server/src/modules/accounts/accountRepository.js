@@ -26,6 +26,7 @@ const PROFILE_SELECT = `
 
 function mapStore(db) {
   return {
+    client: db,
     async lockBy(column, value) {
       const col = column === 'email' ? 'p.email' : 'p.id';
       const normalized = column === 'email' ? String(value).toLowerCase() : value;
@@ -58,6 +59,8 @@ function mapStore(db) {
         `update projexa.profiles set must_change_password = true, temporary_until = $2, updated_at = now() where id = $1`,
         [profileId, temporaryUntil],
       );
+      const res = await db.query(`${PROFILE_SELECT} where p.id = $1`, [profileId]);
+      return res.rows[0];
     },
     async updateOfficialInfo(profileId, { fullName, department }) {
       await db.query(

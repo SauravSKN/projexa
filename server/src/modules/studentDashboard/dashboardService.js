@@ -63,10 +63,11 @@ export function createStudentDashboardService(pool) {
              (select count(*)::int from projexa.team_memberships tm2 where tm2.team_id = t.id and tm2.ended_at is null) as "memberCount"
            from projexa.team_memberships tm
            join projexa.teams t on t.id = tm.team_id
+           left join projexa.academic_sessions s on s.id = t.session_id
            left join projexa.profiles m on m.id = t.mentor_id
            left join projexa.profiles l on l.id = t.leader_id
            where tm.student_id = $1 and tm.ended_at is null and t.state::text <> 'rejected'
-           order by tm.joined_at desc
+           order by (coalesce(s.state::text, '') = 'active') desc, tm.joined_at desc
            limit 1`,
           [actor.id],
         );
@@ -85,10 +86,11 @@ export function createStudentDashboardService(pool) {
                (select count(*)::int from projexa.team_invitations i2 where i2.team_id = t.id and i2.state = 'accepted') as "memberCount"
              from projexa.team_invitations i
              join projexa.teams t on t.id = i.team_id
+             left join projexa.academic_sessions s on s.id = t.session_id
              left join projexa.profiles m on m.id = t.mentor_id
              left join projexa.profiles l on l.id = t.leader_id
              where i.student_id = $1 and i.state = 'accepted' and t.state::text = 'forming'
-             order by i.decided_at desc
+             order by (coalesce(s.state::text, '') = 'active') desc, i.decided_at desc
              limit 1`,
             [actor.id],
           );

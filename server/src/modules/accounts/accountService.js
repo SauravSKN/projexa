@@ -224,16 +224,14 @@ export function createAccountService(store, identity) {
       requireAdmin(actor);
       const temporaryPassword = `${randomBytes(9).toString('base64url')}Aa1!`;
       const temporaryUntil = new Date(Date.now() + TEMP_PASSWORD_TTL_MS).toISOString();
-      const exists = await store.transaction(async (tx) => tx.lockBy('id', targetId));
-      if (!exists) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
-      await identity.setPassword(targetId, temporaryPassword);
       const updated = await store.transaction(async (tx) => {
         const target = await tx.lockBy('id', targetId);
         if (!target) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
-        await tx.resetTemporaryPassword(targetId, temporaryUntil);
+        const refreshed = await tx.resetTemporaryPassword(targetId, temporaryUntil);
         await tx.revokeSessions(targetId);
         await tx.audit(actor.id, targetId, 'ADMIN_PASSWORD_RESET', 'Administrative temporary password issued');
-        return publicProfile(target);
+        await identity.setPassword(targetId, temporaryPassword, tx.client);
+        return publicProfile(refreshed);
       });
       return { user: updated, temporaryPassword, temporaryUntil };
     },
