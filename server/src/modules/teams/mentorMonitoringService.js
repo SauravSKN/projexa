@@ -158,8 +158,12 @@ export function createMentorMonitoringService(pool) {
     return map;
   }
 
-  async function getMentorTeamMonitoring(actor, teamIdRaw) {
-    requireMentor(actor, 'Mentor access is required.');
+  async function getMentorTeamMonitoring(actor, teamIdRaw, { allowAdmin = false } = {}) {
+    if (allowAdmin && actor?.role === 'admin') {
+      // Admin read-only access permitted for institutional reporting
+    } else {
+      requireMentor(actor, 'Mentor access is required.');
+    }
     const teamId = uuidParam(teamIdRaw, 'Team ID');
 
     const teamRes = await pool.query(
@@ -186,13 +190,13 @@ export function createMentorMonitoringService(pool) {
     );
     const team = teamRes.rows[0];
     if (!team) throw new ApiError(404, 'NOT_FOUND', 'Team not found.');
-    if (team.mentorId !== actor.id) {
+    if (!(allowAdmin && actor.role === 'admin') && team.mentorId !== actor.id) {
       throw new ApiError(403, 'FORBIDDEN', 'You may only view monitoring details for your assigned teams.');
     }
 
     const [summariesMap, progressWs, membersRes, projectRes] = await Promise.all([
-      loadTeamSummariesMap(actor.id, [teamId]),
-      progressService.getWorkspace(actor),
+      loadTeamSummariesMap(team.mentorId, [teamId]),
+      progressService.getWorkspace({ id: team.mentorId, role: 'mentor' }),
       pool.query(
         `select
            tm.student_id as "studentId",

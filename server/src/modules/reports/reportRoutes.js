@@ -32,5 +32,36 @@ export function reportRoutes(reportService, access) {
     return sendReport(res, out);
   }));
 
+  // Admin Institutional & Academic Reports (6 report types)
+  router.get('/admin/reports/institutional', ...signed, asyncRoute(async (req, res) => {
+    const out = await reportService.exportInstitutionalSummaryReport(req.user, req.query, req.query.format);
+    return sendReport(res, out);
+  }));
+
+  router.get('/admin/reports/mentor-workload', ...signed, asyncRoute(async (req, res) => {
+    const out = await reportService.exportMentorWorkloadReport(req.user, req.query, req.query.format);
+    return sendReport(res, out);
+  }));
+
+  router.get('/admin/reports/student/:teamId/:studentId', ...signed, asyncRoute(async (req, res) => {
+    const out = await reportService.exportStudentReport(req.user, req.params.teamId, req.params.studentId, req.query.format, { allowAdmin: true });
+    return sendReport(res, out);
+  }));
+
+  router.get('/admin/reports/team/:teamId', ...signed, asyncRoute(async (req, res) => {
+    const out = await reportService.exportTeamReport(req.user, req.params.teamId, req.query.format, { allowAdmin: true });
+    return sendReport(res, out);
+  }));
+
+  router.get('/admin/reports/attendance/:teamId', ...signed, asyncRoute(async (req, res) => {
+    const out = await reportService.exportAttendanceReport(req.user, req.params.teamId, req.query.studentId, req.query.format, { allowAdmin: true });
+    return sendReport(res, out);
+  }));
+
+  router.get('/admin/reports/project/:teamId', ...signed, asyncRoute(async (req, res) => {
+    const out = await reportService.exportProjectSummaryReport(req.user, req.params.teamId, req.query.format, { allowAdmin: true });
+    return sendReport(res, out);
+  }));
+
   return router;
 }

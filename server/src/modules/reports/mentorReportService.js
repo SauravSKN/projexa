@@ -1,5 +1,6 @@
-import { requireMentor } from '../accounts/authorization.js';
-import { ApiError, uuidParam } from '../accounts/validation.js';
+import { requireAdmin, requireRole } from '../accounts/authorization.js';
+import { ApiError, optionalText, uuidParam } from '../accounts/validation.js';
+import { createAdminOperationsService } from '../admin/adminOperationsService.js';
 import { recordAuditEvent } from '../audit/auditHelper.js';
 import { createProgressService } from '../progress/progressService.js';
 import { createMentorMonitoringService } from '../teams/mentorMonitoringService.js';
@@ -23,12 +24,13 @@ function progressStateLabel(calc) {
 export function createMentorReportService(pool) {
   const monitoring = createMentorMonitoringService(pool);
   const progressService = createProgressService(pool);
+  const adminOps = createAdminOperationsService(pool);
 
   async function finalizeExport(actor, reportType, filenameBase, format, reportPayload, entityId) {
     const buffer = format === 'xlsx' ? await renderXlsx(reportPayload) : await renderPdf(reportPayload);
     await recordAuditEvent(pool, {
       actorId: actor.id,
-      action: `MENTOR_REPORT_EXPORTED_${reportType.toUpperCase()}`,
+      action: `${actor.role === 'admin' ? 'ADMIN' : 'MENTOR'}_REPORT_EXPORTED_${reportType.toUpperCase()}`,
       entityType: 'report',
       entityId,
       details: { reportType, format },
@@ -41,13 +43,14 @@ export function createMentorReportService(pool) {
   }
 
   return {
-    async exportStudentReport(actor, teamIdRaw, studentIdRaw, formatRaw) {
-      requireMentor(actor, 'Mentor access is required.');
+    async exportStudentReport(actor, teamIdRaw, studentIdRaw, formatRaw, { allowAdmin = false } = {}) {
+      if (allowAdmin) requireRole(actor, ['mentor', 'admin']);
+      else requireRole(actor, ['mentor'], 'Mentor access is required.');
       const format = parseFormat(formatRaw);
       const teamId = uuidParam(teamIdRaw, 'Team ID');
       const studentId = uuidParam(studentIdRaw, 'Student ID');
 
-      const data = await monitoring.getMentorTeamMonitoring(actor, teamId);
+      const data = await monitoring.getMentorTeamMonitoring(actor, teamId, { allowAdmin });
       const member = data.members.find((m) => m.studentId === studentId);
       if (!member) {
         throw new ApiError(404, 'NOT_FOUND', 'Student is not an active member of this team.');
@@ -55,7 +58,7 @@ export function createMentorReportService(pool) {
       const prog = data.teammatesProgress.find((m) => m.studentId === studentId);
 
       const [memberDetail, evRes, attRes] = await Promise.all([
-        progressService.getTeamMemberDetailForMentor(actor, teamId, studentId),
+        progressService.getTeamMemberDetailForMentor({ id: data.team.mentorId, role: 'mentor' }, teamId, studentId),
         pool.query(
           `select
              ei.title,
@@ -151,11 +154,12 @@ export function createMentorReportService(pool) {
       return finalizeExport(actor, 'student', `student-report-${member.fullName}-${data.team.name}`, format, report, studentId);
     },
 
-    async exportTeamReport(actor, teamIdRaw, formatRaw) {
-      requireMentor(actor, 'Mentor access is required.');
+    async exportTeamReport(actor, teamIdRaw, formatRaw, { allowAdmin = false } = {}) {
+      if (allowAdmin) requireRole(actor, ['mentor', 'admin']);
+      else requireRole(actor, ['mentor'], 'Mentor access is required.');
       const format = parseFormat(formatRaw);
       const teamId = uuidParam(teamIdRaw, 'Team ID');
-      const data = await monitoring.getMentorTeamMonitoring(actor, teamId);
+      const data = await monitoring.getMentorTeamMonitoring(actor, teamId, { allowAdmin });
       const generatedAt = new Date().toISOString();
 
       const report = {
@@ -210,12 +214,13 @@ export function createMentorReportService(pool) {
       return finalizeExport(actor, 'team', `team-progress-${data.team.name}`, format, report, teamId);
     },
 
-    async exportAttendanceReport(actor, teamIdRaw, studentIdRaw, formatRaw) {
-      requireMentor(actor, 'Mentor access is required.');
+    async exportAttendanceReport(actor, teamIdRaw, studentIdRaw, formatRaw, { allowAdmin = false } = {}) {
+      if (allowAdmin) requireRole(actor, ['mentor', 'admin']);
+      else requireRole(actor, ['mentor'], 'Mentor access is required.');
       const format = parseFormat(formatRaw);
       const teamId = uuidParam(teamIdRaw, 'Team ID');
       const studentId = studentIdRaw ? uuidParam(studentIdRaw, 'Student ID') : null;
-      const data = await monitoring.getMentorTeamMonitoring(actor, teamId);
+      const data = await monitoring.getMentorTeamMonitoring(actor, teamId, { allowAdmin });
 
       let targetStudent = null;
       if (studentId) {
@@ -281,11 +286,12 @@ export function createMentorReportService(pool) {
       return finalizeExport(actor, 'attendance', base, format, report, studentId ?? teamId);
     },
 
-    async exportProjectSummaryReport(actor, teamIdRaw, formatRaw) {
-      requireMentor(actor, 'Mentor access is required.');
+    async exportProjectSummaryReport(actor, teamIdRaw, formatRaw, { allowAdmin = false } = {}) {
+      if (allowAdmin) requireRole(actor, ['mentor', 'admin']);
+      else requireRole(actor, ['mentor'], 'Mentor access is required.');
       const format = parseFormat(formatRaw);
       const teamId = uuidParam(teamIdRaw, 'Team ID');
-      const data = await monitoring.getMentorTeamMonitoring(actor, teamId);
+      const data = await monitoring.getMentorTeamMonitoring(actor, teamId, { allowAdmin });
       const generatedAt = new Date().toISOString();
       const ap = data.project?.approvedProposal ?? null;
 
@@ -337,6 +343,103 @@ export function createMentorReportService(pool) {
       };
 
       return finalizeExport(actor, 'project', `project-summary-${data.team.name}`, format, report, teamId);
+    },
+
+    async exportInstitutionalSummaryReport(actor, query = {}, formatRaw = 'pdf') {
+      requireAdmin(actor);
+      const format = parseFormat(formatRaw);
+      const dash = await adminOps.getAdminDashboard(actor, query);
+      const generatedAt = new Date().toISOString();
+
+      const report = {
+        title: 'PROJEXA Institutional Summary Report',
+        subtitle: `Scope: ${dash.scope.sessionId ? 'Selected Academic Session' : 'All Academic Sessions'}${dash.scope.department ? ` · Dept: ${dash.scope.department}` : ''}${dash.scope.batch ? ` · Batch: ${dash.scope.batch}` : ''}`,
+        generatedAt,
+        summary: [
+          ['Institution', 'PROJEXA'],
+          ['Total / Active Students', `${dash.institution.totalStudents} / ${dash.institution.activeStudents}`],
+          ['Total / Active Mentors', `${dash.institution.totalMentors} / ${dash.institution.activeMentors}`],
+          ['Academic Sessions (Active / Draft / Archived)', `${dash.institution.activeSessions} / ${dash.institution.draftSessions} / ${dash.institution.archivedSessions}`],
+          ['Active Finalized Teams', dash.academic.activeTeams, 'number'],
+          ['Incomplete Teams (< 2 members)', dash.academic.incompleteTeams, 'number'],
+          ['Unassigned Eligible Students', dash.academic.unassignedEligibleStudents, 'number'],
+          ['Approved Projects', dash.academic.approvedProjects, 'number'],
+          ['Pending Project Reviews', dash.academic.pendingProjectReviews, 'number'],
+          ['Official Tasks (Completed / Total)', `${dash.academic.officialTasksCompleted} / ${dash.academic.officialTasksTotal}`],
+          ['Verified Evidence Items', dash.academic.verifiedEvidence, 'number'],
+          ['Finalized Attendance (%)', dash.academic.attendancePercent, 'percent'],
+          ['Final Submissions (Approved / Pending)', `${dash.academic.finalSubmissionsApproved} / ${dash.academic.finalSubmissionsPending}`],
+          ['Progress Distribution (Complete / Provisional / N/A)', `${dash.academic.progressDistribution.complete} / ${dash.academic.progressDistribution.provisional} / ${dash.academic.progressDistribution.unavailable}`],
+          ['Generated At (UTC)', generatedAt],
+        ],
+        tables: [
+          {
+            title: 'Institutional Metrics',
+            columns: [
+              { label: 'Category', type: 'text', width: 28 },
+              { label: 'Metric', type: 'text', width: 34 },
+              { label: 'Value', type: 'text', width: 20 },
+            ],
+            rows: [
+              ['Accounts', 'Active Students', String(dash.institution.activeStudents)],
+              ['Accounts', 'Active Mentors', String(dash.institution.activeMentors)],
+              ['Teams', 'Active Teams', String(dash.academic.activeTeams)],
+              ['Teams', 'Incomplete Teams', String(dash.academic.incompleteTeams)],
+              ['Projects', 'Approved Projects', String(dash.academic.approvedProjects)],
+              ['Tasks', 'Certified Completed Tasks', String(dash.academic.officialTasksCompleted)],
+              ['Evidence', 'Verified Evidence Items', String(dash.academic.verifiedEvidence)],
+              ['Final Submissions', 'Approved Final Submissions', String(dash.academic.finalSubmissionsApproved)],
+            ],
+          },
+        ],
+      };
+
+      return finalizeExport(actor, 'institutional', 'institutional-summary', format, report, dash.scope.sessionId ?? actor.id);
+    },
+
+    async exportMentorWorkloadReport(actor, query = {}, formatRaw = 'pdf') {
+      requireAdmin(actor);
+      const format = parseFormat(formatRaw);
+      const sessionId = query.sessionId ? uuidParam(query.sessionId, 'Academic session') : null;
+      const department = optionalText(query.department, 'Department', 100);
+      const rows = await adminOps.computeMentorWorkloadRows({ sessionId, department });
+      const generatedAt = new Date().toISOString();
+
+      const report = {
+        title: 'PROJEXA Mentor Workload Report',
+        subtitle: `Scope: ${sessionId ? 'Selected Session' : 'All Sessions'}${department ? ` · Department: ${department}` : ''}`,
+        generatedAt,
+        summary: [
+          ['Institution', 'PROJEXA'],
+          ['Mentors Included', rows.length, 'number'],
+          ['Total Assigned Teams', rows.reduce((s, r) => s + r.assignedTeamsCount, 0), 'number'],
+          ['Total Pending Reviews', rows.reduce((s, r) => s + r.totalPending, 0), 'number'],
+          ['Generated At (UTC)', generatedAt],
+        ],
+        tables: [
+          {
+            title: 'Mentor Workload',
+            columns: [
+              { label: 'Mentor Name', type: 'text', width: 24 },
+              { label: 'Department', type: 'text', width: 18 },
+              { label: 'Status', type: 'text', width: 12 },
+              { label: 'Teams', type: 'number', width: 10 },
+              { label: 'Students', type: 'number', width: 12 },
+              { label: 'Pending Reviews', type: 'number', width: 16 },
+            ],
+            rows: rows.map((r) => [
+              r.fullName,
+              r.department || 'Institutional',
+              r.status,
+              r.assignedTeamsCount,
+              r.assignedStudentsCount,
+              r.totalPending,
+            ]),
+          },
+        ],
+      };
+
+      return finalizeExport(actor, 'mentor_workload', 'mentor-workload', format, report, sessionId ?? actor.id);
     },
   };
 }
