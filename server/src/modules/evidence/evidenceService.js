@@ -3,6 +3,7 @@ import { requireAdmin, requireMentor } from '../accounts/authorization.js';
 import { ApiError, uuidParam } from '../accounts/validation.js';
 import { recordAuditEvent } from '../audit/auditHelper.js';
 import { notifyMany } from '../notifications/notificationService.js';
+import { safeRecordTeamSnapshot } from '../progress/progressService.js';
 import {
   EDITABLE_EVIDENCE_STATES,
   EVIDENCE_CATEGORIES,
@@ -698,11 +699,13 @@ export function createEvidenceService(pool, storage, policy) {
         throw invalid('Provide a meaningful reason for requesting corrections or rejecting evidence.');
       }
 
-      return withTx(async (db) => {
+      let teamIdForSnapshot = null;
+      const result = await withTx(async (db) => {
         const evRes = await db.query(`select * from projexa.evidence_items where id = $1 for update`, [evId]);
         const item = evRes.rows[0];
         if (!item) throw notFound();
         const ctx = await loadTaskContext(db, actor, item.task_id);
+        teamIdForSnapshot = ctx.team_id;
 
         if (item.state !== 'submitted') {
           throw conflict('This evidence item is not currently awaiting review.');
@@ -780,6 +783,10 @@ export function createEvidenceService(pool, storage, policy) {
 
         return { id: evId, versionId: ver.id, decision, revision: upd.rows[0].revision };
       });
+      if (teamIdForSnapshot) {
+        await safeRecordTeamSnapshot(pool, teamIdForSnapshot, `evidence_${decision}`);
+      }
+      return result;
     },
 
     async getFileContent(actor, evidenceId, fileId, { inline = false } = {}) {

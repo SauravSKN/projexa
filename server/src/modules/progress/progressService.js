@@ -11,6 +11,15 @@ const forbidden = (msg = 'You do not have permission to access this progress dat
   new ApiError(403, 'FORBIDDEN', msg);
 const notFound = (msg = 'Team progress record not found.') => new ApiError(404, 'NOT_FOUND', msg);
 
+export async function safeRecordTeamSnapshot(pool, teamId, triggerEvent = 'academic_update') {
+  if (!teamId) return;
+  try {
+    await createProgressService(pool).recordSnapshotsForTeam(teamId, triggerEvent);
+  } catch (err) {
+    console.error('[progressSnapshot]', triggerEvent, teamId, err?.message || err);
+  }
+}
+
 export function createProgressService(pool) {
   async function loadTeamsInputs(db, teamIds) {
     if (!teamIds.length) {
@@ -41,7 +50,9 @@ export function createProgressService(pool) {
       // Only currently eligible verified evidence versions selected in the latest completion submission of a certified task!
       db.query(
         `select distinct on (t.id, ei.id, ev.id)
-                t.id as task_id, ei.contributors
+                t.id as task_id,
+                ev.body->'contributors' as version_contributors,
+                ei.contributors as item_contributors
          from projexa.official_tasks t
          join projexa.projects p on p.id = t.project_id
          join projexa.task_completion_reviews tcr on tcr.task_id = t.id and tcr.action = 'submitted'
@@ -118,8 +129,14 @@ export function createProgressService(pool) {
     for (const r of compEvRes.rows) {
       if (!contribByTask.has(r.task_id)) contribByTask.set(r.task_id, new Set());
       const set = contribByTask.get(r.task_id);
-      for (const cid of Array.isArray(r.contributors) ? r.contributors : []) {
-        set.add(cid);
+      const rawContribs = Array.isArray(r.version_contributors)
+        ? r.version_contributors
+        : Array.isArray(r.item_contributors)
+          ? r.item_contributors
+          : [];
+      for (const c of rawContribs) {
+        const cid = typeof c === 'string' ? c : c?.id;
+        if (cid) set.add(cid);
       }
     }
 

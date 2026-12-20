@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ApiError, uuidParam } from '../accounts/validation.js';
 import { recordAuditEvent } from '../audit/auditHelper.js';
 import { notifyMany } from '../notifications/notificationService.js';
+import { safeRecordTeamSnapshot } from '../progress/progressService.js';
 import {
   actionItemInput,
   attendanceEntriesInput,
@@ -851,7 +852,8 @@ export function createMeetingService(pool, storage = null) {
         throw forbidden('Administrators have read-only monitoring access for meetings and attendance.');
       }
 
-      return withTx(async (db) => {
+      let teamIdForSnapshot = null;
+      const result = await withTx(async (db) => {
         const action = input?.action;
         if (!action || typeof action !== 'string') {
           throw invalid('Specify a meeting action.');
@@ -1555,6 +1557,7 @@ export function createMeetingService(pool, storage = null) {
             meetingId: mtg.id,
             dedupKey: `mtg-att:${mtg.id}:${mtg.revision + 1}`,
           });
+          teamIdForSnapshot = ctx.id;
 
           return { id: mtg.id, state: 'completed' };
         }
@@ -1645,6 +1648,7 @@ export function createMeetingService(pool, storage = null) {
           );
 
           if (decision === 'approved') {
+            teamIdForSnapshot = ctx.id;
             const attRes = await db.query(
               `select status from projexa.meeting_attendance where meeting_id = $1 and student_id = $2`,
               [mtg.id, corr.student_id],
@@ -1695,6 +1699,7 @@ export function createMeetingService(pool, storage = null) {
           const reason = cleanText(input.reason, 1000);
           const remarks = cleanText(input.remarks, 500);
           if (reason.length < 3) throw invalid('Provide a meaningful reason for correcting attendance.');
+          teamIdForSnapshot = ctx.id;
 
           const attRes = await db.query(
             `select status from projexa.meeting_attendance where meeting_id = $1 and student_id = $2`,
@@ -1958,6 +1963,13 @@ export function createMeetingService(pool, storage = null) {
 
         throw invalid(`Unsupported meeting action: ${action}`);
       });
+      if (
+        teamIdForSnapshot &&
+        ['markAttendance', 'recordAttendance', 'reviewAttendanceCorrection', 'correctAttendance', 'cancelMeeting'].includes(input?.action)
+      ) {
+        await safeRecordTeamSnapshot(pool, teamIdForSnapshot, `meeting_${input.action}`);
+      }
+      return result;
     },
 
     async uploadAttachment(actor, meetingId, validatedFile) {

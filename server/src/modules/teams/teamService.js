@@ -3,6 +3,7 @@ import { ApiError, field, uuidParam } from '../accounts/validation.js';
 import { recordAuditEvent } from '../audit/auditHelper.js';
 import { notify, notifyMany } from '../notifications/notificationService.js';
 import { assertTeamSessionMutable } from '../admin/adminSessionGuard.js';
+import { safeRecordTeamSnapshot } from '../progress/progressService.js';
 import { createMentorMonitoringService } from './mentorMonitoringService.js';
 
 export const RESPONSIBILITY_TAGS = [
@@ -652,7 +653,7 @@ export function createTeamService(pool) {
         preferredResponsibilities = normalizeResponsibilities(body?.preferredResponsibilities, 'Preferred responsibilities');
       }
 
-      return withTx(async (db) => {
+      const result = await withTx(async (db) => {
         const invRes = await db.query(
           `select * from projexa.team_invitations where id = $1 for update`,
           [invId],
@@ -792,6 +793,11 @@ export function createTeamService(pool) {
           preferredResponsibilities,
         };
       });
+      if (decision === 'accepted' && result?.id) {
+        const tRow = await pool.query(`select team_id from projexa.team_invitations where id = $1`, [invId]);
+        await safeRecordTeamSnapshot(pool, tRow.rows[0]?.team_id, 'team_invitation_accepted');
+      }
+      return result;
     },
 
     async appointLeader(actor, teamId, body = {}) {
@@ -960,7 +966,7 @@ export function createTeamService(pool) {
           ? body.responsibilitiesByStudent
           : {};
 
-      return withTx(async (db) => {
+      const result = await withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
         if (team) await assertTeamSessionMutable(db, team.id);
@@ -1053,6 +1059,8 @@ export function createTeamService(pool) {
 
         return { id: team.id, name: finalName, groupNumber, state: 'approved', memberCount: accepted.length };
       });
+      await safeRecordTeamSnapshot(pool, result.id, 'team_finalized');
+      return result;
     },
 
     async removeMember(actor, teamId, studentId, body = {}) {
@@ -1061,7 +1069,7 @@ export function createTeamService(pool) {
       const sId = uuidParam(studentId, 'Student ID');
       const reason = field(body?.reason, 'Removal reason', 3, 240);
 
-      return withTx(async (db) => {
+      const result = await withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
         if (team) await assertTeamSessionMutable(db, team.id);
@@ -1243,6 +1251,8 @@ export function createTeamService(pool) {
 
         return { removed: true, isIncomplete, remainingCount: remainingIds.length };
       });
+      await safeRecordTeamSnapshot(pool, tId, 'team_member_removed');
+      return result;
     },
 
     async getStudentTeamWorkspace(actor) {

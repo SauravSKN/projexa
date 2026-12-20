@@ -2,7 +2,7 @@ import { requireAdmin, requireMentor } from '../accounts/authorization.js';
 import { ApiError, uuidParam } from '../accounts/validation.js';
 import { recordAuditEvent } from '../audit/auditHelper.js';
 import { notifyMany } from '../notifications/notificationService.js';
-import { createProgressService } from '../progress/progressService.js';
+import { createProgressService, safeRecordTeamSnapshot } from '../progress/progressService.js';
 import {
   TASK_STAGES,
   cleanString,
@@ -642,8 +642,10 @@ export function createTaskService(pool) {
         throw forbidden('Administrators have read-only monitoring access for task workflows.');
       }
 
-      return withTx(async (db) => {
+      let teamIdForSnapshot = null;
+      const result = await withTx(async (db) => {
         const ctx = await loadProjectContext(db, actor, projectId, { lock: true });
+        teamIdForSnapshot = ctx.team_id;
         if (ctx.session_state !== 'active') {
           throw conflict('Academic session is closed. Task changes are disabled.');
         }
@@ -1677,6 +1679,13 @@ export function createTaskService(pool) {
 
         return { id: key, decision: rawDecision, versionId: approvedVersion.id, isMentorModified: isModifyApprove };
       });
+      if (
+        teamIdForSnapshot &&
+        ['review', 'mentorAssign', 'mentorUpdateAllocation', 'reviewCompletion', 'reopen', 'cancelTask'].includes(input?.action)
+      ) {
+        await safeRecordTeamSnapshot(pool, teamIdForSnapshot, `task_${input.action}`);
+      }
+      return result;
     },
 
     async adminTasksMonitoring(actor, query = {}) {
