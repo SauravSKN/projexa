@@ -229,6 +229,9 @@ async function loadProjectContext(db, actor, projectId, { lock = false } = {}) {
   );
   const row = res.rows[0];
   if (!row) throw notFound('Project not found.');
+  if (lock && row.session_state === 'closed') {
+    throw conflict('Academic session is archived and read-only.');
+  }
 
   if (actor.role === 'student') {
     const mem = await db.query(

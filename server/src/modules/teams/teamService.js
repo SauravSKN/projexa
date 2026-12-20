@@ -2,6 +2,7 @@ import { requireMentor, requireStudent } from '../accounts/authorization.js';
 import { ApiError, field, uuidParam } from '../accounts/validation.js';
 import { recordAuditEvent } from '../audit/auditHelper.js';
 import { notify, notifyMany } from '../notifications/notificationService.js';
+import { assertTeamSessionMutable } from '../admin/adminSessionGuard.js';
 import { createMentorMonitoringService } from './mentorMonitoringService.js';
 
 export const RESPONSIBILITY_TAGS = [
@@ -431,6 +432,7 @@ export function createTeamService(pool) {
       return withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
+        if (team) await assertTeamSessionMutable(db, team.id);
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
         if (!['forming', 'approved'].includes(team.state)) {
@@ -515,6 +517,7 @@ export function createTeamService(pool) {
       return withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
+        if (team) await assertTeamSessionMutable(db, team.id);
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
         if (!['forming', 'approved'].includes(team.state)) {
@@ -799,6 +802,7 @@ export function createTeamService(pool) {
       return withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
+        if (team) await assertTeamSessionMutable(db, team.id);
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
 
@@ -873,6 +877,7 @@ export function createTeamService(pool) {
       return withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
+        if (team) await assertTeamSessionMutable(db, team.id);
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
 
@@ -958,6 +963,7 @@ export function createTeamService(pool) {
       return withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
+        if (team) await assertTeamSessionMutable(db, team.id);
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
         if (team.state !== 'forming') throw conflict('This team has already been finalized.');
@@ -1058,6 +1064,7 @@ export function createTeamService(pool) {
       return withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
+        if (team) await assertTeamSessionMutable(db, team.id);
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
 
@@ -1469,6 +1476,7 @@ export function createTeamService(pool) {
       return withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
+        if (team) await assertTeamSessionMutable(db, team.id);
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
         if (team.state === 'rejected') throw conflict('Rejected teams cannot be renamed.');
@@ -1620,6 +1628,7 @@ export function createTeamService(pool) {
       return withTx(async (db) => {
         const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
         const team = tRes.rows[0];
+        if (team) await assertTeamSessionMutable(db, team.id);
         if (!team) throw notFound('Team not found.');
         if (team.mentor_id !== actor.id) throw forbidden('You do not supervise this team.');
 

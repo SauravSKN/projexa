@@ -83,6 +83,7 @@ export function createFinalSubmissionService(pool, storage, policy = finalSubmis
          t.state::text as "teamState",
          s.label as "sessionLabel",
          s.department as "department",
+         s.state::text as "sessionState",
          m.full_name as "mentorName"
        from projexa.projects p
        join projexa.teams t on t.id = p.team_id
@@ -93,6 +94,10 @@ export function createFinalSubmissionService(pool, storage, policy = finalSubmis
       [projectId],
     );
     const ctx = res.rows[0];
+    if (!ctx) throw new ApiError(404, 'NOT_FOUND', 'Project not found.');
+    if (writeRole && ctx.sessionState === 'closed') {
+      throw new ApiError(409, 'SESSION_ARCHIVED', 'Academic session is archived and read-only.');
+    }
     if (!ctx) throw notFound('Project not found.');
     if (ctx.projectState !== 'approved' || ctx.teamState !== 'approved') {
       throw conflict('Final submission is available only for finalized teams with an approved project.');
