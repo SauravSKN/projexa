@@ -1,0 +1,1835 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CalendarDays,
+  CheckCircle2,
+  ExternalLink,
+  FileText,
+  ListTodo,
+  MapPin,
+  Paperclip,
+  Plus,
+  RefreshCw,
+  Search,
+  Video,
+  XCircle,
+} from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import type {
+  AttendanceStatus,
+  MeetingMode,
+  MeetingRequest,
+  MeetingsWorkspace,
+  OfficialMeeting,
+} from '../../../packages/contracts';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  LoadingState,
+  Modal,
+  Notice,
+  Select,
+  TabButton,
+  Textarea,
+} from '../components/ui';
+import { api, messageFor } from '../services/api';
+
+type WorkspaceTab = 'meetings' | 'requests' | 'attendance' | 'journals' | 'calendar';
+
+function modeBadge(mode: MeetingMode) {
+  return mode === 'online' ? (
+    <Badge tone="accent">
+      <Video className="mr-1 h-3 w-3" /> Online
+    </Badge>
+  ) : (
+    <Badge tone="neutral">
+      <MapPin className="mr-1 h-3 w-3" /> Offline
+    </Badge>
+  );
+}
+
+function stateBadge(m: OfficialMeeting) {
+  if (m.state === 'completed') return <Badge tone="success">Completed</Badge>;
+  if (m.state === 'cancelled') return <Badge tone="danger">Cancelled</Badge>;
+  if (m.pastDue) return <Badge tone="danger">Past Scheduled Time</Badge>;
+  return <Badge tone="accent">Scheduled</Badge>;
+}
+
+function requestBadge(state: MeetingRequest['state']) {
+  if (state === 'approved') return <Badge tone="success">Approved</Badge>;
+  if (state === 'corrections') return <Badge tone="accent">Changes Requested</Badge>;
+  if (state === 'rejected') return <Badge tone="danger">Denied</Badge>;
+  if (state === 'cancelled') return <Badge tone="neutral">Cancelled</Badge>;
+  return <Badge tone="accent">Pending Review</Badge>;
+}
+
+export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [ws, setWs] = useState<MeetingsWorkspace | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [tab, setTab] = useState<WorkspaceTab>(() => {
+    const q = searchParams.get('tab');
+    return q && ['meetings', 'requests', 'attendance', 'journals', 'calendar'].includes(q)
+      ? (q as WorkspaceTab)
+      : 'meetings';
+  });
+  const [teamFilter, setTeamFilter] = useState('');
+  const [stateFilter, setStateFilter] = useState<'all' | 'scheduled' | 'completed' | 'cancelled'>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | 'online' | 'offline'>('all');
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [search, setSearch] = useState('');
+
+  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('item'));
+
+  // Calendar state
+  const [calMonth, setCalMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [calSelectedDate, setCalSelectedDate] = useState<string | null>(null);
+
+  // Create / Request / Reschedule Modal
+  const [scheduleOpen, setScheduleOpen] = useState<
+    | null
+    | { kind: 'mentorCreate' }
+    | { kind: 'studentRequest'; req?: MeetingRequest }
+    | { kind: 'reschedule'; meeting: OfficialMeeting }
+    | { kind: 'modifyApprove'; req: MeetingRequest }
+  >(null);
+  const [formTeamId, setFormTeamId] = useState('');
+  const [formScope, setFormScope] = useState<'individual' | 'team'>('team');
+  const [formTitle, setFormTitle] = useState('');
+  const [formAgenda, setFormAgenda] = useState('');
+  const [formInstructions, setFormInstructions] = useState('');
+  const [formDate, setFormDate] = useState('');
+  const [formTime, setFormTime] = useState('10:00');
+  const [formDuration, setFormDuration] = useState('45');
+  const [formMode, setFormMode] = useState<MeetingMode>('online');
+  const [formVenue, setFormVenue] = useState('');
+  const [formMilestoneId, setFormMilestoneId] = useState('');
+  const [formParticipants, setFormParticipants] = useState<string[]>([]);
+  const [formReason, setFormReason] = useState('');
+
+  // Action dialogs
+  const [cancelTarget, setCancelTarget] = useState<OfficialMeeting | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+
+  const [rejectTarget, setRejectTarget] = useState<{ req: MeetingRequest; decision: 'corrections' | 'rejected' } | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const [attDraft, setAttDraft] = useState<Record<string, { status: AttendanceStatus | ''; remarks: string }>>({});
+  const [corrModal, setCorrModal] = useState<{ meeting: OfficialMeeting; currentStatus: AttendanceStatus } | null>(null);
+  const [corrReason, setCorrReason] = useState('');
+
+  const [journalDraft, setJournalDraft] = useState({
+    discussionSummary: '',
+    mentorFeedback: '',
+    decisionsMade: '',
+    nextMeetingSuggestion: '',
+    changeReason: '',
+  });
+  const [studentNoteDraft, setStudentNoteDraft] = useState('');
+
+  const [actionItemOpen, setActionItemOpen] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const reasonInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    setModalError(null);
+    setFieldErrors({});
+  }, [scheduleOpen, cancelTarget, rejectTarget, corrModal, actionItemOpen]);
+  const [aiTitle, setAiTitle] = useState('');
+  const [aiDesc, setAiDesc] = useState('');
+  const [aiDue, setAiDue] = useState('');
+  const [aiMilestone, setAiMilestone] = useState('');
+  const [aiAssignees, setAiAssignees] = useState<string[]>([]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      if (teamFilter) params.set('teamId', teamFilter);
+      const data = await api.meetingsWorkspace(params);
+      setWs(data);
+      if (!formTeamId && data.teams.length > 0) {
+        setFormTeamId(data.teams[0].id);
+      }
+    } catch (err) {
+      setError(messageFor(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [teamFilter, formTeamId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const selectedMeeting = useMemo(() => {
+    if (!ws) return null;
+    if (selectedId) {
+      const hit = ws.meetings.find((m) => m.id === selectedId);
+      if (hit) return hit;
+    }
+    return ws.meetings[0] ?? null;
+  }, [ws, selectedId]);
+
+  useEffect(() => {
+    if (!selectedMeeting) return;
+    const initAtt: Record<string, { status: AttendanceStatus | ''; remarks: string }> = {};
+    for (const p of selectedMeeting.participants) {
+      if (p.removedAt) continue;
+      initAtt[p.studentId] = {
+        status: p.attendanceStatus === 'unrecorded' ? '' : p.attendanceStatus,
+        remarks: p.remarks ?? '',
+      };
+    }
+    setAttDraft(initAtt);
+    setJournalDraft({
+      discussionSummary: selectedMeeting.journal?.discussionSummary ?? '',
+      mentorFeedback: selectedMeeting.journal?.mentorFeedback ?? '',
+      decisionsMade: selectedMeeting.journal?.decisionsMade ?? '',
+      nextMeetingSuggestion: selectedMeeting.journal?.nextMeetingSuggestion ?? '',
+      changeReason: '',
+    });
+    setStudentNoteDraft(selectedMeeting.myNote ?? '');
+  }, [selectedMeeting]);
+
+  const runAction = async (body: Record<string, unknown>, okMsg: string, target: 'page' | 'modal' = 'page') => {
+    setBusy(true);
+    if (target === 'modal') {
+      setModalError(null);
+    } else {
+      setError(null);
+    }
+    setToast(null);
+    try {
+      await api.meetingAction(body);
+      setToast(okMsg);
+      await load();
+      return true;
+    } catch (err) {
+      if (target === 'modal') {
+        setModalError(messageFor(err));
+      } else {
+        setError(messageFor(err));
+      }
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openScheduleModal = (
+    cfg:
+      | { kind: 'mentorCreate' }
+      | { kind: 'studentRequest'; req?: MeetingRequest }
+      | { kind: 'reschedule'; meeting: OfficialMeeting }
+      | { kind: 'modifyApprove'; req: MeetingRequest },
+  ) => {
+    const defaultTeam = ws?.teams[0];
+    if (cfg.kind === 'mentorCreate') {
+      const t = ws?.teams.find((x) => x.id === formTeamId) ?? defaultTeam;
+      setFormTeamId(t?.id ?? '');
+      setFormTitle('');
+      setFormAgenda('');
+      setFormInstructions('');
+      setFormDate(ws?.institutionDate ?? '');
+      setFormTime('10:00');
+      setFormDuration('45');
+      setFormMode('online');
+      setFormVenue('');
+      setFormMilestoneId('');
+      setFormParticipants(t?.members.map((m) => m.id) ?? []);
+      setFormReason('');
+    } else if (cfg.kind === 'studentRequest') {
+      const r = cfg.req;
+      setFormTeamId(r?.teamId ?? defaultTeam?.id ?? '');
+      setFormScope(r?.scope ?? 'team');
+      setFormTitle(r?.title ?? '');
+      setFormAgenda(r?.reason ?? r?.agenda ?? '');
+      setFormInstructions('');
+      setFormDate(ws?.institutionDate ?? '');
+      setFormTime('11:00');
+      setFormDuration('30');
+      setFormMode('online');
+      setFormVenue('');
+      setFormMilestoneId('');
+      setFormReason('');
+    } else if (cfg.kind === 'modifyApprove') {
+      const r = cfg.req;
+      setFormTeamId(r.teamId);
+      setFormTitle(r.title || 'Project Sync');
+      setFormAgenda(r.reason ?? r.agenda ?? '');
+      setFormInstructions(r.instructions ?? '');
+      setFormDate(r.meetingDate ?? ws?.institutionDate ?? '');
+      setFormTime(r.startTime ?? '10:00');
+      setFormDuration(String(r.durationMinutes ?? 45));
+      setFormMode(r.mode ?? 'online');
+      setFormVenue(r.venue ?? '');
+      setFormMilestoneId('');
+      setFormParticipants(r.participantIds.length ? r.participantIds : [r.requestedBy]);
+      setFormReason(r.meetingDate ? '' : 'Scheduled in response to student request');
+    } else if (cfg.kind === 'reschedule') {
+      const m = cfg.meeting;
+      setFormTeamId(m.teamId);
+      setFormTitle(m.title);
+      setFormAgenda(m.agenda);
+      setFormInstructions(m.instructions);
+      setFormDate(m.dateIst);
+      setFormTime(m.startTimeIst);
+      setFormDuration(String(m.durationMinutes));
+      setFormMode(m.mode);
+      setFormVenue(m.venue);
+      setFormMilestoneId(m.milestoneId ?? '');
+      setFormParticipants(m.participants.filter((p) => !p.removedAt).map((p) => p.studentId));
+      setFormReason('');
+    }
+    setModalError(null);
+    setFieldErrors({});
+    setScheduleOpen(cfg);
+  };
+
+  const submitScheduleModal = async () => {
+    if (!scheduleOpen) return;
+    setModalError(null);
+    const nextErrors: Record<string, string> = {};
+    if (scheduleOpen.kind === 'studentRequest') {
+      if (formAgenda.trim().length < 5) {
+        nextErrors.reason = 'Please enter a reason of at least 5 characters.';
+        setFieldErrors(nextErrors);
+        reasonInputRef.current?.focus();
+        return;
+      }
+    } else {
+      if (formTitle.trim().length < 3) nextErrors.title = 'Enter a meeting title of at least 3 characters.';
+      if (!formDate) nextErrors.date = 'Select a meeting date.';
+      if (!formTime) nextErrors.time = 'Select a start time.';
+      const dur = Number(formDuration);
+      if (!Number.isFinite(dur) || dur < 10 || dur > 480) {
+        nextErrors.duration = 'Duration must be between 10 and 480 minutes.';
+      }
+      if (formMode === 'online') {
+        if (!formVenue.trim().startsWith('https://')) {
+          nextErrors.venue = 'Enter a valid external https:// meeting link.';
+        }
+      } else if (formVenue.trim().length < 2) {
+        nextErrors.venue = 'Enter a physical meeting location.';
+      }
+      if (scheduleOpen.kind === 'reschedule' && formReason.trim().length < 3) {
+        nextErrors.rescheduleReason = 'Provide a short reason for rescheduling.';
+      }
+      if (Object.keys(nextErrors).length > 0) {
+        setFieldErrors(nextErrors);
+        return;
+      }
+    }
+    setFieldErrors({});
+    const team = ws?.teams.find((t) => t.id === formTeamId);
+    const body = {
+      title: formTitle,
+      agenda: formAgenda,
+      instructions: formInstructions,
+      meetingDate: formDate,
+      startTime: formTime,
+      durationMinutes: Number(formDuration),
+      mode: formMode,
+      venue: formVenue,
+      projectId: team?.projectId ?? null,
+      milestoneId: formMilestoneId || null,
+      participantIds: formParticipants,
+      scope: formScope,
+    };
+
+    let ok = false;
+    if (scheduleOpen.kind === 'mentorCreate') {
+      ok = await runAction({ action: 'createMeeting', teamId: formTeamId, body }, 'Meeting scheduled.', 'modal');
+    } else if (scheduleOpen.kind === 'studentRequest') {
+      const reqBody = { reason: formAgenda, projectId: team?.projectId ?? null, scope: formScope };
+      if (scheduleOpen.req) {
+        ok = await runAction(
+          { action: 'resubmitRequest', id: scheduleOpen.req.id, revision: scheduleOpen.req.revision, body: reqBody },
+          'Meeting request resubmitted.',
+          'modal',
+        );
+      } else {
+        ok = await runAction({ action: 'createRequest', teamId: formTeamId, body: reqBody }, 'Meeting request sent.', 'modal');
+      }
+    } else if (scheduleOpen.kind === 'modifyApprove') {
+      ok = await runAction(
+        {
+          action: 'reviewRequest',
+          id: scheduleOpen.req.id,
+          revision: scheduleOpen.req.revision,
+          decision: 'modify_approve',
+          reason: formReason,
+          body,
+        },
+        'Meeting request modified and confirmed.',
+        'modal',
+      );
+    } else if (scheduleOpen.kind === 'reschedule') {
+      ok = await runAction(
+        {
+          action: 'rescheduleMeeting',
+          id: scheduleOpen.meeting.id,
+          revision: scheduleOpen.meeting.revision,
+          reason: formReason,
+          body,
+        },
+        'Meeting rescheduled.',
+        'modal',
+      );
+    }
+    if (ok) setScheduleOpen(null);
+  };
+
+  const filteredMeetings = useMemo(() => {
+    if (!ws) return [];
+    const q = search.trim().toLowerCase();
+    return ws.meetings.filter((m) => {
+      if (stateFilter !== 'all' && m.state !== stateFilter) return false;
+      if (modeFilter !== 'all' && m.mode !== modeFilter) return false;
+      if (pendingOnly && !m.attendancePending) return false;
+      if (q && !m.title.toLowerCase().includes(q) && !m.teamName.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [ws, stateFilter, modeFilter, pendingOnly, search]);
+
+  const calendarDays = useMemo(() => {
+    const [yr, mo] = calMonth.split('-').map(Number);
+    const first = new Date(yr, mo - 1, 1);
+    const startOffset = first.getDay();
+    const daysInMonth = new Date(yr, mo, 0).getDate();
+    const cells: Array<{ date: string | null; day: number | null; meetings: OfficialMeeting[] }> = [];
+    for (let i = 0; i < startOffset; i++) cells.push({ date: null, day: null, meetings: [] });
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${yr}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const list = (ws?.meetings ?? []).filter((m) => m.dateIst === dateStr);
+      cells.push({ date: dateStr, day: d, meetings: list });
+    }
+    return cells;
+  }, [calMonth, ws]);
+
+  const shiftMonth = (delta: number) => {
+    const [yr, mo] = calMonth.split('-').map(Number);
+    const next = new Date(yr, mo - 1 + delta, 1);
+    setCalMonth(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`);
+    setCalSelectedDate(null);
+  };
+
+  if (loading && !ws) return <LoadingState label="Loading meetings and attendance..." />;
+  if (error && !ws) return <ErrorState message={error} onRetry={load} />;
+  if (!ws) return null;
+
+  const activeTeam = ws.teams.find((t) => t.id === formTeamId) ?? ws.teams[0];
+  const upcomingCount = ws.meetings.filter((m) => m.state === 'scheduled' && m.upcoming).length;
+  const completedCount = ws.meetings.filter((m) => m.state === 'completed').length;
+  const pendingReqCount = ws.requests.filter((r) => r.state === 'pending').length;
+  const awaitingAttCount = ws.meetings.filter((m) => m.attendancePending).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">
+            {role === 'mentor' ? 'Mentor Scheduling & Attendance' : 'Student Meetings & Attendance'}
+          </p>
+          <h1 className="font-display text-2xl font-bold text-[var(--ink)]">Meetings &amp; Attendance</h1>
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            Schedule meetings, record Present/Absent attendance, and capture optional meeting notes.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {role === 'mentor' ? (
+            <Button onClick={() => openScheduleModal({ kind: 'mentorCreate' })} disabled={!ws.teams.length}>
+              <Plus className="mr-1.5 h-4 w-4" /> Schedule Meeting
+            </Button>
+          ) : (
+            <Button onClick={() => openScheduleModal({ kind: 'studentRequest' })} disabled={!ws.teams.length}>
+              <Plus className="mr-1.5 h-4 w-4" /> Request Meeting
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {error && <ErrorState message={error} onRetry={load} />}
+      {toast && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          {toast}
+        </div>
+      )}
+
+      {/* Summary metrics */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Card className="p-4">
+          <p className="text-xs text-[var(--muted)]">Upcoming Meetings</p>
+          <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{upcomingCount}</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs text-[var(--muted)]">Completed Meetings</p>
+          <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{completedCount}</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs text-[var(--muted)]">{role === 'student' ? 'My Attendance' : 'Team Attendance'}</p>
+          <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--ink)]">
+            {role === 'student'
+              ? ws.personalAttendance?.percent != null
+                ? `${ws.personalAttendance.percent}%`
+                : 'N/A'
+              : ws.teamAttendanceSummary.percent != null
+                ? `${ws.teamAttendanceSummary.percent}%`
+                : 'N/A'}
+          </p>
+          <p className="mt-0.5 text-xs text-[var(--muted)]">
+            {role === 'student' && ws.personalAttendance
+              ? `${ws.personalAttendance.present} Present · ${ws.personalAttendance.absent} Absent`
+              : `${ws.teamAttendanceSummary.present} Present · ${ws.teamAttendanceSummary.absent} Absent`}
+          </p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs text-[var(--muted)]">Pending Requests</p>
+          <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--ink)]">{pendingReqCount}</p>
+        </Card>
+        <Card className="p-4">
+          <p className="text-xs text-[var(--muted)]">
+            {role === 'mentor' ? 'Awaiting Attendance' : 'Pending Corrections'}
+          </p>
+          <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--ink)]">
+            {role === 'mentor' ? awaitingAttCount : ws.pendingCorrectionRequests.length}
+          </p>
+        </Card>
+      </div>
+
+      {/* Navigation tabs & filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD5] pb-3">
+        <div role="tablist" aria-label="Meetings sections" className="flex flex-wrap gap-2">
+          {(
+            [
+              ['meetings', 'Meetings'],
+              ['requests', `Requests (${pendingReqCount})`],
+              ['attendance', 'Attendance'],
+              ['journals', 'Meeting Notes'],
+              ['calendar', 'Calendar'],
+            ] as const
+          ).map(([id, label]) => (
+            <TabButton key={id} active={tab === id} onClick={() => setTab(id)}>
+              {label}
+            </TabButton>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {ws.teams.length > 1 && (
+            <Select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className="w-44">
+              <option value="">All Teams</option>
+              {ws.teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          )}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-[#61524B]" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search meetings..."
+              className="w-48 pl-8"
+            />
+          </div>
+        </div>
+      </div>
+
+      {ws.teams.length === 0 && (
+        <EmptyState
+          title="No active team assigned yet"
+          description="Meetings become available once you are part of a mentor-supervised team."
+        />
+      )}
+
+      {/* TAB 1: MEETINGS */}
+      {tab === 'meetings' && ws.teams.length > 0 && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={stateFilter} onChange={(e) => setStateFilter(e.target.value as typeof stateFilter)} className="w-40">
+              <option value="all">All Statuses</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </Select>
+            <Select value={modeFilter} onChange={(e) => setModeFilter(e.target.value as typeof modeFilter)} className="w-36">
+              <option value="all">All Modes</option>
+              <option value="online">Online</option>
+              <option value="offline">Offline</option>
+            </Select>
+            <label className="flex items-center gap-2 text-sm text-[#4A3B35]">
+              <input
+                type="checkbox"
+                checked={pendingOnly}
+                onChange={(e) => setPendingOnly(e.target.checked)}
+                className="rounded border-[#CBBFB4]"
+              />
+              Attendance Pending Only
+            </label>
+          </div>
+
+          {filteredMeetings.length === 0 ? (
+            <EmptyState
+              title="No matching meetings"
+              description={
+                role === 'mentor'
+                  ? 'Schedule a new meeting or adjust your filters.'
+                  : 'Request a meeting with your mentor or adjust your filters.'
+              }
+            />
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-12">
+              <div className="space-y-3 lg:col-span-5">
+                {filteredMeetings.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(m.id);
+                      setSearchParams({ item: m.id });
+                    }}
+                    className={`w-full rounded-2xl border p-4 text-left transition ${
+                      selectedMeeting?.id === m.id
+                        ? 'border-[#A54D39] bg-[#FFF8F2] shadow-sm'
+                        : 'border-[#E5DDD5] bg-[#FFFEFA] hover:border-[#CBBFB4]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-[#2D211C]">{m.title}</p>
+                        <p className="mt-0.5 text-xs text-[#61524B]">
+                          {m.teamName} · {m.dateIst} at {m.startTimeIst} IST ({m.durationMinutes}m)
+                        </p>
+                      </div>
+                      {stateBadge(m)}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {modeBadge(m.mode)}
+                      {m.attendancePending && <Badge tone="accent">Attendance Pending</Badge>}
+                      {m.milestoneTitle && <Badge tone="neutral">Milestone: {m.milestoneTitle}</Badge>}
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {selectedMeeting && (
+                <div className="space-y-4 lg:col-span-7">
+                  <Card className="space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-lg font-semibold text-[#2D211C]">{selectedMeeting.title}</h3>
+                          {stateBadge(selectedMeeting)}
+                          {modeBadge(selectedMeeting.mode)}
+                        </div>
+                        <p className="mt-1 text-sm text-[#61524B]">
+                          {selectedMeeting.teamName} · Mentor: {selectedMeeting.mentorName} · {selectedMeeting.dateIst} at{' '}
+                          {selectedMeeting.startTimeIst} IST ({selectedMeeting.durationMinutes} min)
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {selectedMeeting.mode === 'online' &&
+                          selectedMeeting.state !== 'cancelled' &&
+                          selectedMeeting.venue && (
+                            <a
+                              href={selectedMeeting.venue}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#A54D39] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#893B29]"
+                            >
+                              Join Meeting <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                        {role === 'mentor' && selectedMeeting.state === 'scheduled' && (
+                          <>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => openScheduleModal({ kind: 'reschedule', meeting: selectedMeeting })}
+                            >
+                              <RefreshCw className="mr-1 h-3.5 w-3.5" /> Reschedule
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setCancelTarget(selectedMeeting);
+                                setCancelReason('');
+                              }}
+                            >
+                              <XCircle className="mr-1 h-3.5 w-3.5" /> Cancel
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {selectedMeeting.mode === 'offline' && (
+                      <div className="rounded-xl bg-[#F8F6F2] p-3 text-sm text-[#2D211C]">
+                        <span className="font-medium">Location:</span> {selectedMeeting.venue}
+                      </div>
+                    )}
+                    {selectedMeeting.state === 'cancelled' && selectedMeeting.cancellationReason && (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
+                        <span className="font-medium">Cancelled:</span> {selectedMeeting.cancellationReason}
+                      </div>
+                    )}
+
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#61524B]">Agenda</p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-[#2D211C]">{selectedMeeting.agenda}</p>
+                      {selectedMeeting.instructions && (
+                        <p className="mt-2 text-xs text-[#61524B]">
+                          <span className="font-medium">Instructions:</span> {selectedMeeting.instructions}
+                        </p>
+                      )}
+                    </div>
+
+                    {(selectedMeeting.projectTitle || selectedMeeting.milestoneTitle) && (
+                      <div className="flex flex-wrap gap-2 text-xs">
+                        {selectedMeeting.projectTitle && (
+                          <Badge tone="neutral">Project: {selectedMeeting.projectTitle}</Badge>
+                        )}
+                        {selectedMeeting.milestoneTitle && (
+                          <Badge tone="accent">
+                            Milestone: {selectedMeeting.milestoneTitle}
+                            {selectedMeeting.milestoneProgressPercent != null
+                              ? ` (${selectedMeeting.milestoneProgressPercent}%)`
+                              : ''}
+                          </Badge>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Participants & Attendance Marking */}
+                    <div className="space-y-2 border-t border-[#E5DDD5] pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-sm font-semibold text-[#2D211C]">
+                          Participants ({selectedMeeting.participants.filter((p) => !p.removedAt).length})
+                        </h4>
+                        {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                const next = { ...attDraft };
+                                for (const p of selectedMeeting.participants) {
+                                  if (!p.removedAt) {
+                                    next[p.studentId] = { status: 'present', remarks: next[p.studentId]?.remarks ?? '' };
+                                  }
+                                }
+                                setAttDraft(next);
+                              }}
+                            >
+                              Mark All Present
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                const next = { ...attDraft };
+                                for (const p of selectedMeeting.participants) {
+                                  if (!p.removedAt) {
+                                    next[p.studentId] = { status: 'absent', remarks: next[p.studentId]?.remarks ?? '' };
+                                  }
+                                }
+                                setAttDraft(next);
+                              }}
+                            >
+                              Mark All Absent
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2">
+                        {selectedMeeting.participants.map((p) => (
+                          <div
+                            key={p.studentId}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECE4DC] bg-[#FFFEFA] p-2.5 text-sm"
+                          >
+                            <div>
+                              <span className="font-medium text-[#2D211C]">{p.name}</span>
+                              {p.rollNumber && <span className="ml-2 text-xs text-[#61524B]">({p.rollNumber})</span>}
+                              {p.removedAt && <Badge tone="neutral">Removed before meeting</Badge>}
+                            </div>
+
+                            {role === 'mentor' && !p.removedAt && selectedMeeting.state !== 'cancelled' ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                {(['present', 'absent'] as const).map((st) => (
+                                  <button
+                                    key={st}
+                                    type="button"
+                                    onClick={() =>
+                                      setAttDraft((prev) => ({
+                                        ...prev,
+                                        [p.studentId]: { status: st, remarks: prev[p.studentId]?.remarks ?? '' },
+                                      }))
+                                    }
+                                    className={`rounded-lg px-2.5 py-1 text-xs font-medium capitalize transition ${
+                                      attDraft[p.studentId]?.status === st
+                                        ? st === 'present'
+                                          ? 'bg-emerald-600 text-white'
+                                          : 'bg-rose-600 text-white'
+                                        : 'bg-[#F3ECE4] text-[#4A3B35]'
+                                    }`}
+                                  >
+                                    {st}
+                                  </button>
+                                ))}
+                                <Input
+                                  value={attDraft[p.studentId]?.remarks ?? ''}
+                                  onChange={(e) =>
+                                    setAttDraft((prev) => ({
+                                      ...prev,
+                                      [p.studentId]: { status: prev[p.studentId]?.status ?? '', remarks: e.target.value },
+                                    }))
+                                  }
+                                  placeholder="Optional remarks"
+                                  className="w-36 text-xs"
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <Badge
+                                  tone={
+                                    p.attendanceStatus === 'present'
+                                      ? 'success'
+                                      : p.attendanceStatus === 'absent'
+                                        ? 'danger'
+                                        : 'neutral'
+                                  }
+                                >
+                                  {p.attendanceStatus === 'unrecorded' ? 'Unrecorded' : p.attendanceStatus}
+                                </Badge>
+                                {role === 'student' &&
+                                  p.studentId === ws.actor &&
+                                  selectedMeeting.state === 'completed' &&
+                                  (p.attendanceStatus === 'present' || p.attendanceStatus === 'absent') && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => {
+                                        setCorrModal({
+                                          meeting: selectedMeeting,
+                                          currentStatus: p.attendanceStatus as AttendanceStatus,
+                                        });
+                                        setCorrReason('');
+                                      }}
+                                    >
+                                      Request Correction
+                                    </Button>
+                                  )}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
+                        <div className="flex justify-end pt-2">
+                          <Button
+                            disabled={busy}
+                            onClick={() => {
+                              const entries = selectedMeeting.participants
+                                .filter((p) => !p.removedAt)
+                                .map((p) => ({
+                                  studentId: p.studentId,
+                                  status: attDraft[p.studentId]?.status || '',
+                                  remarks: attDraft[p.studentId]?.remarks ?? '',
+                                }));
+                              if (entries.some((e) => !e.status)) {
+                                setError('Select Present or Absent for every expected participant before saving.');
+                                return;
+                              }
+                              void runAction(
+                                { action: 'markAttendance', id: selectedMeeting.id, entries },
+                                'Attendance finalized and meeting marked completed.',
+                              );
+                            }}
+                          >
+                            <CheckCircle2 className="mr-1.5 h-4 w-4" /> Save Attendance &amp; Complete
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Attachments */}
+                    <div className="space-y-2 border-t border-[#E5DDD5] pt-4">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-sm font-semibold text-[#2D211C]">
+                          Meeting Attachments ({selectedMeeting.attachments.length})
+                        </h4>
+                        {selectedMeeting.state !== 'cancelled' && (
+                          <label className="cursor-pointer rounded-lg border border-[#D8CEC4] px-3 py-1 text-xs font-medium text-[#2D211C] hover:bg-[#F3ECE4]">
+                            <Paperclip className="mr-1 inline h-3.5 w-3.5" /> Upload File
+                            <input
+                              type="file"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                setBusy(true);
+                                setError(null);
+                                try {
+                                  await api.meetingUploadAttachment(selectedMeeting.id, file);
+                                  setToast('Attachment uploaded.');
+                                  await load();
+                                } catch (err) {
+                                  setError(messageFor(err));
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                            />
+                          </label>
+                        )}
+                      </div>
+                      {selectedMeeting.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {selectedMeeting.attachments.map((att) => (
+                            <a
+                              key={att.id}
+                              href={api.meetingAttachmentUrl(selectedMeeting.id, att.id, true)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5DDD5] bg-[#F8F6F2] px-2.5 py-1 text-xs text-[#2D211C] hover:border-[#A54D39]"
+                            >
+                              <FileText className="h-3.5 w-3.5" /> {att.originalName}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </Card>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: REQUESTS */}
+      {tab === 'requests' && (
+        <div className="space-y-3">
+          {ws.requests.length === 0 ? (
+            <EmptyState
+              title="No meeting requests"
+              description={
+                role === 'student'
+                  ? 'Use "Request Meeting" to ask your mentor for an individual or team session.'
+                  : 'Student meeting requests awaiting your review will appear here.'
+              }
+            />
+          ) : (
+            ws.requests.map((r) => (
+              <Card key={r.id} className="space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold text-[#2D211C]">{r.title}</h3>
+                      {requestBadge(r.state)}
+                      {r.mode ? modeBadge(r.mode) : null}
+                    </div>
+                    <p className="mt-1 text-xs text-[#61524B]">
+                      Requested by {r.requestedByName} ({r.teamName})
+                      {r.meetingDate ? ` · ${r.meetingDate} at ${r.startTime} IST (${r.durationMinutes}m)` : ''}
+                      {r.venue ? ` · ${r.venue}` : ''}
+                    </p>
+                    <p className="mt-2 text-sm text-[#2D211C]">{r.reason || r.agenda}</p>
+                    {r.feedback && (
+                      <p className="mt-2 rounded-lg bg-[#FFF8DA] px-3 py-1.5 text-xs text-[#2D211C]">
+                        <span className="font-medium">Mentor feedback:</span> {r.feedback}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {role === 'mentor' && r.state === 'pending' && (
+                      <>
+                        {r.meetingDate && r.mode ? (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            onClick={() =>
+                              void runAction(
+                                { action: 'reviewRequest', id: r.id, revision: r.revision, decision: 'approve' },
+                                'Meeting request approved and scheduled.',
+                              )
+                            }
+                          >
+                            Approve
+                          </Button>
+                        ) : null}
+                        <Button
+                          size="sm"
+                          variant={r.meetingDate ? 'secondary' : 'primary'}
+                          onClick={() => openScheduleModal({ kind: 'modifyApprove', req: r })}
+                        >
+                          {r.meetingDate ? 'Modify & Approve' : 'Schedule Meeting'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setRejectTarget({ req: r, decision: 'rejected' });
+                            setRejectReason('');
+                          }}
+                        >
+                          Dismiss
+                        </Button>
+                      </>
+                    )}
+                    {role === 'student' && r.state === 'corrections' && (
+                      <Button size="sm" onClick={() => openScheduleModal({ kind: 'studentRequest', req: r })}>
+                        Edit &amp; Resubmit
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: ATTENDANCE */}
+      {tab === 'attendance' && (
+        <div className="space-y-4">
+          {role === 'mentor' && ws.pendingCorrectionRequests.length > 0 && (
+            <Card className="space-y-3 border-amber-200 bg-amber-50/40">
+              <h3 className="text-sm font-semibold text-[#2D211C]">
+                Pending Attendance Correction Requests ({ws.pendingCorrectionRequests.length})
+              </h3>
+              {ws.pendingCorrectionRequests.map((c) => (
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 text-sm">
+                  <div>
+                    <p className="font-medium text-[#2D211C]">
+                      {c.studentName} · {c.meetingTitle}
+                    </p>
+                    <p className="text-xs text-[#61524B]">
+                      {c.previousStatus} → {c.requestedStatus} · Reason: {c.reason}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        void runAction(
+                          {
+                            action: 'reviewAttendanceCorrection',
+                            id: c.meetingId,
+                            correctionId: c.id,
+                            decision: 'approved',
+                            reason: 'Verified by mentor.',
+                          },
+                          'Attendance correction approved.',
+                        )
+                      }
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        void runAction(
+                          {
+                            action: 'reviewAttendanceCorrection',
+                            id: c.meetingId,
+                            correctionId: c.id,
+                            decision: 'rejected',
+                            reason: 'Attendance record stands as marked.',
+                          },
+                          'Attendance correction denied.',
+                        )
+                      }
+                    >
+                      Deny
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
+
+          {role === 'mentor' && ws.studentAttendanceBreakdown.length > 0 && (
+            <Card className="overflow-x-auto">
+              <h3 className="mb-3 text-sm font-semibold text-[#2D211C]">Student Attendance Breakdown</h3>
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[#E5DDD5] text-xs uppercase text-[#61524B]">
+                  <tr>
+                    <th className="py-2 pr-3">Student</th>
+                    <th className="py-2 pr-3">Team</th>
+                    <th className="py-2 pr-3">Present</th>
+                    <th className="py-2 pr-3">Absent</th>
+                    <th className="py-2 pr-3">Eligible</th>
+                    <th className="py-2">Attendance %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EFE8E0]">
+                  {ws.studentAttendanceBreakdown.map((b) => (
+                    <tr key={`${b.teamId}:${b.studentId}`}>
+                      <td className="py-2 pr-3 font-medium text-[#2D211C]">{b.studentName}</td>
+                      <td className="py-2 pr-3 text-[#61524B]">{b.teamName}</td>
+                      <td className="py-2 pr-3">{b.present}</td>
+                      <td className="py-2 pr-3">{b.absent}</td>
+                      <td className="py-2 pr-3">{b.eligible}</td>
+                      <td className="py-2 font-semibold tabular-nums">
+                        {b.percent != null ? `${b.percent}%` : 'N/A'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+
+          <Card className="space-y-3">
+            <h3 className="text-sm font-semibold text-[#2D211C]">Completed Meeting Attendance History</h3>
+            {ws.meetings.filter((m) => m.state === 'completed').length === 0 ? (
+              <EmptyState title="No finalized attendance yet" description="Completed meetings with recorded attendance will appear here." />
+            ) : (
+              ws.meetings
+                .filter((m) => m.state === 'completed')
+                .map((m) => {
+                  const myRec = role === 'student' ? m.participants.find((p) => p.studentId === ws.actor) : null;
+                  return (
+                    <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFE8E0] p-3 text-sm">
+                      <div>
+                        <p className="font-medium text-[#2D211C]">{m.title}</p>
+                        <p className="text-xs text-[#61524B]">
+                          {m.dateIst} · {m.presentCount} Present, {m.absentCount} Absent
+                        </p>
+                      </div>
+                      {role === 'student' && myRec && (
+                        <Badge tone={myRec.attendanceStatus === 'present' ? 'success' : 'danger'}>
+                          {myRec.attendanceStatus}
+                        </Badge>
+                      )}
+                    </div>
+                  );
+                })
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* TAB 4: JOURNALS & ACTION ITEMS */}
+      {tab === 'journals' && (
+        <div className="space-y-4">
+          {!selectedMeeting ? (
+            <EmptyState title="Select a meeting" description="Choose a meeting to view or record its official journal and action items." />
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-semibold text-[#2D211C]">Official Meeting Journal · {selectedMeeting.title}</h3>
+                  {selectedMeeting.journal && <Badge tone="accent">v{selectedMeeting.journal.version}</Badge>}
+                </div>
+                {role === 'mentor' ? (
+                  <>
+                    <Field label="Discussion Summary">
+                      <Textarea
+                        value={journalDraft.discussionSummary}
+                        onChange={(e) => setJournalDraft((p) => ({ ...p, discussionSummary: e.target.value }))}
+                        rows={3}
+                      />
+                    </Field>
+                    <Field label="Mentor Feedback">
+                      <Textarea
+                        value={journalDraft.mentorFeedback}
+                        onChange={(e) => setJournalDraft((p) => ({ ...p, mentorFeedback: e.target.value }))}
+                        rows={2}
+                      />
+                    </Field>
+                    <Field label="Decisions Made">
+                      <Textarea
+                        value={journalDraft.decisionsMade}
+                        onChange={(e) => setJournalDraft((p) => ({ ...p, decisionsMade: e.target.value }))}
+                        rows={2}
+                      />
+                    </Field>
+                    <Field label="Next Meeting Suggestion (optional)">
+                      <Input
+                        value={journalDraft.nextMeetingSuggestion}
+                        onChange={(e) => setJournalDraft((p) => ({ ...p, nextMeetingSuggestion: e.target.value }))}
+                      />
+                    </Field>
+                    {selectedMeeting.journal && (
+                      <Field label="Reason for Journal Update">
+                        <Input
+                          value={journalDraft.changeReason}
+                          onChange={(e) => setJournalDraft((p) => ({ ...p, changeReason: e.target.value }))}
+                          placeholder="Required when updating published journal"
+                        />
+                      </Field>
+                    )}
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        void runAction(
+                          { action: 'saveJournal', id: selectedMeeting.id, body: journalDraft },
+                          'Official meeting journal saved.',
+                        )
+                      }
+                    >
+                      Save Official Journal
+                    </Button>
+                  </>
+                ) : selectedMeeting.journal ? (
+                  <div className="space-y-2 text-sm text-[#2D211C]">
+                    <p>
+                      <span className="font-semibold">Discussion:</span> {selectedMeeting.journal.discussionSummary || '—'}
+                    </p>
+                    <p>
+                      <span className="font-semibold">Mentor Feedback:</span> {selectedMeeting.journal.mentorFeedback || '—'}
+                    </p>
+                    <p>
+                      <span className="font-semibold">Decisions:</span> {selectedMeeting.journal.decisionsMade || '—'}
+                    </p>
+                    {selectedMeeting.journal.nextMeetingSuggestion && (
+                      <p>
+                        <span className="font-semibold">Next Suggestion:</span> {selectedMeeting.journal.nextMeetingSuggestion}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-sm text-[#61524B]">No official journal published yet for this meeting.</p>
+                )}
+              </Card>
+
+              <div className="space-y-4">
+                {role === 'student' && (
+                  <Card className="space-y-3">
+                    <h3 className="font-semibold text-[#2D211C]">My Private Meeting Notes</h3>
+                    <p className="text-xs text-[#61524B]">
+                      Visible only to you. Never shared with other students or institutional monitoring.
+                    </p>
+                    <Textarea
+                      value={studentNoteDraft}
+                      onChange={(e) => setStudentNoteDraft(e.target.value)}
+                      rows={3}
+                      placeholder="Record your personal understanding and follow-up reminders..."
+                    />
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        void runAction(
+                          { action: 'saveStudentNote', id: selectedMeeting.id, content: studentNoteDraft },
+                          'Personal meeting note saved.',
+                        )
+                      }
+                    >
+                      Save Private Note
+                    </Button>
+                  </Card>
+                )}
+
+                <Card className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-[#2D211C]">Action Items ({selectedMeeting.actionItems.length})</h3>
+                    {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setAiTitle('');
+                          setAiDesc('');
+                          setAiDue('');
+                          setAiMilestone(selectedMeeting.milestoneId ?? '');
+                          setAiAssignees([]);
+                          setActionItemOpen(true);
+                        }}
+                      >
+                        <Plus className="mr-1 h-3.5 w-3.5" /> Add Action Item
+                      </Button>
+                    )}
+                  </div>
+
+                  {selectedMeeting.actionItems.length === 0 ? (
+                    <p className="text-sm text-[#61524B]">No action items recorded for this meeting.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {selectedMeeting.actionItems.map((ai) => (
+                        <div key={ai.id} className="rounded-xl border border-[#EFE8E0] p-3 text-sm">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-medium text-[#2D211C]">{ai.title}</p>
+                              {ai.description && <p className="mt-0.5 text-xs text-[#61524B]">{ai.description}</p>}
+                              <p className="mt-1 text-xs text-[#61524B]">
+                                {ai.assigneeNames.length ? `Suggested: ${ai.assigneeNames.join(', ')}` : 'Team follow-up'}
+                                {ai.dueOn ? ` · Due ${ai.dueOn}` : ''}
+                              </p>
+                            </div>
+                            {ai.taskProposalId ? (
+                              <Link
+                                to={`/${role === 'mentor' ? 'mentor/tasks' : 'student/work'}/${selectedMeeting.projectId}`}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#A54D39] hover:underline"
+                              >
+                                <ListTodo className="h-3.5 w-3.5" /> {ai.officialTaskState ?? ai.taskProposalState ?? 'Draft Proposal'}
+                              </Link>
+                            ) : (
+                              role === 'student' &&
+                              selectedMeeting.projectId && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void runAction(
+                                      { action: 'convertActionItemToTask', id: selectedMeeting.id, actionItemId: ai.id },
+                                      'Converted to task proposal draft (requires mentor approval).',
+                                    )
+                                  }
+                                >
+                                  Convert to Task Proposal
+                                </Button>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 5: CALENDAR */}
+      {tab === 'calendar' && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 font-semibold text-[#2D211C]">
+              <CalendarDays className="h-4 w-4 text-[#A54D39]" /> {calMonth} (Asia/Kolkata)
+            </h3>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={() => shiftMonth(-1)}>
+                Previous
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  const now = new Date();
+                  setCalMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
+                }}
+              >
+                Current Month
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => shiftMonth(1)}>
+                Next
+              </Button>
+            </div>
+          </div>
+
+          <div className="hidden grid-cols-7 gap-2 md:grid">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d} className="text-center text-xs font-semibold text-[#61524B]">
+                {d}
+              </div>
+            ))}
+            {calendarDays.map((cell, idx) => (
+              <button
+                key={idx}
+                type="button"
+                disabled={!cell.date}
+                onClick={() => cell.date && setCalSelectedDate(cell.date)}
+                className={`min-h-[82px] rounded-xl border p-2 text-left transition ${
+                  !cell.date
+                    ? 'border-transparent bg-transparent'
+                    : calSelectedDate === cell.date
+                      ? 'border-[#A54D39] bg-[#FFF8F2]'
+                      : 'border-[#EFE8E0] bg-[#FFFEFA] hover:border-[#CBBFB4]'
+                }`}
+              >
+                {cell.day && <div className="text-xs font-semibold text-[#2D211C]">{cell.day}</div>}
+                <div className="mt-1 space-y-1">
+                  {cell.meetings.slice(0, 2).map((m) => (
+                    <div key={m.id} className="truncate rounded bg-[#F3ECE4] px-1.5 py-0.5 text-[11px] text-[#2D211C]">
+                      {m.startTimeIst} {m.title}
+                    </div>
+                  ))}
+                  {cell.meetings.length > 2 && (
+                    <div className="text-[10px] text-[#61524B]">+{cell.meetings.length - 2} more</div>
+                  )}
+                </div>
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-2">
+            {(calSelectedDate
+              ? ws.meetings.filter((m) => m.dateIst === calSelectedDate)
+              : ws.meetings.filter((m) => m.dateIst.startsWith(calMonth))
+            ).map((m) => (
+              <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFE8E0] p-3 text-sm">
+                <div>
+                  <p className="font-medium text-[#2D211C]">{m.title}</p>
+                  <p className="text-xs text-[#61524B]">
+                    {m.dateIst} · {m.startTimeIst} IST · {m.teamName}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {modeBadge(m.mode)}
+                  {stateBadge(m)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* SCHEDULE / REQUEST / RESCHEDULE MODAL */}
+      <Modal
+        open={Boolean(scheduleOpen)}
+        onClose={() => setScheduleOpen(null)}
+        size={scheduleOpen?.kind === 'studentRequest' ? 'sm' : 'lg'}
+        title={
+          scheduleOpen?.kind === 'mentorCreate'
+            ? 'Schedule Meeting'
+            : scheduleOpen?.kind === 'modifyApprove'
+              ? 'Schedule Meeting from Request'
+              : scheduleOpen?.kind === 'reschedule'
+                ? 'Reschedule Meeting'
+                : 'Request Meeting'
+        }
+      >
+        <div className="space-y-3">
+          {modalError && <Notice tone="error">{modalError}</Notice>}
+          {scheduleOpen?.kind === 'studentRequest' ? (
+            <>
+              <Field label="Reason for meeting" htmlFor="meeting-request-reason" required error={fieldErrors.reason}>
+                <Textarea
+                  ref={reasonInputRef}
+                  id="meeting-request-reason"
+                  value={formAgenda}
+                  invalid={Boolean(fieldErrors.reason)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setFormAgenda(next);
+                    if (fieldErrors.reason && next.trim().length >= 5) {
+                      setFieldErrors((prev) => ({ ...prev, reason: '' }));
+                    }
+                  }}
+                  rows={3}
+                  placeholder="Briefly describe what you need to discuss with your mentor..."
+                />
+              </Field>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="secondary" onClick={() => setScheduleOpen(null)}>
+                  Cancel
+                </Button>
+                <Button disabled={busy} onClick={submitScheduleModal}>
+                  {busy ? 'Sending...' : 'Send Request'}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              {scheduleOpen?.kind === 'mentorCreate' && ws.teams.length > 1 && (
+                <Field label="Team" required>
+                  <Select
+                    value={formTeamId}
+                    onChange={(e) => {
+                      setFormTeamId(e.target.value);
+                      const t = ws.teams.find((x) => x.id === e.target.value);
+                      setFormParticipants(t?.members.map((m) => m.id) ?? []);
+                    }}
+                  >
+                    {ws.teams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+              <Field label="Meeting Title" required error={fieldErrors.title}>
+                <Input
+                  value={formTitle}
+                  invalid={Boolean(fieldErrors.title)}
+                  onChange={(e) => {
+                    setFormTitle(e.target.value);
+                    if (fieldErrors.title && e.target.value.trim().length >= 3) {
+                      setFieldErrors((prev) => ({ ...prev, title: '' }));
+                    }
+                  }}
+                />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Date (IST)" required error={fieldErrors.date}>
+                  <Input
+                    type="date"
+                    value={formDate}
+                    invalid={Boolean(fieldErrors.date)}
+                    onChange={(e) => {
+                      setFormDate(e.target.value);
+                      if (fieldErrors.date && e.target.value) setFieldErrors((prev) => ({ ...prev, date: '' }));
+                    }}
+                  />
+                </Field>
+                <Field label="Start Time (IST)" required error={fieldErrors.time}>
+                  <Input
+                    type="time"
+                    value={formTime}
+                    invalid={Boolean(fieldErrors.time)}
+                    onChange={(e) => {
+                      setFormTime(e.target.value);
+                      if (fieldErrors.time && e.target.value) setFieldErrors((prev) => ({ ...prev, time: '' }));
+                    }}
+                  />
+                </Field>
+                <Field label="Duration (min)" required error={fieldErrors.duration}>
+                  <Input
+                    type="number"
+                    min={10}
+                    max={480}
+                    value={formDuration}
+                    invalid={Boolean(fieldErrors.duration)}
+                    onChange={(e) => {
+                      setFormDuration(e.target.value);
+                      const d = Number(e.target.value);
+                      if (fieldErrors.duration && Number.isFinite(d) && d >= 10 && d <= 480) {
+                        setFieldErrors((prev) => ({ ...prev, duration: '' }));
+                      }
+                    }}
+                  />
+                </Field>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Mode" required>
+                  <Select value={formMode} onChange={(e) => setFormMode(e.target.value as MeetingMode)}>
+                    <option value="online">Online (External HTTPS Link)</option>
+                    <option value="offline">Offline (Physical Location)</option>
+                  </Select>
+                </Field>
+                <Field
+                  label={formMode === 'online' ? 'External Meeting URL (https://)' : 'Physical Location'}
+                  required
+                  error={fieldErrors.venue}
+                >
+                  <Input
+                    value={formVenue}
+                    invalid={Boolean(fieldErrors.venue)}
+                    onChange={(e) => {
+                      setFormVenue(e.target.value);
+                      if (fieldErrors.venue) setFieldErrors((prev) => ({ ...prev, venue: '' }));
+                    }}
+                    placeholder={formMode === 'online' ? 'https://meet.google.com/...' : 'Room 304 / Lab B'}
+                  />
+                </Field>
+              </div>
+              <Field label="Short Agenda (optional)">
+                <Textarea value={formAgenda} onChange={(e) => setFormAgenda(e.target.value)} rows={2} />
+              </Field>
+              {role === 'mentor' && activeTeam && (
+                <div>
+                  <p className="mb-1 text-xs font-medium text-[#4A3B35]">Participants</p>
+                  <div className="flex flex-wrap gap-2">
+                    {activeTeam.members.map((m) => {
+                      const checked = formParticipants.includes(m.id);
+                      return (
+                        <label key={m.id} className="flex items-center gap-1.5 rounded-lg border border-[#E5DDD5] px-2.5 py-1 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setFormParticipants((prev) =>
+                                e.target.checked ? [...prev, m.id] : prev.filter((id) => id !== m.id),
+                              )
+                            }
+                          />
+                          {m.name}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {scheduleOpen?.kind === 'reschedule' && (
+                <Field label="Reschedule Reason" required error={fieldErrors.rescheduleReason}>
+                  <Input
+                    value={formReason}
+                    invalid={Boolean(fieldErrors.rescheduleReason)}
+                    onChange={(e) => {
+                      setFormReason(e.target.value);
+                      if (fieldErrors.rescheduleReason && e.target.value.trim().length >= 3) {
+                        setFieldErrors((prev) => ({ ...prev, rescheduleReason: '' }));
+                      }
+                    }}
+                  />
+                </Field>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="secondary" onClick={() => setScheduleOpen(null)}>
+                  Cancel
+                </Button>
+                <Button disabled={busy} onClick={submitScheduleModal}>
+                  {busy ? 'Saving...' : scheduleOpen?.kind === 'reschedule' ? 'Save Schedule' : 'Schedule Meeting'}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      </Modal>
+
+      {/* CANCEL MEETING MODAL */}
+      <Modal open={Boolean(cancelTarget)} onClose={() => setCancelTarget(null)} size="sm" title="Cancel Scheduled Meeting">
+        <div className="space-y-3">
+          {modalError && <Notice tone="error">{modalError}</Notice>}
+          <Field label="Cancellation Reason" required error={fieldErrors.cancelReason}>
+            <Input
+              value={cancelReason}
+              invalid={Boolean(fieldErrors.cancelReason)}
+              onChange={(e) => {
+                setCancelReason(e.target.value);
+                if (fieldErrors.cancelReason && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, cancelReason: '' }));
+                }
+              }}
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCancelTarget(null)}>
+              Back
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={async () => {
+                if (!cancelTarget) return;
+                if (cancelReason.trim().length < 3) {
+                  setFieldErrors({ cancelReason: 'Please provide a cancellation reason (at least 3 characters).' });
+                  return;
+                }
+                const ok = await runAction(
+                  { action: 'cancelMeeting', id: cancelTarget.id, revision: cancelTarget.revision, reason: cancelReason },
+                  'Meeting cancelled.',
+                  'modal',
+                );
+                if (ok) setCancelTarget(null);
+              }}
+            >
+              {busy ? 'Cancelling...' : 'Confirm Cancel'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* REQUEST CHANGES / DENY MODAL */}
+      <Modal
+        open={Boolean(rejectTarget)}
+        onClose={() => setRejectTarget(null)}
+        size="sm"
+        title={rejectTarget?.decision === 'corrections' ? 'Request Changes to Meeting Request' : 'Deny Meeting Request'}
+      >
+        <div className="space-y-3">
+          {modalError && <Notice tone="error">{modalError}</Notice>}
+          <Field label="Feedback / Reason" required error={fieldErrors.rejectReason}>
+            <Textarea
+              value={rejectReason}
+              invalid={Boolean(fieldErrors.rejectReason)}
+              onChange={(e) => {
+                setRejectReason(e.target.value);
+                if (fieldErrors.rejectReason && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, rejectReason: '' }));
+                }
+              }}
+              rows={3}
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setRejectTarget(null)}>
+              Back
+            </Button>
+            <Button
+              variant={rejectTarget?.decision === 'rejected' ? 'danger' : 'primary'}
+              disabled={busy}
+              onClick={async () => {
+                if (!rejectTarget) return;
+                if (rejectReason.trim().length < 3) {
+                  setFieldErrors({ rejectReason: 'Please provide feedback (at least 3 characters).' });
+                  return;
+                }
+                const ok = await runAction(
+                  {
+                    action: 'reviewRequest',
+                    id: rejectTarget.req.id,
+                    revision: rejectTarget.req.revision,
+                    decision: rejectTarget.decision,
+                    reason: rejectReason,
+                  },
+                  rejectTarget.decision === 'corrections' ? 'Requested changes from student.' : 'Meeting request denied.',
+                  'modal',
+                );
+                if (ok) setRejectTarget(null);
+              }}
+            >
+              {busy ? 'Submitting...' : 'Submit'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ATTENDANCE CORRECTION REQUEST MODAL */}
+      <Modal open={Boolean(corrModal)} onClose={() => setCorrModal(null)} size="sm" title="Request Attendance Correction">
+        <div className="space-y-3">
+          {modalError && <Notice tone="error">{modalError}</Notice>}
+          <p className="text-sm text-[#4A3B35]">
+            Current status: <strong className="capitalize">{corrModal?.currentStatus}</strong> → Requesting:{' '}
+            <strong>{corrModal?.currentStatus === 'present' ? 'absent' : 'present'}</strong>
+          </p>
+          <Field label="Reason" required error={fieldErrors.corrReason}>
+            <Textarea
+              value={corrReason}
+              invalid={Boolean(fieldErrors.corrReason)}
+              onChange={(e) => {
+                setCorrReason(e.target.value);
+                if (fieldErrors.corrReason && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, corrReason: '' }));
+                }
+              }}
+              rows={3}
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCorrModal(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={async () => {
+                if (!corrModal) return;
+                if (corrReason.trim().length < 3) {
+                  setFieldErrors({ corrReason: 'Please provide a reason (at least 3 characters).' });
+                  return;
+                }
+                const ok = await runAction(
+                  {
+                    action: 'requestAttendanceCorrection',
+                    id: corrModal.meeting.id,
+                    requestedStatus: corrModal.currentStatus === 'present' ? 'absent' : 'present',
+                    reason: corrReason,
+                  },
+                  'Attendance correction request submitted.',
+                  'modal',
+                );
+                if (ok) setCorrModal(null);
+              }}
+            >
+              {busy ? 'Submitting...' : 'Submit Request'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ADD ACTION ITEM MODAL */}
+      <Modal open={actionItemOpen} onClose={() => setActionItemOpen(false)} size="md" title="Add Meeting Action Item">
+        <div className="space-y-3">
+          {modalError && <Notice tone="error">{modalError}</Notice>}
+          <Field label="Action Item Title" required error={fieldErrors.aiTitle}>
+            <Input
+              value={aiTitle}
+              invalid={Boolean(fieldErrors.aiTitle)}
+              onChange={(e) => {
+                setAiTitle(e.target.value);
+                if (fieldErrors.aiTitle && e.target.value.trim().length >= 3) {
+                  setFieldErrors((prev) => ({ ...prev, aiTitle: '' }));
+                }
+              }}
+            />
+          </Field>
+          <Field label="Description">
+            <Textarea value={aiDesc} onChange={(e) => setAiDesc(e.target.value)} rows={2} />
+          </Field>
+          <Field label="Suggested Due Date (optional)">
+            <Input type="date" value={aiDue} onChange={(e) => setAiDue(e.target.value)} />
+          </Field>
+          {selectedMeeting && (
+            <div>
+              <p className="mb-1 text-xs font-medium text-[#4A3B35]">Suggested Assignees</p>
+              <div className="flex flex-wrap gap-2">
+                {selectedMeeting.participants
+                  .filter((p) => !p.removedAt)
+                  .map((p) => (
+                    <label key={p.studentId} className="flex items-center gap-1.5 rounded-lg border border-[#E5DDD5] px-2.5 py-1 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={aiAssignees.includes(p.studentId)}
+                        onChange={(e) =>
+                          setAiAssignees((prev) =>
+                            e.target.checked ? [...prev, p.studentId] : prev.filter((id) => id !== p.studentId),
+                          )
+                        }
+                      />
+                      {p.name}
+                    </label>
+                  ))}
+              </div>
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setActionItemOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={async () => {
+                if (!selectedMeeting) return;
+                if (aiTitle.trim().length < 3) {
+                  setFieldErrors({ aiTitle: 'Enter an action item title of at least 3 characters.' });
+                  return;
+                }
+                const ok = await runAction(
+                  {
+                    action: 'addActionItem',
+                    id: selectedMeeting.id,
+                    body: {
+                      title: aiTitle,
+                      description: aiDesc,
+                      dueOn: aiDue || null,
+                      milestoneId: aiMilestone || null,
+                      assigneeIds: aiAssignees,
+                    },
+                  },
+                  'Action item added.',
+                  'modal',
+                );
+                if (ok) setActionItemOpen(false);
+              }}
+            >
+              {busy ? 'Adding...' : 'Add Action Item'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
