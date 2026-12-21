@@ -772,6 +772,77 @@ export function createTaskService(pool) {
           return { id: proposalId };
         }
 
+        // 2b. Direct Create & Submit Task Proposal (Single atomic transaction, no compulsory draft step)
+        if (action === 'createAndSubmit') {
+          requireStudentRole();
+          const targetId = input.targetId ? uuidParam(input.targetId, 'Target Task ID') : null;
+          let initialBody = input.body ?? {};
+          if (targetId) {
+            const oldRes = await db.query(`${TASK_SELECT_SQL} where t.id = $1 and t.project_id = $2`, [targetId, ctx.id]);
+            const old = oldRes.rows[0];
+            if (!old) throw notFound('Official task not found.');
+            if (old.state === 'cancelled') throw conflict('Cancelled tasks cannot be modified.');
+            initialBody = { ...old.body, ...(input.body ?? {}) };
+          }
+          const body = studentProposalBody(initialBody, true, actor.id);
+          await validateTargets(db, ctx, body, targetId);
+
+          const dupRes = await db.query(
+            `select 1 from projexa.task_proposals
+             where project_id = $1 and state = 'submitted' and lower(btrim(draft->>'title')) = lower(btrim($2))
+             limit 1`,
+            [ctx.id, body.title],
+          );
+          if (dupRes.rows.length > 0) {
+            throw conflict('An identical task proposal is already pending mentor review.');
+          }
+
+          const qRes = await db.query(
+            `insert into projexa.task_proposals(project_id, target_id, state, draft, revision, author)
+             values($1, $2, 'submitted', $3::jsonb, 2, $4)
+             returning id`,
+            [ctx.id, targetId, JSON.stringify(body), actor.id],
+          );
+          const proposalId = qRes.rows[0].id;
+          const key = targetId ?? proposalId;
+
+          await db.query(
+            `insert into projexa.task_versions(proposal_id, revision, body, actor)
+             values($1, 2, $2::jsonb, $3)`,
+            [proposalId, JSON.stringify(body), actor.id],
+          );
+
+          await recordTaskEvent(db, actor, ctx, {
+            taskId: key,
+            kind: 'TASK_SUBMITTED',
+            summary: `Task proposal submitted for mentor review · ${body.title}`,
+            extra: { proposalId },
+          });
+          await recordAuditEvent(db, {
+            actorId: actor.id,
+            actorRole: actor.role,
+            teamId: ctx.team_id,
+            action: 'TASK_PROPOSAL_SUBMITTED',
+            reason: `Submitted task proposal "${body.title}" directly for mentor review.`,
+            metadata: { projectId: ctx.id, proposalId, taskId: key },
+          });
+
+          const memRes = await db.query(
+            `select student_id from projexa.team_memberships where team_id = $1 and ended_at is null`,
+            [ctx.team_id],
+          );
+          const teammates = memRes.rows.map((r) => r.student_id).filter((id) => id !== actor.id);
+          await notifyTaskUsers(db, ctx, [ctx.mentor_id, ...teammates], {
+            eventType: 'TASK_PROPOSAL_SUBMITTED',
+            title: targetId ? 'Task update submitted for review' : 'New task proposal submitted',
+            message: `${actor.fullName} submitted "${body.title}" for mentor review.`,
+            taskId: key,
+            dedupKey: `task-prop-sub:${proposalId}:2`,
+          });
+
+          return { id: proposalId, state: 'submitted' };
+        }
+
         // 3. Mentor Direct Assignment (Mentor Assigned Task -> starts in To Do, never auto-certified completed)
         if (action === 'mentorAssign') {
           requireMentorRole('Only the assigned mentor may create a Mentor Assigned Task.');
@@ -1414,6 +1485,15 @@ export function createTaskService(pool) {
           await validateTargets(db, ctx, body, key);
 
           if (isSubmit) {
+            const dupRes = await db.query(
+              `select 1 from projexa.task_proposals
+               where project_id = $1 and id <> $2 and state = 'submitted' and lower(btrim(draft->>'title')) = lower(btrim($3))
+               limit 1`,
+              [ctx.id, q.id, body.title],
+            );
+            if (dupRes.rows.length > 0) {
+              throw conflict('An identical task proposal is already pending mentor review.');
+            }
             await db.query(
               `insert into projexa.task_versions(proposal_id, revision, body, actor)
                values($1, $2, $3::jsonb, $4)`,
@@ -1435,7 +1515,12 @@ export function createTaskService(pool) {
             extra: { proposalId: q.id },
           });
           if (isSubmit) {
-            await notifyTaskUsers(db, ctx, [ctx.mentor_id], {
+            const memRes = await db.query(
+              `select student_id from projexa.team_memberships where team_id = $1 and ended_at is null`,
+              [ctx.team_id],
+            );
+            const teammates = memRes.rows.map((r) => r.student_id).filter((id) => id !== actor.id);
+            await notifyTaskUsers(db, ctx, [ctx.mentor_id, ...teammates], {
               eventType: 'TASK_PROPOSAL_SUBMITTED',
               title: q.target_id ? 'Task update submitted for review' : 'New task proposal submitted',
               message: `${actor.fullName} submitted "${body.title}" for mentor review.`,
@@ -1656,7 +1741,11 @@ export function createTaskService(pool) {
           },
         });
 
-        const notifRecipients = [...new Set([q.author, origVersion.actor, ...owners])].filter((id) => id !== actor.id);
+        const teamMembersRes = dbDecision === 'certified'
+          ? await db.query(`select student_id from projexa.team_memberships where team_id = $1 and ended_at is null`, [ctx.team_id])
+          : { rows: [] };
+        const activeMemberIds = teamMembersRes.rows.map((r) => r.student_id);
+        const notifRecipients = [...new Set([...activeMemberIds, q.author, origVersion.actor, ...owners])].filter((id) => id !== actor.id);
         await notifyTaskUsers(db, ctx, notifRecipients, {
           eventType: eventKind,
           title: isModifyApprove
