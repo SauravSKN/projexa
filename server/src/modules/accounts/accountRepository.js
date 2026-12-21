@@ -18,7 +18,17 @@ const PROFILE_SELECT = `
     s.label as "academicSession",
     s.academic_year as "academicYear",
     coalesce(sa.semester, s.semester) as "semester",
-    sa.batch
+    sa.batch,
+    case
+      when p.must_change_password = false then 'changed'
+      when p.status <> 'active' then 'revoked'
+      when p.temporary_until is not null and p.temporary_until <= now() then 'expired'
+      when exists (
+        select 1 from projexa.temporary_credentials tc
+        where tc.profile_id = p.id and tc.expires_at > now()
+      ) then 'pending_available'
+      else 'pending_unavailable'
+    end as "tempCredentialStatus"
   from projexa.profiles p
   left join projexa.student_academics sa on sa.profile_id = p.id
   left join projexa.academic_sessions s on s.id = sa.academic_session_id
@@ -61,6 +71,36 @@ function mapStore(db) {
       );
       const res = await db.query(`${PROFILE_SELECT} where p.id = $1`, [profileId]);
       return res.rows[0];
+    },
+    async saveTempCredential(profileId, { ciphertext, iv, authTag, keyVersion, expiresAt, createdBy }) {
+      await db.query(
+        `insert into projexa.temporary_credentials(
+           profile_id, ciphertext, iv, auth_tag, key_version, expires_at, created_by
+         )
+         values($1, $2, $3, $4, $5, $6, $7)
+         on conflict (profile_id) do update set
+           ciphertext = excluded.ciphertext,
+           iv = excluded.iv,
+           auth_tag = excluded.auth_tag,
+           key_version = excluded.key_version,
+           expires_at = excluded.expires_at,
+           created_by = excluded.created_by,
+           updated_at = now()`,
+        [profileId, ciphertext, iv, authTag, keyVersion ?? 1, expiresAt, createdBy ?? null],
+      );
+    },
+    async getTempCredential(profileId) {
+      const res = await db.query(
+        `select profile_id as "profileId", ciphertext, iv, auth_tag as "authTag",
+                key_version as "keyVersion", expires_at::text as "expiresAt"
+         from projexa.temporary_credentials
+         where profile_id = $1`,
+        [profileId],
+      );
+      return res.rows[0] ?? null;
+    },
+    async deleteTempCredential(profileId) {
+      await db.query(`delete from projexa.temporary_credentials where profile_id = $1`, [profileId]);
     },
     async updateOfficialInfo(profileId, { fullName, department }) {
       await db.query(

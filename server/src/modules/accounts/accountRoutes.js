@@ -195,6 +195,7 @@ export function accountRoutes(service, access, config, pool, storage = null) {
   }));
 
   router.post('/admin/users', ...admin, limitRequests(15 * 60 * 1000, 60), asyncRoute(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const created = await service.createUser(req.user, accountInput(req.body));
     return ok(res, created, 201);
   }));
@@ -224,7 +225,18 @@ export function accountRoutes(service, access, config, pool, storage = null) {
   }));
 
   router.post('/admin/users/:id/reset-password', ...admin, limitRequests(15 * 60 * 1000, 30), asyncRoute(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const result = await service.adminResetPassword(req.user, uuidParam(req.params.id, 'User ID'));
+    return ok(res, result);
+  }));
+
+  router.post('/admin/users/:id/temp-credential/reveal', ...admin, limitRequests(15 * 60 * 1000, 20), asyncRoute(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const result = await service.revealTemporaryCredential(
+      req.user,
+      uuidParam(req.params.id, 'User ID'),
+      req.body?.adminPassword,
+    );
     return ok(res, result);
   }));
 

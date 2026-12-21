@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { createTempCredentialVault } from '../../infrastructure/tempCredentialVault.js';
 import { requireAdmin } from './authorization.js';
 import { ApiError } from './validation.js';
 
@@ -35,7 +36,7 @@ const expiredError = () => new ApiError(401, 'SESSION_EXPIRED', 'Sign in to cont
 const disabledError = () => new ApiError(403, 'ACCOUNT_DISABLED', 'This account is disabled. Contact your administrator.');
 const invalidRecoveryError = () => new ApiError(400, 'INVALID_RECOVERY', 'This link is invalid or has expired. Request a new link.');
 
-export function createAccountService(store, identity) {
+export function createAccountService(store, identity, vault = createTempCredentialVault()) {
   async function issueSession(tx, profile) {
     const token = randomBytes(32).toString('base64url');
     const deadline =
@@ -93,9 +94,10 @@ export function createAccountService(store, identity) {
       return store.transaction(async (tx) => {
         const profile = requireUsable(await tx.lockBy('id', user.id));
         await tx.passwordChanged(profile.id);
+        await tx.deleteTempCredential(profile.id);
         await tx.revokeSessions(profile.id);
         await tx.audit(profile.id, profile.id, 'PASSWORD_CHANGED');
-        return issueSession(tx, { ...profile, mustChangePassword: false, temporaryUntil: null });
+        return issueSession(tx, { ...profile, mustChangePassword: false, temporaryUntil: null, tempCredentialStatus: 'changed' });
       });
     },
 
@@ -112,6 +114,7 @@ export function createAccountService(store, identity) {
         const profile = await tx.lockBy('id', userId);
         if (!profile || profile.status !== 'active') throw invalidRecoveryError();
         await tx.passwordChanged(profile.id);
+        await tx.deleteTempCredential(profile.id);
         await tx.revokeSessions(profile.id);
         await tx.audit(profile.id, profile.id, 'PASSWORD_RESET');
       });
@@ -129,6 +132,7 @@ export function createAccountService(store, identity) {
         requestId,
       });
 
+      const encrypted = vault.isConfigured() ? vault.encryptTempCredential(id, temporaryPassword) : null;
       const created = await store.transaction(async (tx) => {
         const user = await tx.createProfile({
           id,
@@ -143,8 +147,11 @@ export function createAccountService(store, identity) {
           academicSessionId: input.academicSessionId,
           temporaryUntil,
         });
+        if (encrypted) {
+          await tx.saveTempCredential(id, { ...encrypted, expiresAt: temporaryUntil, createdBy: actor.id });
+        }
         await tx.audit(actor.id, user.id, 'ACCOUNT_CREATED', null, { role: input.role });
-        return publicProfile(user);
+        return publicProfile({ ...user, tempCredentialStatus: encrypted ? 'pending_available' : 'pending_unavailable' });
       });
 
       if (typeof identity.commitCredential === 'function') {
@@ -203,6 +210,9 @@ export function createAccountService(store, identity) {
           }
         }
         await tx.updateStatus(targetId, nextStatus);
+        if (nextStatus === 'disabled') {
+          await tx.deleteTempCredential(targetId);
+        }
         await tx.revokeSessions(targetId);
         await tx.audit(actor.id, targetId, nextStatus === 'disabled' ? 'ACCOUNT_DEACTIVATED' : 'ACCOUNT_ACTIVATED', reason);
         if (nextStatus === 'active') {
@@ -224,9 +234,15 @@ export function createAccountService(store, identity) {
       requireAdmin(actor);
       const temporaryPassword = `${randomBytes(9).toString('base64url')}Aa1!`;
       const temporaryUntil = new Date(Date.now() + TEMP_PASSWORD_TTL_MS).toISOString();
+      const encrypted = vault.isConfigured() ? vault.encryptTempCredential(targetId, temporaryPassword) : null;
       const updated = await store.transaction(async (tx) => {
         const target = await tx.lockBy('id', targetId);
         if (!target) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
+        if (encrypted) {
+          await tx.saveTempCredential(targetId, { ...encrypted, expiresAt: temporaryUntil, createdBy: actor.id });
+        } else {
+          await tx.deleteTempCredential(targetId);
+        }
         const refreshed = await tx.resetTemporaryPassword(targetId, temporaryUntil);
         await tx.revokeSessions(targetId);
         await tx.audit(actor.id, targetId, 'ADMIN_PASSWORD_RESET', 'Administrative temporary password issued');
@@ -234,6 +250,47 @@ export function createAccountService(store, identity) {
         return publicProfile(refreshed);
       });
       return { user: updated, temporaryPassword, temporaryUntil };
+    },
+
+    async revealTemporaryCredential(actor, targetId, adminPassword) {
+      requireAdmin(actor);
+      if (typeof adminPassword !== 'string' || !adminPassword) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'Enter your administrator password to reveal this temporary credential.');
+      }
+      const verifiedId = await identity.login(actor.email, adminPassword);
+      if (!verifiedId || verifiedId !== actor.id) {
+        throw new ApiError(403, 'REAUTH_FAILED', 'Administrator password verification failed.');
+      }
+      return store.transaction(async (tx) => {
+        const target = await tx.lockBy('id', targetId);
+        if (!target) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
+        if (!target.mustChangePassword) {
+          await tx.deleteTempCredential(targetId);
+          throw new ApiError(409, 'PASSWORD_ALREADY_CHANGED', 'This user has already changed their password. Permanent passwords cannot be retrieved.');
+        }
+        if (target.status !== 'active') {
+          await tx.deleteTempCredential(targetId);
+          throw new ApiError(409, 'CREDENTIAL_REVOKED', 'Temporary credential was revoked because the account is disabled.');
+        }
+        if (hasExpired(target)) {
+          await tx.deleteTempCredential(targetId);
+          throw new ApiError(409, 'CREDENTIAL_EXPIRED', 'This temporary password has expired. Issue a new temporary password via Reset Password.');
+        }
+        const stored = await tx.getTempCredential(targetId);
+        if (!stored || new Date(stored.expiresAt).getTime() <= Date.now()) {
+          await tx.deleteTempCredential(targetId);
+          throw new ApiError(409, 'TEMP_CREDENTIAL_UNAVAILABLE', 'No retrievable temporary credential exists for this account. Use Reset Password to issue a new one.');
+        }
+        const temporaryPassword = vault.decryptTempCredential(targetId, stored);
+        await tx.audit(actor.id, targetId, 'ADMIN_TEMP_CREDENTIAL_REVEALED', 'Admin revealed short-lived temporary credential', {
+          role: target.role,
+        });
+        return {
+          temporaryPassword,
+          temporaryUntil: target.temporaryUntil,
+          status: 'pending_available',
+        };
+      });
     },
 
     async updateOfficialUser(actor, targetId, { fullName, department }) {

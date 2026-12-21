@@ -59,6 +59,16 @@ export function AdminAccountsPage() {
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [reauthOpen, setReauthOpen] = useState(false);
+  const [reauthPassword, setReauthPassword] = useState('');
+  const [revealedCred, setRevealedCred] = useState<{ temporaryPassword: string; temporaryUntil: string | null } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      setRevealedCred(null);
+      setReauthPassword('');
+    };
+  }, []);
 
   // Create form state
   const [newRole, setNewRole] = useState<'student' | 'mentor'>('student');
@@ -128,6 +138,9 @@ export function AdminAccountsPage() {
     setModal(next);
     setFormError('');
     setCopied(false);
+    setReauthOpen(false);
+    setReauthPassword('');
+    setRevealedCred(null);
     if (next?.type === 'create') {
       setNewRole('student');
     }
@@ -636,6 +649,119 @@ export function AdminAccountsPage() {
                 </div>
               )}
             </div>
+
+            {modal.user.id !== current.user?.id && (
+              <div className="space-y-2 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-subtle)]/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--text-ink)]">Password &amp; Temporary Credential</span>
+                  {!modal.user.mustChangePassword || modal.user.tempCredentialStatus === 'changed' ? (
+                    <Badge tone="success">Password changed</Badge>
+                  ) : modal.user.tempCredentialStatus === 'revoked' ? (
+                    <Badge tone="danger">Revoked (disabled)</Badge>
+                  ) : modal.user.tempCredentialStatus === 'expired' ? (
+                    <Badge tone="danger">Temporary password expired</Badge>
+                  ) : (
+                    <Badge tone="accent">Password change pending</Badge>
+                  )}
+                </div>
+
+                {modal.user.mustChangePassword && modal.user.tempCredentialStatus === 'pending_available' && (
+                  <div className="space-y-2">
+                    {revealedCred ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1">
+                            <PasswordInput readOnly value={revealedCred.temporaryPassword} aria-label="Revealed temporary password" />
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void copyText(revealedCred.temporaryPassword)}
+                          >
+                            <Copy size={14} aria-hidden />
+                            {copied ? 'Copied' : 'Copy'}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setRevealedCred(null)}
+                          >
+                            Hide
+                          </Button>
+                        </div>
+                        {revealedCred.temporaryUntil && (
+                          <p className="text-xs text-[var(--text-muted)]">
+                            Available until {new Date(revealedCred.temporaryUntil).toLocaleString()}.
+                          </p>
+                        )}
+                      </div>
+                    ) : reauthOpen ? (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          setBusy(true);
+                          setFormError('');
+                          try {
+                            const res = await api.adminRevealTempCredential(modal.user.id, reauthPassword);
+                            setRevealedCred({ temporaryPassword: res.temporaryPassword, temporaryUntil: res.temporaryUntil });
+                            setReauthPassword('');
+                            setReauthOpen(false);
+                          } catch (err) {
+                            setFormError(messageFor(err));
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="space-y-2"
+                      >
+                        <Field label="Confirm your Admin password to reveal" htmlFor="reveal-admin-pwd" required>
+                          <PasswordInput
+                            id="reveal-admin-pwd"
+                            required
+                            value={reauthPassword}
+                            onChange={(e) => setReauthPassword(e.target.value)}
+                            placeholder="Enter administrator password"
+                          />
+                        </Field>
+                        <div className="flex justify-end gap-2">
+                          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setReauthOpen(false); setReauthPassword(''); }}>
+                            Cancel
+                          </Button>
+                          <Button type="submit" size="sm" disabled={busy}>
+                            {busy ? 'Verifying...' : 'Verify & Reveal'}
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-xs tracking-widest text-[var(--text-muted)]">••••••••••••</span>
+                        <Button type="button" size="sm" variant="secondary" onClick={() => { setFormError(''); setReauthOpen(true); }}>
+                          Reveal temporary password
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {modal.user.mustChangePassword && modal.user.tempCredentialStatus === 'pending_unavailable' && (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Legacy hashed temporary password cannot be recovered. Use Reset password to issue a new retrievable temporary password.
+                  </p>
+                )}
+                {modal.user.mustChangePassword && modal.user.tempCredentialStatus === 'expired' && (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    This temporary password has expired. Issue a new temporary password via Reset password.
+                  </p>
+                )}
+                {(!modal.user.mustChangePassword || modal.user.tempCredentialStatus === 'changed') && (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    User has set a personal password. Permanent passwords are never retrievable.
+                  </p>
+                )}
+              </div>
+            )}
             {modal.user.id !== current.user?.id && (
               <div className="flex flex-wrap justify-end gap-2">
                 {modal.user.role === 'student' ? (

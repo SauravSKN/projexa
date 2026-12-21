@@ -17,6 +17,7 @@ export interface Profile {
   role: Role;
   status: AccountStatus;
   mustChangePassword: boolean;
+  tempCredentialStatus?: 'changed' | 'pending_available' | 'pending_unavailable' | 'expired' | 'revoked';
   createdAt: string;
   enrollment: string | null;
   rollNumber: string | null;
