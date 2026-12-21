@@ -221,16 +221,7 @@ function TaskProjectsIndex({ role }: { role: Role }) {
   );
 }
 
-type WorkspaceTab =
-  | 'mytodo'
-  | 'kanban'
-  | 'proposals'
-  | 'completions'
-  | 'personal_evidence'
-  | 'team_evidence'
-  | 'evidence_reviews'
-  | 'private'
-  | 'history';
+type WorkspaceTab = 'mytodo' | 'kanban' | 'proposals' | 'evidence' | 'reviews';
 
 function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -244,21 +235,24 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
   const isMentor = role === 'mentor';
   const isAdmin = role === 'admin';
 
+  const [evidenceScope, setEvidenceScope] = useState<'personal' | 'team'>(() =>
+    searchParams.get('tab') === 'team_evidence' || !isStudent ? 'team' : 'personal',
+  );
+  const [reviewSubTab, setReviewSubTab] = useState<'completions' | 'evidence'>(() =>
+    searchParams.get('tab') === 'evidence_reviews' ? 'evidence' : 'completions',
+  );
+  const [privateExpanded, setPrivateExpanded] = useState(() => searchParams.get('tab') === 'private');
+
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => {
     const qTab = searchParams.get('tab');
-    if (qTab === 'evidence') return isMentor ? 'evidence_reviews' : isStudent ? 'personal_evidence' : 'team_evidence';
-    if (
-      qTab === 'proposals' ||
-      qTab === 'completions' ||
-      qTab === 'kanban' ||
-      qTab === 'private' ||
-      qTab === 'history' ||
-      qTab === 'personal_evidence' ||
-      qTab === 'team_evidence' ||
-      qTab === 'evidence_reviews'
-    ) {
-      return qTab;
+    if (qTab === 'evidence' || qTab === 'personal_evidence' || qTab === 'team_evidence') {
+      return isMentor ? 'reviews' : 'evidence';
     }
+    if (qTab === 'evidence_reviews' || qTab === 'completions' || qTab === 'reviews') {
+      return isMentor ? 'reviews' : 'mytodo';
+    }
+    if (qTab === 'private') return isStudent ? 'mytodo' : 'kanban';
+    if (qTab === 'proposals' || qTab === 'kanban') return qTab;
     return isStudent ? 'mytodo' : isMentor ? 'proposals' : 'kanban';
   });
   const [displayMode, setDisplayMode] = useState<'board' | 'list'>('board');
@@ -269,7 +263,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
   const [priorityFilter, setPriorityFilter] = useState('');
   const [ownerFilter, setOwnerFilter] = useState('');
   const [stageFilter, setStageFilter] = useState('');
-  const [proposalFilter, setProposalFilter] = useState('');
+  const [proposalFilter, setProposalFilter] = useState(() => (role === 'mentor' ? 'submitted' : ''));
 
   // Selected task detail modal
   const [selectedTaskId, setSelectedTaskId] = useState<string>(() => searchParams.get('item') ?? '');
@@ -521,15 +515,6 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
     return isMentor;
   };
 
-  const allowedNextStages = (t: OfficialTask): TaskStage[] => {
-    if (!canMoveTask(t)) return [];
-    return STAGES.filter((s) => {
-      if (Math.abs(STAGES.indexOf(s) - STAGES.indexOf(t.state as TaskStage)) !== 1) return false;
-      if (isStudent && s === 'completed') return false;
-      return true;
-    });
-  };
-
   const openCompletionModal = (t: OfficialTask) => {
     setCompletionModalTask(t);
     setCompletionSummary(t.completion_summary ?? '');
@@ -660,38 +645,20 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         <div role="tablist" aria-label="Task workspace sections" className="flex flex-wrap gap-2">
           {isStudent && (
             <TabButton active={activeTab === 'mytodo'} onClick={() => setActiveTab('mytodo')}>
-              My To-Do ({myAssignedTasks.filter((t) => t.state !== 'completed').length})
+              My Tasks ({myAssignedTasks.filter((t) => t.state !== 'completed').length})
             </TabButton>
           )}
           {isMentor && (
-            <>
-              <TabButton active={activeTab === 'proposals'} onClick={() => setActiveTab('proposals')}>
-                Task Requests ({pendingProposals.length})
-              </TabButton>
-              <TabButton active={activeTab === 'evidence_reviews'} onClick={() => setActiveTab('evidence_reviews')}>
-                Evidence Reviews
-              </TabButton>
-              <TabButton active={activeTab === 'completions'} onClick={() => setActiveTab('completions')}>
-                Completion Reviews ({pendingCompletions.length})
-              </TabButton>
-            </>
+            <TabButton active={activeTab === 'proposals'} onClick={() => setActiveTab('proposals')}>
+              Task Requests ({pendingProposals.length})
+            </TabButton>
           )}
           <TabButton active={activeTab === 'kanban'} onClick={() => setActiveTab('kanban')}>
-            Team Kanban ({workspace.tasks.filter((t) => t.state !== 'cancelled').length})
+            Team Tasks ({workspace.tasks.filter((t) => t.state !== 'cancelled').length})
           </TabButton>
-          {isStudent && (
-            <>
-              <TabButton active={activeTab === 'personal_evidence'} onClick={() => setActiveTab('personal_evidence')}>
-                Personal Evidence
-              </TabButton>
-              <TabButton active={activeTab === 'team_evidence'} onClick={() => setActiveTab('team_evidence')}>
-                Team Deliverables
-              </TabButton>
-            </>
-          )}
-          {isAdmin && (
-            <TabButton active={activeTab === 'team_evidence'} onClick={() => setActiveTab('team_evidence')}>
-              Team Deliverables
+          {isMentor && (
+            <TabButton active={activeTab === 'reviews'} onClick={() => setActiveTab('reviews')}>
+              Work Reviews ({pendingCompletions.length})
             </TabButton>
           )}
           {!isMentor && (
@@ -699,14 +666,11 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
               Task Proposals ({workspace.proposals.length})
             </TabButton>
           )}
-          {isStudent && (
-            <TabButton active={activeTab === 'private'} onClick={() => setActiveTab('private')}>
-              Private Checklist ({workspace.todos.length})
+          {!isMentor && (
+            <TabButton active={activeTab === 'evidence'} onClick={() => setActiveTab('evidence')}>
+              Evidence
             </TabButton>
           )}
-          <TabButton active={activeTab === 'history'} onClick={() => setActiveTab('history')}>
-            Task History
-          </TabButton>
         </div>
 
         {activeTab === 'kanban' && (
@@ -814,19 +778,139 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
               );
             })
           )}
+
+          {/* Secondary Expandable Private Checklist */}
+          <details
+            open={privateExpanded}
+            onToggle={(e) => setPrivateExpanded((e.currentTarget as HTMLDetailsElement).open)}
+            className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-4"
+          >
+            <summary className="flex cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-[var(--text-ink)]">
+              <span className="inline-flex items-center gap-2">
+                <Lock className="h-4 w-4 text-[var(--text-muted)]" />
+                Private Checklist ({workspace.todos.length})
+              </span>
+              <span className="text-xs font-normal text-[var(--text-muted)]">Personal notes · never scored</span>
+            </summary>
+            <div className="mt-3 space-y-3 border-t border-[var(--border-warm)] pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-[var(--text-muted)]">
+                  Personal notes visible only to you. Convert a note to a team task proposal anytime.
+                </p>
+                <Button size="sm" variant="secondary" onClick={() => openTodoEditor()}>
+                  <Plus className="h-4 w-4" /> Add Private Note
+                </Button>
+              </div>
+              {workspace.todos.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">No private checklist notes yet.</p>
+              ) : (
+                workspace.todos.map((todo) => (
+                  <Card key={todo.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                    <label className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={todo.completed}
+                        onChange={() =>
+                          void runAction(
+                            {
+                              action: 'todoSave',
+                              id: todo.id,
+                              revision: todo.revision,
+                              completed: !todo.completed,
+                              body: {
+                                title: todo.title,
+                                description: todo.description,
+                                due: todo.due_date ?? '',
+                                priority: todo.priority,
+                              },
+                            },
+                            'Private checklist updated.',
+                            false,
+                          )
+                        }
+                        className="mt-1"
+                      />
+                      <div>
+                        <div className={`text-sm font-semibold ${todo.completed ? 'line-through text-[var(--muted)]' : 'text-[var(--ink)]'}`}>
+                          {todo.title}
+                        </div>
+                        <div className="text-xs text-[var(--muted)]">
+                          {todo.due_date ? `${todo.due_date} · ` : ''}{todo.priority}
+                        </div>
+                      </div>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => openTodoEditor(todo)}>
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          void runAction(
+                            { action: 'convert', id: todo.id, revision: todo.revision },
+                            'Converted to task proposal draft in Task Proposals.',
+                            false,
+                          )
+                        }
+                      >
+                        Convert to Proposal
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          void runAction(
+                            { action: 'todoDelete', id: todo.id, revision: todo.revision },
+                            'Private item removed.',
+                            false,
+                          )
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </Card>
+                ))
+              )}
+            </div>
+          </details>
         </div>
       )}
 
-      {/* TAB 2 (Mentor): COMPLETION REVIEWS QUEUE */}
-      {activeTab === 'completions' && isMentor && (
-        <div className="space-y-3">
-          {pendingCompletions.length === 0 ? (
-            <EmptyState
-              title="No tasks awaiting completion review"
-              description="When students submit completed work to In Review, those tasks appear here for completion certification."
+      {/* TAB 3 (Mentor): WORK REVIEWS (Completion Reviews & Evidence Reviews) */}
+      {activeTab === 'reviews' && isMentor && (
+        <div className="space-y-4">
+          <div role="tablist" aria-label="Work review categories" className="flex flex-wrap gap-2">
+            <TabButton active={reviewSubTab === 'completions'} onClick={() => setReviewSubTab('completions')}>
+              Completion Reviews ({pendingCompletions.length})
+            </TabButton>
+            <TabButton active={reviewSubTab === 'evidence'} onClick={() => setReviewSubTab('evidence')}>
+              Evidence Reviews
+            </TabButton>
+          </div>
+
+          {reviewSubTab === 'evidence' ? (
+            <EvidenceLibraryView
+              projectId={projectId}
+              role={role}
+              scope="queue"
+              tasks={workspace.tasks}
+              members={workspace.members}
+              onSelectTask={(tId) => {
+                setSelectedTaskId(tId);
+                setDetailTab('evidence');
+              }}
             />
           ) : (
-            pendingCompletions.map((t) => {
+            <div className="space-y-3">
+              {pendingCompletions.length === 0 ? (
+                <EmptyState
+                  title="No tasks awaiting completion review"
+                  description="When students submit completed work to In Review, those tasks appear here for completion certification."
+                />
+              ) : (
+                pendingCompletions.map((t) => {
               const doneSubs = t.subtasks.filter((s) => s.completed).length;
               return (
                 <Card key={t.id} className="space-y-3 p-4">
@@ -881,6 +965,8 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                 </Card>
               );
             })
+          )}
+            </div>
           )}
         </div>
       )}
@@ -1126,134 +1212,30 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         </div>
       )}
 
-      {/* TAB 5 (Student): PRIVATE CHECKLIST (personal_todos) */}
-      {activeTab === 'private' && isStudent && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Notice tone="info">
-              <span className="inline-flex items-center gap-1.5">
-                <Lock className="h-4 w-4" /> Private checklist items are personal notes only. They are not official tasks and do not affect academic progress.
-              </span>
-            </Notice>
-            <Button size="sm" variant="secondary" onClick={() => openTodoEditor()}>
-              <Plus className="h-4 w-4" /> Add Private Note
-            </Button>
-          </div>
-          {workspace.todos.length === 0 ? (
-            <EmptyState
-              title="Your private checklist is empty"
-              description="Keep optional private notes here or convert one into a shared team task proposal."
-            />
-          ) : (
-            workspace.todos.map((todo) => (
-              <Card key={todo.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <label className="flex items-start gap-3">
-                  <input
-                    type="checkbox"
-                    checked={todo.completed}
-                    onChange={() =>
-                      void runAction(
-                        {
-                          action: 'todoSave',
-                          id: todo.id,
-                          revision: todo.revision,
-                          completed: !todo.completed,
-                          body: {
-                            title: todo.title,
-                            description: todo.description,
-                            due: todo.due_date ?? '',
-                            priority: todo.priority,
-                          },
-                        },
-                        'Private checklist updated.',
-                        false,
-                      )
-                    }
-                    className="mt-1"
-                  />
-                  <div>
-                    <div className={`font-semibold ${todo.completed ? 'line-through text-[var(--muted)]' : 'text-[var(--ink)]'}`}>
-                      {todo.title}
-                    </div>
-                    <div className="text-xs text-[var(--muted)]">
-                      {todo.due_date ? `${todo.due_date} · ` : ''}{todo.priority}
-                    </div>
-                  </div>
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm" variant="secondary" onClick={() => openTodoEditor(todo)}>
-                    Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      void runAction(
-                        { action: 'convert', id: todo.id, revision: todo.revision },
-                        'Converted to task proposal draft in Task Proposals.',
-                        false,
-                      )
-                    }
-                  >
-                    Convert to Proposal
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      void runAction(
-                        { action: 'todoDelete', id: todo.id, revision: todo.revision },
-                        'Private item removed.',
-                        false,
-                      )
-                    }
-                  >
-                    Remove
-                  </Button>
-                </div>
-              </Card>
-            ))
+      {/* TAB 4: UNIFIED EVIDENCE (Personal & Team Deliverables) */}
+      {activeTab === 'evidence' && !isMentor && (
+        <div className="space-y-4">
+          {isStudent && (
+            <div role="tablist" aria-label="Evidence scope" className="flex flex-wrap gap-2">
+              <TabButton active={evidenceScope === 'personal'} onClick={() => setEvidenceScope('personal')}>
+                Personal Evidence
+              </TabButton>
+              <TabButton active={evidenceScope === 'team'} onClick={() => setEvidenceScope('team')}>
+                Team Deliverables
+              </TabButton>
+            </div>
           )}
-        </div>
-      )}
-
-      {/* TAB 6: EVIDENCE LIBRARIES & REVIEW QUEUE */}
-      {(activeTab === 'personal_evidence' || activeTab === 'team_evidence' || activeTab === 'evidence_reviews') && (
-        <EvidenceLibraryView
-          projectId={projectId}
-          role={role}
-          scope={
-            activeTab === 'personal_evidence'
-              ? 'personal'
-              : activeTab === 'evidence_reviews'
-                ? 'queue'
-                : 'team'
-          }
-          tasks={workspace.tasks}
-          members={workspace.members}
-          onSelectTask={(tId) => {
-            setSelectedTaskId(tId);
-            setDetailTab('evidence');
-          }}
-        />
-      )}
-
-      {/* TAB 7: TASK HISTORY */}
-      {activeTab === 'history' && (
-        <div className="space-y-2">
-          {workspace.history.length === 0 ? (
-            <EmptyState title="No task activity recorded yet" description="Proposals, approvals, stage moves, and certifications will appear here." />
-          ) : (
-            workspace.history.map((h, idx) => (
-              <Card key={idx} className="p-3 text-xs">
-                <div className="font-semibold text-[var(--ink)]">{h.summary}</div>
-                {h.reason && <div className="mt-0.5 text-[var(--muted)]">Reason: {h.reason}</div>}
-                <div className="mt-1 text-[var(--muted)]">
-                  {h.actor} · {formatDateTime(h.created_at)}
-                </div>
-              </Card>
-            ))
-          )}
+          <EvidenceLibraryView
+            projectId={projectId}
+            role={role}
+            scope={isStudent ? evidenceScope : 'team'}
+            tasks={workspace.tasks}
+            members={workspace.members}
+            onSelectTask={(tId) => {
+              setSelectedTaskId(tId);
+              setDetailTab('evidence');
+            }}
+          />
         </div>
       )}
 
@@ -1301,6 +1283,31 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
 
             {detailTab === 'info' && (
               <div className="space-y-4 text-sm">
+                {/* Compact Lifecycle Indicator */}
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-subtle)]/50 px-3 py-2 text-xs">
+                  {STAGES.map((stage, idx) => {
+                    const currentIdx = STAGES.indexOf(selectedTask.state as TaskStage);
+                    const active = selectedTask.state === stage;
+                    const done = currentIdx > idx;
+                    return (
+                      <div key={stage} className="flex items-center gap-1.5">
+                        <span
+                          className={`rounded-md px-2 py-0.5 font-medium ${
+                            active
+                              ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
+                              : done
+                                ? 'bg-[var(--bg-mint)] text-[#1D5B36]'
+                                : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {STAGE_LABEL[stage]}
+                        </span>
+                        {idx < STAGES.length - 1 && <span className="text-[var(--text-muted)]">→</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={STAGE_TONE[selectedTask.state]}>{STAGE_LABEL[selectedTask.state]}</Badge>
                   <Badge tone="neutral">
@@ -1334,20 +1341,45 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                   </Notice>
                 )}
 
-                {allowedNextStages(selectedTask).length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--surface-muted)] p-3">
-                    <span className="text-xs font-semibold text-[var(--muted)]">Execution Actions:</span>
-                    {allowedNextStages(selectedTask).map((s) => (
-                      <Button
-                        key={s}
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => requestMoveTask(selectedTask, s)}
-                      >
-                        {isStudent && s === 'in_review' ? 'Submit Work' : `Move to ${STAGE_LABEL[s]}`}
-                      </Button>
-                    ))}
+                {/* Role-Based Next Actions */}
+                {isStudent && selectedTask.taskOwners.some((o) => o.id === workspace.actor) && selectedTask.state !== 'cancelled' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg-subtle)] p-3">
+                    <span className="text-xs font-medium text-[var(--text-ink)]">
+                      {selectedTask.state === 'todo'
+                        ? 'Ready to begin this task?'
+                        : selectedTask.state === 'in_progress'
+                          ? selectedTask.completion_feedback
+                            ? 'Address mentor feedback and resubmit work.'
+                            : 'Upload evidence and submit completed work for mentor review.'
+                          : selectedTask.state === 'in_review'
+                            ? 'Awaiting mentor completion certification.'
+                            : 'Completed and certified by mentor.'}
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {selectedTask.state === 'todo' && (
+                        <Button
+                          size="sm"
+                          disabled={busy || selectedTask.blocked.length > 0}
+                          onClick={() => requestMoveTask(selectedTask, 'in_progress')}
+                        >
+                          Start Task
+                        </Button>
+                      )}
+                      {selectedTask.state === 'in_progress' && (
+                        <>
+                          <Button size="sm" variant="secondary" onClick={() => setDetailTab('evidence')}>
+                            Add Evidence
+                          </Button>
+                          <Button
+                            size="sm"
+                            disabled={busy || selectedTask.blocked.length > 0}
+                            onClick={() => openCompletionModal(selectedTask)}
+                          >
+                            {selectedTask.completion_feedback ? 'Resubmit Work' : 'Submit Work'}
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -1367,14 +1399,14 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                         setModalError('');
                       }}
                     >
-                      <ClipboardCheck className="h-4 w-4" /> Review Completion
+                      <ClipboardCheck className="h-4 w-4" /> Review Work
                     </Button>
                   </div>
                 )}
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[var(--border)] p-3">
-                    <div className="text-xs font-semibold text-[var(--muted)]">Assigned Ownership</div>
+                    <div className="text-xs font-semibold text-[var(--muted)]">Assigned Members &amp; Points</div>
                     <ul className="mt-1 space-y-1">
                       {selectedTask.taskOwners.map((o) => (
                         <li key={o.id} className="flex justify-between text-xs">
@@ -1387,27 +1419,44 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                     </ul>
                   </div>
                   <div className="rounded-xl border border-[var(--border)] p-3">
-                    <div className="text-xs font-semibold text-[var(--muted)]">Prerequisites</div>
-                    <div className="mt-1 text-xs">
-                      {selectedTask.body.dependencies.length === 0
-                        ? 'None'
-                        : selectedTask.body.dependencies
-                            .map((depId) => workspace.tasks.find((x) => x.id === depId)?.body.title ?? depId)
-                            .join(', ')}
+                    <div className="text-xs font-semibold text-[var(--muted)]">Short Description</div>
+                    <div className="mt-1 whitespace-pre-wrap text-xs text-[var(--ink)]">
+                      {selectedTask.body.description || '—'}
                     </div>
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  {ACADEMIC_FIELD_LABELS.map(([key, label]) => (
-                    <div key={key} className="rounded-xl border border-[var(--border)] p-3">
-                      <div className="text-xs font-semibold text-[var(--muted)]">{label}</div>
-                      <div className="mt-0.5 whitespace-pre-wrap text-sm text-[var(--ink)]">
-                        {String(selectedTask.body[key] || 'Not specified')}
+                {(() => {
+                  const extraFields = ACADEMIC_FIELD_LABELS.filter(
+                    ([k]) => k !== 'description' && Boolean(String(selectedTask.body[k] || '').trim()),
+                  );
+                  if (extraFields.length === 0 && selectedTask.body.dependencies.length === 0) return null;
+                  return (
+                    <details className="rounded-xl border border-[var(--border)] p-3 text-xs">
+                      <summary className="cursor-pointer font-semibold text-[var(--muted)]">Additional Details</summary>
+                      <div className="mt-2 space-y-2">
+                        {selectedTask.body.dependencies.length > 0 && (
+                          <div>
+                            <span className="font-semibold text-[var(--muted)]">Prerequisites: </span>
+                            <span>
+                              {selectedTask.body.dependencies
+                                .map((depId) => workspace.tasks.find((x) => x.id === depId)?.body.title ?? depId)
+                                .join(', ')}
+                            </span>
+                          </div>
+                        )}
+                        {extraFields.map(([key, label]) => (
+                          <div key={key}>
+                            <div className="font-semibold text-[var(--muted)]">{label}</div>
+                            <div className="mt-0.5 whitespace-pre-wrap text-[var(--ink)]">
+                              {String(selectedTask.body[key])}
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    </details>
+                  );
+                })()}
 
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] pt-3">
                   {isStudent && selectedTask.state !== 'cancelled' && (
@@ -2071,16 +2120,18 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                     )}
                     <div className="grid gap-2 sm:grid-cols-2">
                       {workspace.members.map((m) => {
-                        const val = editorBody.owners.find((o) => o.id === m.id)?.share ?? 0;
-                        return (
-                          <label key={m.id} className="flex items-center justify-between gap-2 text-xs">
-                            <span>{m.name}</span>
+                      const val = editorBody.owners.find((o) => o.id === m.id)?.share ?? 0;
+                      const calcPts = ((Number(editorBody.points) || 0) * val) / 100;
+                      return (
+                        <label key={m.id} className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-warm)] px-2.5 py-1.5 text-xs">
+                          <span className="truncate font-medium text-[var(--text-ink)]">{m.name}</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <Input
                               type="number"
                               min={0}
                               max={100}
                               value={val}
-                              className="w-20"
+                              className="w-16 text-right"
                               onChange={(e) => {
                                 const nextVal = Math.max(0, Math.min(100, Number(e.target.value) || 0));
                                 setEditorBody((prev) => ({
@@ -2092,8 +2143,12 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                                 }));
                               }}
                             />
-                          </label>
-                        );
+                            <span className="w-16 text-right tabular-nums text-[var(--text-muted)]">
+                              % · {Number.isInteger(calcPts) ? calcPts : calcPts.toFixed(1)} pts
+                            </span>
+                          </div>
+                        </label>
+                      );
                       })}
                     </div>
                   </div>
@@ -2120,18 +2175,32 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
             )}
 
             {editorMode === 'create' && isStudent && (
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border-warm)] pt-3">
                 <Button
+                  variant="secondary"
                   disabled={busy}
                   onClick={() => {
                     if (!validateEditor({})) return;
                     void runAction(
                       { action: 'create', body: editorBody },
-                      'Task proposal draft created. Submit it when ready for mentor review.',
+                      'Task proposal draft saved.',
                     );
                   }}
                 >
-                  Save Proposal Draft
+                  Save Draft
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    if (!validateEditor({ requireDescription: true })) return;
+                    setActiveTab('proposals');
+                    void runAction(
+                      { action: 'createAndSubmit', body: editorBody },
+                      'Task proposal submitted for mentor review.',
+                    );
+                  }}
+                >
+                  Submit to Mentor
                 </Button>
               </div>
             )}
@@ -2207,115 +2276,119 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                   </div>
                 )}
 
-                {isMentor && selectedProposal.state === 'submitted' && (
-                  <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
-                    <Field
-                      label="Mentor Remarks (required for Modify & Approve, Request Changes, and Deny)"
-                      error={fieldErrors.reviewReason}
-                    >
-                      <Textarea
-                        rows={2}
-                        value={reviewReason}
-                        invalid={Boolean(fieldErrors.reviewReason)}
-                        onChange={(e) => {
-                          setReviewReason(e.target.value);
-                          if (fieldErrors.reviewReason && e.target.value.trim().length >= 3) {
-                            setFieldErrors((prev) => ({ ...prev, reviewReason: '' }));
-                          }
-                        }}
-                      />
-                    </Field>
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <Button
-                        variant="danger"
-                        disabled={busy}
-                        onClick={() => {
-                          if (!validateEditor({ requireReviewReason: true })) return;
-                          void runAction(
-                            {
-                              action: 'review',
-                              id: selectedProposal.id,
-                              revision: selectedProposal.revision,
-                              versionId: latestVersionFor(selectedProposal.id, selectedProposal.revision)?.id,
-                              decision: 'rejected',
-                              reason: reviewReason,
-                            },
-                            'Task proposal denied.',
-                          );
-                        }}
+                {isMentor && selectedProposal.state === 'submitted' && (() => {
+                  const origOwners = [...selectedProposal.draft.owners.map((o) => o.id)].sort().join(',');
+                  const nextOwners = [...editorBody.owners.filter((o) => o.share > 0).map((o) => o.id)].sort().join(',');
+                  const hasContentChanges =
+                    editorBody.title.trim() !== (selectedProposal.draft.title ?? '').trim() ||
+                    editorBody.description.trim() !== (selectedProposal.draft.description ?? '').trim() ||
+                    origOwners !== nextOwners;
+                  return (
+                    <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3">
+                      <p className="text-xs text-[var(--text-muted)]">
+                        Proposed by <strong className="text-[var(--text-ink)]">{selectedProposal.author_name}</strong>
+                      </p>
+                      <Field
+                        label={
+                          hasContentChanges
+                            ? 'Mentor Remarks (required when modifying proposal details)'
+                            : 'Mentor Remarks (required for Request Changes or Deny)'
+                        }
+                        error={fieldErrors.reviewReason}
                       >
-                        Deny
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => {
-                          if (!validateEditor({ requireReviewReason: true })) return;
-                          void runAction(
-                            {
-                              action: 'review',
-                              id: selectedProposal.id,
-                              revision: selectedProposal.revision,
-                              versionId: latestVersionFor(selectedProposal.id, selectedProposal.revision)?.id,
-                              decision: 'corrections',
-                              reason: reviewReason,
-                            },
-                            'Changes requested from student.',
-                          );
-                        }}
-                      >
-                        Request Changes
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => {
-                          if (!validateEditor({ requireMentorScoring: true, requireReviewReason: true })) return;
-                          const subtasks = mentorSubtasksText
-                            .split('\n')
-                            .map((s) => s.trim())
-                            .filter(Boolean);
-                          void runAction(
-                            {
-                              action: 'review',
-                              id: selectedProposal.id,
-                              revision: selectedProposal.revision,
-                              versionId: latestVersionFor(selectedProposal.id, selectedProposal.revision)?.id,
-                              decision: 'modify_approve',
-                              reason: reviewReason,
-                              body: editorBody,
-                              ...(subtasks.length > 0 ? { subtasks } : {}),
-                            },
-                            'Task proposal modified and approved.',
-                          );
-                        }}
-                      >
-                        Modify &amp; Approve
-                      </Button>
-                      <Button
-                        disabled={busy}
-                        onClick={() => {
-                          if (!validateEditor({ requireMentorScoring: true })) return;
-                          void runAction(
-                            {
-                              action: 'review',
-                              id: selectedProposal.id,
-                              revision: selectedProposal.revision,
-                              versionId: latestVersionFor(selectedProposal.id, selectedProposal.revision)?.id,
-                              decision: 'approve',
-                              reason: reviewReason,
-                              points: editorBody.points,
-                              owners: editorBody.owners,
-                            },
-                            'Task approved and added to My To-Do and Team Kanban.',
-                          );
-                        }}
-                      >
-                        Approve
-                      </Button>
+                        <Textarea
+                          rows={2}
+                          value={reviewReason}
+                          invalid={Boolean(fieldErrors.reviewReason)}
+                          onChange={(e) => {
+                            setReviewReason(e.target.value);
+                            if (fieldErrors.reviewReason && e.target.value.trim().length >= 3) {
+                              setFieldErrors((prev) => ({ ...prev, reviewReason: '' }));
+                            }
+                          }}
+                        />
+                      </Field>
+                      <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border-warm)] pt-2">
+                        <Button
+                          variant="danger"
+                          disabled={busy}
+                          onClick={() => {
+                            if (!validateEditor({ requireReviewReason: true })) return;
+                            void runAction(
+                              {
+                                action: 'review',
+                                id: selectedProposal.id,
+                                revision: selectedProposal.revision,
+                                versionId: latestVersionFor(selectedProposal.id, selectedProposal.revision)?.id,
+                                decision: 'rejected',
+                                reason: reviewReason,
+                              },
+                              'Task proposal denied.',
+                            );
+                          }}
+                        >
+                          Deny
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => {
+                            if (!validateEditor({ requireReviewReason: true })) return;
+                            void runAction(
+                              {
+                                action: 'review',
+                                id: selectedProposal.id,
+                                revision: selectedProposal.revision,
+                                versionId: latestVersionFor(selectedProposal.id, selectedProposal.revision)?.id,
+                                decision: 'corrections',
+                                reason: reviewReason,
+                              },
+                              'Changes requested from student.',
+                            );
+                          }}
+                        >
+                          Request Changes
+                        </Button>
+                        <Button
+                          disabled={busy}
+                          onClick={() => {
+                            if (!validateEditor({ requireMentorScoring: true, requireReviewReason: hasContentChanges })) return;
+                            const subtasks = mentorSubtasksText
+                              .split('\n')
+                              .map((s) => s.trim())
+                              .filter(Boolean);
+                            void runAction(
+                              hasContentChanges
+                                ? {
+                                    action: 'review',
+                                    id: selectedProposal.id,
+                                    revision: selectedProposal.revision,
+                                    versionId: latestVersionFor(selectedProposal.id, selectedProposal.revision)?.id,
+                                    decision: 'modify_approve',
+                                    reason: reviewReason,
+                                    body: editorBody,
+                                    ...(subtasks.length > 0 ? { subtasks } : {}),
+                                  }
+                                : {
+                                    action: 'review',
+                                    id: selectedProposal.id,
+                                    revision: selectedProposal.revision,
+                                    versionId: latestVersionFor(selectedProposal.id, selectedProposal.revision)?.id,
+                                    decision: 'approve',
+                                    reason: reviewReason,
+                                    points: editorBody.points,
+                                    owners: editorBody.owners,
+                                  },
+                              'Task approved and added to My Tasks and Team Tasks.',
+                            );
+                          }}
+                        >
+                          Approve Task
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {workspace.versions.filter((v) => v.proposal_id === selectedProposal.id).length > 0 && (
                   <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
