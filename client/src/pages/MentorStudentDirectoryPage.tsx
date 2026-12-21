@@ -42,14 +42,9 @@ export function MentorStudentDirectoryPage() {
   const targetTeamId = searchParams.get('teamId') ?? '';
 
   const [search, setSearch] = useState('');
-  const [availability, setAvailability] = useState('');
   const [department, setDepartment] = useState('');
   const [skill, setSkill] = useState('');
-  const [language, setLanguage] = useState('');
-  const [semester, setSemester] = useState('');
-  const [batch, setBatch] = useState('');
   const [leadership, setLeadership] = useState('');
-  const [sessionId, setSessionId] = useState('');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
 
@@ -75,14 +70,9 @@ export function MentorStudentDirectoryPage() {
     setError('');
     const params = new URLSearchParams({
       search,
-      availability,
       department,
       skill,
-      language,
-      semester,
-      batch,
       leadership,
-      sessionId,
       page: String(page),
     });
     const timer = window.setTimeout(() => {
@@ -108,7 +98,7 @@ export function MentorStudentDirectoryPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [search, availability, department, skill, language, semester, batch, leadership, sessionId, page, revision, targetSessionId]);
+  }, [search, department, skill, leadership, page, revision, targetSessionId]);
 
   useEffect(() => {
     if (!targetTeamId) {
@@ -280,20 +270,6 @@ export function MentorStudentDirectoryPage() {
             />
           </div>
           <Select
-            aria-label="Filter by availability"
-            value={availability}
-            onChange={(e) => {
-              setAvailability(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All availability</option>
-            <option value="available">Available</option>
-            <option value="pending_invite">Invitation pending</option>
-            <option value="accepted_invite">Accepted draft</option>
-            <option value="on_team">On active team</option>
-          </Select>
-          <Select
             aria-label="Filter by department"
             value={department}
             onChange={(e) => {
@@ -323,102 +299,32 @@ export function MentorStudentDirectoryPage() {
               </option>
             ))}
           </Select>
+          <Select
+            aria-label="Filter by leadership willingness"
+            value={leadership}
+            onChange={(e) => {
+              setLeadership(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All leadership</option>
+            <option value="yes">Leadership: Yes</option>
+            <option value="maybe">Leadership: Maybe</option>
+            <option value="no">Leadership: No</option>
+          </Select>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
           <div className="flex flex-wrap items-center gap-2">
-            <Select
-              aria-label="Filter by academic session"
-              value={sessionId}
-              onChange={(e) => {
-                setSessionId(e.target.value);
-                setPage(1);
-              }}
-              className="h-8 w-auto text-xs"
-            >
-              <option value="">All sessions</option>
-              {data?.sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label="Filter by leadership willingness"
-              value={leadership}
-              onChange={(e) => {
-                setLeadership(e.target.value);
-                setPage(1);
-              }}
-              className="h-8 w-auto text-xs"
-            >
-              <option value="">All leadership</option>
-              <option value="yes">Leadership: Yes</option>
-              <option value="maybe">Leadership: Maybe</option>
-              <option value="no">Leadership: No</option>
-            </Select>
-            <Select
-              aria-label="Filter by programming language"
-              value={language}
-              onChange={(e) => {
-                setLanguage(e.target.value);
-                setPage(1);
-              }}
-              className="h-8 w-auto text-xs"
-            >
-              <option value="">All languages</option>
-              {data?.facets.languages.map((lg) => (
-                <option key={lg} value={lg}>
-                  {lg}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label="Filter by semester"
-              value={semester}
-              onChange={(e) => {
-                setSemester(e.target.value);
-                setPage(1);
-              }}
-              className="h-8 w-auto text-xs"
-            >
-              <option value="">All semesters</option>
-              {data?.facets.semesters.map((sem) => (
-                <option key={sem} value={sem}>
-                  Sem {sem}
-                </option>
-              ))}
-            </Select>
-            <Select
-              aria-label="Filter by batch"
-              value={batch}
-              onChange={(e) => {
-                setBatch(e.target.value);
-                setPage(1);
-              }}
-              className="h-8 w-auto text-xs"
-            >
-              <option value="">All batches</option>
-              {data?.facets.batches.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </Select>
-            {(search || availability || department || skill || language || semester || batch || leadership || sessionId) && (
+            {(search || department || skill || leadership) && (
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={() => {
                   setSearch('');
-                  setAvailability('');
                   setDepartment('');
                   setSkill('');
-                  setLanguage('');
-                  setSemester('');
-                  setBatch('');
                   setLeadership('');
-                  setSessionId('');
                   setPage(1);
                 }}
               >

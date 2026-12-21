@@ -386,7 +386,7 @@ export const api = {
   ) =>
     request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/draft`, {
       method: 'PUT',
-      body: JSON.stringify(body),
+      body,
     }),
   uploadFinalSubmissionFile: async (projectId: string, file: File, requirementId?: string | null) => {
     const res = await fetch(`/api/v1/final-submissions/${projectId}/files`, {
@@ -414,7 +414,7 @@ export const api = {
   submitFinalSubmission: (projectId: string, revision?: number) =>
     request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/submit`, {
       method: 'POST',
-      body: JSON.stringify(revision !== undefined ? { revision } : {}),
+      body: revision !== undefined ? { revision } : {},
     }),
   reviewFinalSubmission: (
     projectId: string,
@@ -422,7 +422,7 @@ export const api = {
   ) =>
     request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/review`, {
       method: 'POST',
-      body: JSON.stringify(body),
+      body,
     }),
   addFinalSubmissionRequirement: (
     projectId: string,
@@ -430,7 +430,7 @@ export const api = {
   ) =>
     request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/requirements`, {
       method: 'POST',
-      body: JSON.stringify(body),
+      body,
     }),
   updateFinalSubmissionRequirement: (
     projectId: string,
@@ -439,7 +439,7 @@ export const api = {
   ) =>
     request<FinalSubmissionWorkspace>(`/final-submissions/${projectId}/requirements/${requirementId}`, {
       method: 'PATCH',
-      body: JSON.stringify(body),
+      body,
     }),
   mentorFinalSubmissionsQueue: (params?: URLSearchParams, signal?: AbortSignal) =>
     request<MentorFinalSubmissionsQueueResponse>(
@@ -523,6 +523,11 @@ export const api = {
     request(`/admin/academic-sessions/${id}/archive`, { method: 'POST', body: { reason } }),
   adminResetUserPassword: (userId: string) =>
     request<{ user: unknown; temporaryPassword: string; temporaryUntil: string }>(`/admin/users/${userId}/reset-password`, { method: 'POST', body: {} }),
+  adminRevealTempCredential: (userId: string, adminPassword: string) =>
+    request<{ temporaryPassword: string; temporaryUntil: string | null; status: string }>(
+      `/admin/users/${userId}/temp-credential/reveal`,
+      { method: 'POST', body: { adminPassword } },
+    ),
   adminUpdateUserOfficial: (userId: string, body: { fullName?: string; department?: string | null }) =>
     request(`/admin/users/${userId}/official`, { method: 'PATCH', body }),
   adminMentorImportTemplateUrl: '/api/v1/admin/mentor-import/template',

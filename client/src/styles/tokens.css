@@ -35,6 +35,7 @@
 
 @layer base {
   html, body {
+    height: 100%;
     background-color: var(--bg-canvas);
     color: var(--text-ink);
     font-family: var(--font-body);

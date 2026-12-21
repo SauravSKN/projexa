@@ -111,11 +111,6 @@ const ACADEMIC_FIELD_LABELS: Array<[keyof TaskBody, string]> = [
   ['evidence', 'Evidence Requirements'],
 ];
 
-function formatDate(d?: string | null) {
-  if (!d) return 'No date';
-  return d.slice(0, 10);
-}
-
 function formatDateTime(d?: string | null) {
   if (!d) return '';
   return new Date(d).toLocaleString();
@@ -1181,7 +1176,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                       {todo.title}
                     </div>
                     <div className="text-xs text-[var(--muted)]">
-                      {todo.due_date ? `Note date ${todo.due_date}` : 'No date'} · {todo.priority}
+                      {todo.due_date ? `${todo.due_date} · ` : ''}{todo.priority}
                     </div>
                   </div>
                 </label>
@@ -1265,6 +1260,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
       {/* Official Task Detail Modal */}
       <Modal
         open={Boolean(selectedTask)}
+        size="lg"
         onClose={() => {
           setSelectedTaskId('');
           setSearchParams({}, { replace: true });
@@ -1272,7 +1268,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
         title={selectedTask?.body.title ?? 'Task Details'}
         description={
           selectedTask
-            ? `${STAGE_LABEL[selectedTask.state]} · ${selectedTask.body.points} pts · Due ${formatDate(selectedTask.body.due)}`
+            ? `${STAGE_LABEL[selectedTask.state]} · ${selectedTask.body.points} pts`
             : ''
         }
       >

@@ -178,11 +178,12 @@ async function getEligibleRoster(db, teamId, leaderId) {
 }
 
 async function getTeamReadiness(db, team) {
+  const teamId = team.team_id ?? team.id;
   const memRes = await db.query(
     `select tm.student_id
      from projexa.team_memberships tm
      where tm.team_id = $1 and tm.ended_at is null`,
-    [team.id],
+    [teamId],
   );
   const memberCount = memRes.rows.length;
   const blockers = [];
