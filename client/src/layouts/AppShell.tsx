@@ -195,7 +195,7 @@ export function AppShell() {
   );
 
   return (
-    <div className="flex h-viewport w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-ink)]">
+    <div className="fixed inset-0 flex h-viewport w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-ink)]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--accent-primary)] focus:px-3 focus:py-2 focus:text-sm focus:text-[var(--accent-ink)]"

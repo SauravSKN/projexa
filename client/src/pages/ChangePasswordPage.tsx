@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { Button, Card, Field, Input, LoadingState, Notice } from '../components/ui';
+import { Button, Card, Field, LoadingState, Notice, PasswordInput } from '../components/ui';
 import { homePathFor, useSession } from '../features/auth/session';
 import { api, messageFor } from '../services/api';
 
@@ -50,9 +50,8 @@ export function ChangePasswordPage() {
 
         <form onSubmit={onSubmit} className="space-y-4">
           <Field label="Temporary password" htmlFor="cp-current">
-            <Input
+            <PasswordInput
               id="cp-current"
-              type="password"
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
@@ -60,9 +59,8 @@ export function ChangePasswordPage() {
           </Field>
 
           <Field label="New password" htmlFor="cp-new" hint="Use at least 12 characters.">
-            <Input
+            <PasswordInput
               id="cp-new"
-              type="password"
               required
               minLength={12}
               value={password}
@@ -71,9 +69,8 @@ export function ChangePasswordPage() {
           </Field>
 
           <Field label="Confirm new password" htmlFor="cp-confirm">
-            <Input
+            <PasswordInput
               id="cp-confirm"
-              type="password"
               required
               minLength={12}
               value={confirm}

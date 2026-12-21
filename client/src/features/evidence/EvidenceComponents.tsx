@@ -236,8 +236,8 @@ export function EvidenceLibraryView({
         </div>
 
         {role === 'student' && activeTasks.length > 0 && (
-          <Button size="sm" onClick={() => setCreateTaskId(activeTasks[0].id)}>
-            <Plus className="h-4 w-4" /> Add Evidence
+          <Button size="sm" className="whitespace-nowrap shrink-0" onClick={() => setCreateTaskId(activeTasks[0].id)}>
+            <Plus className="h-4 w-4 shrink-0" /> Add Evidence
           </Button>
         )}
       </div>
@@ -409,8 +409,8 @@ export function TaskEvidenceSection({
           Upload supporting files or HTTPS links during task execution.
         </span>
         {role === 'student' && task.state !== 'cancelled' && (
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" /> Add Evidence
+          <Button size="sm" className="whitespace-nowrap shrink-0" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4 shrink-0" /> Add Evidence
           </Button>
         )}
       </div>

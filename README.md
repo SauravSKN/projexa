@@ -59,7 +59,7 @@ Copy-Item .env.example .env
 Environment variables (`.env` is git-ignored; see [.env.example](.env.example)):
 
 - **Local development (default):** Runs without Docker using PGlite (`LOCAL_DATA_DIR=.local-dev/pgdata`), `PORT=5000`, `CLIENT_PORT=5173`, `WEB_ORIGIN=http://localhost:5173`.
-- **Production / Hosted Supabase:** Requires `NODE_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `WEB_ORIGIN`, and `TRUST_PROXY`.
+- **Production / Hosted Supabase:** Requires `NODE_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TEMP_CREDENTIAL_ENCRYPTION_KEY` (32-byte hex/base64 key for AES-256-GCM temporary credential storage), `WEB_ORIGIN`, and `TRUST_PROXY`.
 
 ## 6. Database Migrations & Local Development Startup
 

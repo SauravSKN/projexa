@@ -23,9 +23,9 @@ const buttonVariants = cva(
           'border border-transparent text-[var(--text-ink)] hover:border-[var(--border-warm)] hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-subtle-hover)]',
       },
       size: {
-        sm: 'h-8 px-3 text-sm',
-        md: 'h-10 px-4 text-sm',
-        icon: 'h-9 w-9',
+        sm: 'min-h-[2rem] shrink-0 px-3 py-1.5 text-sm',
+        md: 'min-h-[2.5rem] shrink-0 px-4 py-2 text-sm',
+        icon: 'h-9 w-9 shrink-0',
       },
     },
     defaultVariants: {
@@ -55,7 +55,7 @@ export function TabButton({
       role="tab"
       aria-selected={active}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-2 active:translate-y-[0.5px] disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-2 active:translate-y-[0.5px] disabled:pointer-events-none disabled:opacity-50',
         active
           ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)]'
           : 'border-[var(--border-warm)] bg-[var(--bg-subtle)] text-[#4A3B35] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle-hover)] hover:text-[var(--text-ink)] active:bg-[var(--bg-subtle-active)]',
