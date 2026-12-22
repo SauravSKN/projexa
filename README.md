@@ -31,8 +31,8 @@ There is no public registration, no HOD role, no AI functionality, and no automa
 | :--- | :--- |
 | **Frontend** | React 18, TypeScript, Vite 6, React Router 7, Tailwind CSS 3, CVA, Lucide icons (`Warm Studio` design system) |
 | **Backend API** | Node.js 24+, Express 4 (`/api/v1`), Helmet, `express-rate-limit` |
-| **Database** | PostgreSQL 15+ / Supabase (`pg`) with additive SQL migrations (`0001`–`0018`); embedded PGlite for zero-Docker local dev & tests |
-| **Auth & Storage** | Supabase Auth + private Storage signed URLs in production; local scrypt + local private disk storage in non-production dev/tests |
+| **Database** | PostgreSQL 15+ / Supabase (`pg`) with additive SQL migrations (`0001`–`0019`); embedded PGlite for zero-Docker local dev & tests |
+| **Auth & Storage** | Supabase Auth + private Supabase Storage (`projexa-files`) in hosted/production; local scrypt + local private disk storage in non-production dev/tests |
 | **Shared** | `packages/contracts` (TypeScript domain/API contracts), `packages/api-client` |
 
 ## 4. Repository Structure
@@ -42,7 +42,7 @@ projexa/
   client/                 React + Vite SPA, Warm Studio UI, Playwright verification (client/tests/)
   server/                 Express API, modular domain services (server/src/modules/), automated tests (server/tests/)
   packages/               Shared TypeScript contracts and transport helpers
-  supabase/migrations/    Additive SQL migrations (0001_foundation.sql .. 0018_admin_workspace.sql)
+  supabase/migrations/    Additive SQL migrations (0001_foundation.sql .. 0019_temp_credentials.sql)
   scripts/                Local dev runner (dev.mjs) and development-only demo seeder (seedDemo.mjs)
   docs/                   Architecture, feature inventory, roadmap, testing guide, and Phase 07 test report
 ```
@@ -59,11 +59,21 @@ Copy-Item .env.example .env
 Environment variables (`.env` is git-ignored; see [.env.example](.env.example)):
 
 - **Local development (default):** Runs without Docker using PGlite (`LOCAL_DATA_DIR=.local-dev/pgdata`), `PORT=5000`, `CLIENT_PORT=5173`, `WEB_ORIGIN=http://localhost:5173`.
-- **Production / Hosted Supabase:** Requires `NODE_ENV=production`, `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TEMP_CREDENTIAL_ENCRYPTION_KEY` (32-byte hex/base64 key for AES-256-GCM temporary credential storage), `WEB_ORIGIN`, and `TRUST_PROXY`.
+- **Production / Hosted Supabase:** Requires `NODE_ENV=production`, `HOSTED_MODE=true`, `AUTH_MODE=supabase`, `STORAGE_MODE=supabase`, `DATABASE_URL`, `DATABASE_SSL=require`, `DATABASE_SSL_REJECT_UNAUTHORIZED=true`, `DATABASE_SSL_CA_PATH` (or `DATABASE_SSL_CA`), `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET=projexa-files`, `TEMP_CREDENTIAL_ENCRYPTION_KEY` (32-byte hex/base64 key for AES-256-GCM temporary credential storage), `WEB_ORIGIN`, and `TRUST_PROXY=1`.
+
+Hosted Supabase helper scripts (read `.env.hosted`, git-ignored):
+
+```powershell
+npm run verify:hosted
+npm run migrate:hosted
+npm run setup:hosted-storage
+npm run bootstrap:hosted-admin
+npm run dev:hosted
+```
 
 ## 6. Database Migrations & Local Development Startup
 
-Migrations in `supabase/migrations/` (`0001`–`0018`) run automatically on local startup via `scripts/dev.mjs`, or against hosted PostgreSQL via Supabase CLI (`npx supabase migration up`).
+Migrations in `supabase/migrations/` (`0001`–`0019`) run automatically on local startup via `scripts/dev.mjs`, or against hosted PostgreSQL via `npm run migrate:hosted`.
 
 Start the local development stack:
 
