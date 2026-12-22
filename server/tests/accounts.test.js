@@ -258,3 +258,39 @@ test('only admin can update official academic info and old temporary password st
     await pool.end();
   }
 });
+
+test('partial failure in createUser rolls back external identity and unavailable storage throws 503', async () => {
+  const { createAccountService } = await import('../src/modules/accounts/accountService.js');
+  const { createUnavailableStorage } = await import('../src/infrastructure/storage.js');
+
+  const deletedIds = [];
+  const fakeIdentity = {
+    async createAccount() {
+      return '11111111-1111-4111-8111-111111111111';
+    },
+    async deleteAccount(id) {
+      deletedIds.push(id);
+    },
+  };
+  const failingStore = {
+    async transaction() {
+      throw new Error('Simulated DB constraint failure');
+    },
+  };
+  const svc = createAccountService(failingStore, fakeIdentity);
+
+  await assert.rejects(
+    () => svc.createUser(
+      { id: '00000000-0000-4000-8000-000000000001', role: 'admin' },
+      { email: 'fail.user@projexa.local', fullName: 'Fail User', role: 'mentor', department: 'CS' },
+    ),
+    /Simulated DB constraint failure/,
+  );
+  assert.deepEqual(deletedIds, ['11111111-1111-4111-8111-111111111111']);
+
+  const unavailableStorage = createUnavailableStorage('supabase');
+  assert.equal(unavailableStorage.mode, 'supabase');
+  await assert.rejects(() => unavailableStorage.put('k', Buffer.from('x')), { status: 503, code: 'STORAGE_UNAVAILABLE' });
+  await assert.rejects(() => unavailableStorage.get('k'), { status: 503, code: 'STORAGE_UNAVAILABLE' });
+  await assert.rejects(() => unavailableStorage.remove('k'), { status: 503, code: 'STORAGE_UNAVAILABLE' });
+});

@@ -41,3 +41,13 @@
 - **Mandatory per phase:** `npm run lint`, `npm run typecheck`, `npm test` (backend auth, business logic, migrations, regression), `npm run build`, and runtime startup + `/api/v1/health` verification.
 - **Reduced UI smoke testing:** Lightweight browser smoke check (`1366 × 768` desktop, `390 × 844` mobile) where practical, plus verified manual testing instructions and demo credentials.
 - **Deferred to Phase 07:** Exhaustive browser E2E workflows, all 7 viewport sizes, cross-browser compatibility, comprehensive accessibility sweeps, and cross-module browser regression (existing browser test scripts preserved).
+
+### Phase 08.2 — Hosted Supabase Integration & Deployment Readiness (Completed on `feat/phase08.2-supabase-integration`)
+
+- **Deferred:** Phase 08.1.4 academic workflow enhancements.
+- **Completed:**
+  - Hosted Supabase PostgreSQL TLS 1.3 connectivity with trusted CA verification (`DATABASE_SSL_CA_PATH` / `DATABASE_SSL_CA`).
+  - Applied all 19 additive migrations (`0001`–`0019`) to hosted PostgreSQL 17.12 (`projexa` schema: 76 base tables, 2 views; `anon`/`authenticated` PostgREST access restricted).
+  - Hosted Admin bootstrap CLI (`npm run bootstrap:hosted-admin`) and live Supabase Auth verification.
+  - Private Supabase Storage bucket (`projexa-files`, `public: false`, 10 MiB limit) and backend-authorized `createSupabaseStorage` adapter (`npm run setup:hosted-storage`).
+  - Fresh cloud deployment readiness configuration for Vercel (SPA + `/api/*` rewrite) and persistent Node.js backend hosting.
