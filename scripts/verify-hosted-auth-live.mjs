@@ -326,14 +326,33 @@ async function main() {
     assert.equal((await apiCall(baseUrl, testOrigin, '/auth/session', { cookie: studentCookie })).status, 401);
     console.log('[verify:hosted-auth-live] PASS 10: Logout clears session and invalidates subsequent /auth/session.');
   } finally {
-    // Clean up ONLY the temporary test accounts created in this run
+    const cleanupErrors = [];
     if (tempIds.length > 0) {
-      await pool.query('delete from projexa.audit_events where actor_id = any($1::uuid[]) or target_id = any($1::uuid[])', [tempIds]).catch(() => {});
-      await pool.query('delete from projexa.profiles where id = any($1::uuid[])', [tempIds]).catch(() => {});
-      for (const id of tempIds) {
-        await adminClient.auth.admin.deleteUser(id).catch(() => {});
+      for (const [label, sql] of [
+        ['temporary_credentials', 'delete from projexa.temporary_credentials where profile_id = any($1::uuid[])'],
+        ['notifications', 'delete from projexa.notifications where recipient_id = any($1::uuid[])'],
+        ['audit_events', 'delete from projexa.audit_events where actor_id = any($1::uuid[]) or target_id = any($1::uuid[])'],
+        ['student_academics', 'delete from projexa.student_academics where profile_id = any($1::uuid[])'],
+        ['profiles', 'delete from projexa.profiles where id = any($1::uuid[])'],
+      ]) {
+        try {
+          await pool.query(sql, [tempIds]);
+        } catch (err) {
+          cleanupErrors.push(`${label}: ${err?.message || err}`);
+        }
       }
-      console.log(`[verify:hosted-auth-live] CLEANUP: Removed ${tempIds.length} temporary test account(s) from DB and Supabase Auth.`);
+      for (const id of tempIds) {
+        const { error } = await adminClient.auth.admin.deleteUser(id);
+        if (error) {
+          cleanupErrors.push(`auth.deleteUser(${id}): ${error.message}`);
+        }
+      }
+      if (cleanupErrors.length > 0) {
+        console.error('[verify:hosted-auth-live] INCOMPLETE CLEANUP:', cleanupErrors.join(' | '));
+        process.exitCode = 1;
+      } else {
+        console.log(`[verify:hosted-auth-live] CLEANUP: Removed ${tempIds.length} temporary test account(s) from DB and Supabase Auth.`);
+      }
     }
     const permCheck = await pool.query("select id, email, status from projexa.profiles where email = 'admin@vpt.edu.in'");
     assert.equal(permCheck.rows.length, 1, 'Permanent hosted admin@vpt.edu.in preserved');

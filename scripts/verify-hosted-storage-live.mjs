@@ -415,29 +415,57 @@ async function main() {
     assert.notEqual(pubObjectProbe.status, 200, 'Direct public URL to uploaded object must be blocked');
     console.log(`[verify:hosted-storage-live] PASS 6: Final submission upload, retrieval, cross-team block & direct public URL blocked (HTTP ${pubObjectProbe.status}).`);
   } finally {
+    const cleanupErrors = [];
     for (const key of uploadedObjectKeys) {
-      await storage.remove(key).catch(() => {});
-    }
-    if (tempProjectId) {
-      await pool.query('delete from projexa.projects where id = $1', [tempProjectId]).catch(() => {});
-    }
-    if (tempTeamId) {
-      await pool.query('delete from projexa.team_memberships where team_id = $1', [tempTeamId]).catch(() => {});
-      await pool.query('delete from projexa.teams where id = $1', [tempTeamId]).catch(() => {});
-    }
-    if (tempSessionId) {
-      await pool.query('delete from projexa.student_academics where academic_session_id = $1', [tempSessionId]).catch(() => {});
-      await pool.query('delete from projexa.academic_sessions where id = $1', [tempSessionId]).catch(() => {});
-    }
-    if (tempUserIds.length > 0) {
-      await pool.query('delete from projexa.notifications where recipient_id = any($1::uuid[])', [tempUserIds]).catch(() => {});
-      await pool.query('delete from projexa.audit_events where actor_id = any($1::uuid[]) or target_id = any($1::uuid[])', [tempUserIds]).catch(() => {});
-      await pool.query('delete from projexa.profiles where id = any($1::uuid[])', [tempUserIds]).catch(() => {});
-      for (const id of tempUserIds) {
-        await adminClient.auth.admin.deleteUser(id).catch(() => {});
+      try {
+        await storage.remove(key);
+      } catch (err) {
+        cleanupErrors.push(`storage.remove(${key}): ${err?.message || err}`);
       }
     }
-    console.log(`[verify:hosted-storage-live] CLEANUP: Removed ${uploadedObjectKeys.length} cloud object(s) and ${tempUserIds.length} temp user(s).`);
+    const safeDbCleanup = async (label, sql, params) => {
+      try {
+        await pool.query(sql, params);
+      } catch (err) {
+        cleanupErrors.push(`${label}: ${err?.message || err}`);
+      }
+    };
+    if (tempProjectId) {
+      await safeDbCleanup('project_draft_files', 'delete from projexa.project_draft_files where project_id = $1', [tempProjectId]);
+      await safeDbCleanup('project_documents', 'delete from projexa.project_documents where project_id = $1', [tempProjectId]);
+      await safeDbCleanup('evidence_files', 'delete from projexa.evidence_files ef using projexa.evidence_items ei where ef.evidence_id = ei.id and ei.project_id = $1', [tempProjectId]);
+      await safeDbCleanup('evidence_items', 'delete from projexa.evidence_items where project_id = $1', [tempProjectId]);
+      await safeDbCleanup('official_tasks', 'delete from projexa.official_tasks where project_id = $1', [tempProjectId]);
+      await safeDbCleanup('task_proposals', 'delete from projexa.task_proposals where project_id = $1', [tempProjectId]);
+      await safeDbCleanup('project_drafts', 'delete from projexa.project_drafts where project_id = $1', [tempProjectId]);
+      await safeDbCleanup('projects', 'delete from projexa.projects where id = $1', [tempProjectId]);
+    }
+    if (tempTeamId) {
+      await safeDbCleanup('workflow_events', 'delete from projexa.workflow_events where team_id = $1', [tempTeamId]);
+      await safeDbCleanup('team_memberships', 'delete from projexa.team_memberships where team_id = $1', [tempTeamId]);
+      await safeDbCleanup('teams', 'delete from projexa.teams where id = $1', [tempTeamId]);
+    }
+    if (tempSessionId) {
+      await safeDbCleanup('student_academics', 'delete from projexa.student_academics where academic_session_id = $1', [tempSessionId]);
+      await safeDbCleanup('academic_sessions', 'delete from projexa.academic_sessions where id = $1', [tempSessionId]);
+    }
+    if (tempUserIds.length > 0) {
+      await safeDbCleanup('student_profiles', 'delete from projexa.student_profiles where student_id = any($1::uuid[])', [tempUserIds]);
+      await safeDbCleanup('notifications', 'delete from projexa.notifications where recipient_id = any($1::uuid[])', [tempUserIds]);
+      await safeDbCleanup('audit_events', 'delete from projexa.audit_events where actor_id = any($1::uuid[]) or target_id = any($1::uuid[])', [tempUserIds]);
+      await safeDbCleanup('profiles', 'delete from projexa.profiles where id = any($1::uuid[])', [tempUserIds]);
+      for (const id of tempUserIds) {
+        const { error } = await adminClient.auth.admin.deleteUser(id);
+        if (error) {
+          cleanupErrors.push(`auth.deleteUser(${id}): ${error.message}`);
+        }
+      }
+    }
+    if (cleanupErrors.length > 0) {
+      console.error(`[verify:hosted-storage-live] INCOMPLETE CLEANUP (${cleanupErrors.length} item(s)):`, cleanupErrors.join(' | '));
+    } else {
+      console.log(`[verify:hosted-storage-live] CLEANUP: Removed ${uploadedObjectKeys.length} cloud object(s) and ${tempUserIds.length} temp user(s).`);
+    }
     const permCheck = await pool.query("select id, email, status from projexa.profiles where email = 'admin@vpt.edu.in'");
     assert.equal(permCheck.rows.length, 1, 'Permanent hosted admin@vpt.edu.in preserved');
     await new Promise((resolve) => server.close(resolve));
