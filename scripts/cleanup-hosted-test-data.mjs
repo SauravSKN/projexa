@@ -11,6 +11,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const envPath = path.resolve(rootDir, process.env.PROJEXA_ENV_FILE || '.env.hosted');
 const isExecute = process.argv.includes('--execute');
+const isMaintenancePlan = process.argv.includes('--maintenance-plan');
+const isExecuteMaintenance = process.argv.includes('--execute-maintenance');
 
 const PROTECTED_ADMIN_EMAIL = 'admin@vpt.edu.in';
 const PROTECTED_ADMIN_ID = '6757ddab-5114-4911-b5da-06a7a10786a2';
@@ -174,6 +176,123 @@ async function main() {
     console.log(`[cleanup:hosted-test] Backup saved: ${path.relative(rootDir, backupFile)}`);
     console.log(`[cleanup:hosted-test] Inventory: profiles=${tempUserIds.length}, sessions=${tempSessionIds.length}, teams=${tempTeamIds.length}, projects=${tempProjectIds.length}, authUsers=${tempAuthUsers.length}, storageKeys=${tempStorageKeys.length}`);
     console.log(`[cleanup:hosted-test] Immutable history rows on temp projects: ${JSON.stringify(immutableCounts)}`);
+
+    if (isMaintenancePlan) {
+      const allProfs = await pool.query('select id, email, role, status, must_change_password, created_at from projexa.profiles order by created_at');
+      const nonTestOther = allProfs.rows.filter((r) => !r.email.endsWith('@projexa-test.local') && r.id !== PROTECTED_ADMIN_ID);
+      const otherAuth = allAuthUsers.filter((u) => u.id !== PROTECTED_ADMIN_ID);
+      const extraCounts = {};
+      if (tempProjectIds.length > 0) {
+        const [pvf, pd, tp, sa, ae] = await Promise.all([
+          pool.query('select count(*)::int as c from projexa.project_version_files where project_id = any($1::uuid[])', [tempProjectIds]),
+          pool.query('select count(*)::int as c from projexa.project_documents where project_id = any($1::uuid[])', [tempProjectIds]),
+          pool.query('select count(*)::int as c from projexa.task_proposals where project_id = any($1::uuid[])', [tempProjectIds]),
+          pool.query('select count(*)::int as c from projexa.student_academics where profile_id = any($1::uuid[])', [tempUserIds]),
+          pool.query('select count(*)::int as c from projexa.audit_events where actor_id = any($1::uuid[]) or target_id = any($1::uuid[])', [tempUserIds]),
+        ]);
+        extraCounts.project_version_files = pvf.rows[0].c;
+        extraCounts.project_documents = pd.rows[0].c;
+        extraCounts.task_proposals = tp.rows[0].c;
+        extraCounts.student_academics = sa.rows[0].c;
+        extraCounts.audit_events = ae.rows[0].c;
+      }
+      console.log('[cleanup:hosted-test] NON_TEST_OTHER_PROFILES (no PII):', JSON.stringify(nonTestOther.map((r) => ({ role: r.role, status: r.status, mustChangePassword: r.must_change_password, created_at: r.created_at, inAuth: otherAuth.some((u) => u.id === r.id) }))));
+      console.log('[cleanup:hosted-test] OTHER_AUTH_USERS (no PII):', JSON.stringify(otherAuth.map((u) => ({ created_at: u.created_at, hasProfile: allProfs.rows.some((p) => p.id === u.id) }))));
+      console.log('[cleanup:hosted-test] EXTRA_DEPENDENT_COUNTS:', JSON.stringify(extraCounts));
+      console.log('[cleanup:hosted-test] MAINTENANCE PLAN DRY-RUN complete. No records modified.');
+      return;
+    }
+
+    if (isExecuteMaintenance) {
+      // Revalidate protected accounts and strict provenance scope
+      const allProfsBefore = await pool.query('select id, email, role, status from projexa.profiles');
+      const nonTestOther = allProfsBefore.rows.filter(
+        (r) => !r.email.endsWith('@projexa-test.local') && r.id !== PROTECTED_ADMIN_ID,
+      );
+      if (nonTestOther.length !== 1 || nonTestOther[0].role !== 'student') {
+        fail(`Protected non-test account check failed (found ${nonTestOther.length} non-test profiles).`);
+      }
+      const protectedNonTestId = nonTestOther[0].id;
+      if (tempUserIds.includes(PROTECTED_ADMIN_ID) || tempUserIds.includes(protectedNonTestId)) {
+        fail('Scope safety violation: protected account ID found in target list.');
+      }
+      if (tempUserIds.length !== 25 || tempSessionIds.length !== 10 || tempTeamIds.length !== 10 || tempProjectIds.length !== 10) {
+        fail(`Expected dry-run scope (25 profiles, 10 sessions, 10 teams, 10 projects), got (${tempUserIds.length}, ${tempSessionIds.length}, ${tempTeamIds.length}, ${tempProjectIds.length}). Aborting.`);
+      }
+
+      const triggers = [
+        ['projexa.project_versions', 'immutable_proposal'],
+        ['projexa.project_version_files', 'immutable_proposal_files'],
+        ['projexa.project_reviews', 'immutable_proposal_review'],
+        ['projexa.task_versions', 'immutable_task_version'],
+        ['projexa.task_decisions', 'immutable_task_review'],
+        ['projexa.progress_snapshots', 'progress_snapshots_immutable'],
+      ];
+
+      const client = await pool.connect();
+      const deletedCounts = {};
+      try {
+        await client.query('begin');
+
+        for (const [tbl, trg] of triggers) {
+          await client.query(`alter table ${tbl} disable trigger ${trg}`);
+        }
+
+        const del = async (name, sql, param) => {
+          const r = await client.query(sql, [param]);
+          deletedCounts[name] = r.rowCount || 0;
+        };
+
+        await del('project_reviews', 'delete from projexa.project_reviews r using projexa.project_versions v where r.version_id = v.id and v.project_id = any($1::uuid[])', tempProjectIds);
+        await del('project_version_files', 'delete from projexa.project_version_files where project_id = any($1::uuid[])', tempProjectIds);
+        await client.query("update projexa.projects set state = 'draft', pending_version_id = null, approved_version_id = null where id = any($1::uuid[])", [tempProjectIds]);
+        await del('project_versions', 'delete from projexa.project_versions where project_id = any($1::uuid[])', tempProjectIds);
+        await del('project_documents', 'delete from projexa.project_documents where project_id = any($1::uuid[])', tempProjectIds);
+
+        await del('task_decisions', 'delete from projexa.task_decisions d using projexa.task_versions v, projexa.task_proposals p where d.version_id = v.id and v.proposal_id = p.id and p.project_id = any($1::uuid[])', tempProjectIds);
+        await del('task_versions', 'delete from projexa.task_versions v using projexa.task_proposals p where v.proposal_id = p.id and p.project_id = any($1::uuid[])', tempProjectIds);
+        await del('task_proposals', 'delete from projexa.task_proposals where project_id = any($1::uuid[])', tempProjectIds);
+
+        await del('progress_snapshots', 'delete from projexa.progress_snapshots where project_id = any($1::uuid[])', tempProjectIds);
+        await del('projects', 'delete from projexa.projects where id = any($1::uuid[])', tempProjectIds);
+        await del('teams', 'delete from projexa.teams where id = any($1::uuid[])', tempTeamIds);
+        await del('profiles', 'delete from projexa.profiles where id = any($1::uuid[])', tempUserIds);
+        await del('academic_sessions', 'delete from projexa.academic_sessions where id = any($1::uuid[])', tempSessionIds);
+
+        for (const [tbl, trg] of triggers) {
+          await client.query(`alter table ${tbl} enable trigger ${trg}`);
+        }
+
+        const trgRes = await client.query(
+          `select c.relname as table_name, t.tgname as trigger_name, t.tgenabled
+           from pg_trigger t
+           join pg_class c on c.oid = t.tgrelid
+           join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'projexa'
+             and t.tgname = any($1::text[])
+           order by c.relname, t.tgname`,
+          [triggers.map(([, trg]) => trg)],
+        );
+        if (trgRes.rows.length !== triggers.length || trgRes.rows.some((r) => r.tgenabled !== 'O')) {
+          throw new Error(`Trigger restoration verification failed: ${JSON.stringify(trgRes.rows)}`);
+        }
+
+        const remainingProfs = await client.query('select id, email, role, status from projexa.profiles order by created_at');
+        if (remainingProfs.rows.length !== 2) {
+          throw new Error(`Expected exactly 2 remaining profiles (Admin + non-test student), got ${remainingProfs.rows.length}`);
+        }
+
+        await client.query('commit');
+        console.log('[cleanup:hosted-test] MAINTENANCE COMMITTED:', JSON.stringify(deletedCounts));
+        console.log('[cleanup:hosted-test] TRIGGERS RESTORED:', JSON.stringify(trgRes.rows));
+      } catch (err) {
+        await client.query('rollback').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+      return;
+    }
 
     if (!isExecute) {
       console.log('[cleanup:hosted-test] DRY-RUN complete. No records or objects were modified.');
