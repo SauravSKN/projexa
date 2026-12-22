@@ -165,6 +165,12 @@ export function createApp({ pool, identity, config, storage = null }) {
         error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) },
       });
     }
+    if (err?.type === 'entity.too.large' || err?.status === 413) {
+      return res.status(413).json({
+        success: false,
+        error: { code: 'PAYLOAD_TOO_LARGE', message: 'Uploaded file exceeds the allowed size limit.' },
+      });
+    }
     if (err?.code === '23505') {
       return res.status(409).json({
         success: false,

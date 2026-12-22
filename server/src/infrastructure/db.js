@@ -6,11 +6,28 @@ import pg from 'pg';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const MIGRATIONS_DIR = path.resolve(__dirname, '../../../supabase/migrations');
 
-export function createPgPool(databaseUrl) {
+function stripConflictingSslParams(databaseUrl) {
+  try {
+    const parsed = new URL(databaseUrl);
+    if (parsed.searchParams.has('sslmode') || parsed.searchParams.has('sslrootcert')) {
+      parsed.searchParams.delete('sslmode');
+      parsed.searchParams.delete('sslrootcert');
+      return parsed.toString();
+    }
+  } catch {
+    // Non-URL connection strings are passed through untouched.
+  }
+  return databaseUrl;
+}
+
+export function createPgPool(databaseUrl, { ssl = false, connectionTimeoutMillis = 10_000 } = {}) {
+  const effectiveUrl = ssl ? stripConflictingSslParams(databaseUrl) : databaseUrl;
   return new pg.Pool({
-    connectionString: databaseUrl,
+    connectionString: effectiveUrl,
+    ...(ssl ? { ssl } : {}),
     max: 10,
     idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis,
   });
 }
 

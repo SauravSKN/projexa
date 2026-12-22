@@ -90,13 +90,13 @@ export function createAccountService(store, identity, vault = createTempCredenti
       if ((await identity.login(existingSession.email, currentPassword)) !== existingSession.id) {
         throw credentialsError();
       }
-      await identity.setPassword(existingSession.id, newPassword);
       return store.transaction(async (tx) => {
         const profile = requireUsable(await tx.lockBy('id', user.id));
         await tx.passwordChanged(profile.id);
         await tx.deleteTempCredential(profile.id);
         await tx.revokeSessions(profile.id);
         await tx.audit(profile.id, profile.id, 'PASSWORD_CHANGED');
+        await identity.setPassword(existingSession.id, newPassword, tx.client);
         return issueSession(tx, { ...profile, mustChangePassword: false, temporaryUntil: null, tempCredentialStatus: 'changed' });
       });
     },
@@ -109,7 +109,6 @@ export function createAccountService(store, identity, vault = createTempCredenti
     async resetPassword(token, newPassword) {
       const userId = await identity.verifyRecovery(token);
       if (!userId) throw invalidRecoveryError();
-      await identity.setPassword(userId, newPassword);
       await store.transaction(async (tx) => {
         const profile = await tx.lockBy('id', userId);
         if (!profile || profile.status !== 'active') throw invalidRecoveryError();
@@ -117,6 +116,7 @@ export function createAccountService(store, identity, vault = createTempCredenti
         await tx.deleteTempCredential(profile.id);
         await tx.revokeSessions(profile.id);
         await tx.audit(profile.id, profile.id, 'PASSWORD_RESET');
+        await identity.setPassword(userId, newPassword, tx.client);
       });
     },
 
@@ -133,26 +133,34 @@ export function createAccountService(store, identity, vault = createTempCredenti
       });
 
       const encrypted = vault.isConfigured() ? vault.encryptTempCredential(id, temporaryPassword) : null;
-      const created = await store.transaction(async (tx) => {
-        const user = await tx.createProfile({
-          id,
-          email: input.email,
-          fullName: input.fullName,
-          role: input.role,
-          enrollment: input.enrollment,
-          rollNumber: input.rollNumber,
-          department: input.department,
-          semester: input.semester,
-          batch: input.batch,
-          academicSessionId: input.academicSessionId,
-          temporaryUntil,
+      let created;
+      try {
+        created = await store.transaction(async (tx) => {
+          const user = await tx.createProfile({
+            id,
+            email: input.email,
+            fullName: input.fullName,
+            role: input.role,
+            enrollment: input.enrollment,
+            rollNumber: input.rollNumber,
+            department: input.department,
+            semester: input.semester,
+            batch: input.batch,
+            academicSessionId: input.academicSessionId,
+            temporaryUntil,
+          });
+          if (encrypted) {
+            await tx.saveTempCredential(id, { ...encrypted, expiresAt: temporaryUntil, createdBy: actor.id });
+          }
+          await tx.audit(actor.id, user.id, 'ACCOUNT_CREATED', null, { role: input.role });
+          return publicProfile({ ...user, tempCredentialStatus: encrypted ? 'pending_available' : 'pending_unavailable' });
         });
-        if (encrypted) {
-          await tx.saveTempCredential(id, { ...encrypted, expiresAt: temporaryUntil, createdBy: actor.id });
+      } catch (err) {
+        if (typeof identity.deleteAccount === 'function') {
+          await identity.deleteAccount(id).catch(() => {});
         }
-        await tx.audit(actor.id, user.id, 'ACCOUNT_CREATED', null, { role: input.role });
-        return publicProfile({ ...user, tempCredentialStatus: encrypted ? 'pending_available' : 'pending_unavailable' });
-      });
+        throw err;
+      }
 
       if (typeof identity.commitCredential === 'function') {
         await identity.commitCredential(id);

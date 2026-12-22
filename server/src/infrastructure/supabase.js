@@ -66,6 +66,11 @@ export function createIdentity(config) {
       if (error?.status >= 500 || (error && !error.status)) throw unavailable();
       return error ? null : data.user?.id ?? null;
     },
+    async deleteAccount(id) {
+      if (!id) return;
+      const { error } = await admin.deleteUser(id);
+      if (error) throw unavailable();
+    },
   };
 }
 
