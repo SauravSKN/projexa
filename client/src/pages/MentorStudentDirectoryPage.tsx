@@ -394,7 +394,7 @@ export function MentorStudentDirectoryPage() {
                         .join(' · ') || 'Academic info pending'}
                     </p>
                     {student.ineligibilityReason && (
-                      <p className="text-xs font-medium text-[#8B261D]">
+                      <p className="text-xs font-medium text-[var(--color-danger-text)]">
                         Status: {student.ineligibilityReason}
                       </p>
                     )}
@@ -619,7 +619,7 @@ export function MentorStudentDirectoryPage() {
             <Button type="button" variant="secondary" disabled={busy} onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" loading={busy}>
               {busy ? 'Creating...' : 'Create & Send Invitations'}
             </Button>
           </div>

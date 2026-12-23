@@ -142,8 +142,8 @@ export function MentorDashboardPage() {
             Track pending academic reviews, assigned team progress, and upcoming meetings.
           </p>
         </div>
-        <Button variant="secondary" size="sm" disabled={loading} onClick={() => load()}>
-          <RefreshCw size={14} aria-hidden className={loading ? 'animate-spin' : ''} />
+        <Button variant="secondary" size="sm" loading={loading} onClick={() => load()}>
+          {!loading && <RefreshCw size={14} aria-hidden />}
           Refresh
         </Button>
       </div>
@@ -171,12 +171,12 @@ export function MentorDashboardPage() {
             {pendingReviews.map((item) => {
               const Icon = item.icon;
               return (
-                <Link key={item.label} to={item.to} className="block">
+                <Link key={item.label} to={item.to} className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]">
                   <div
-                    className={`flex items-center justify-between rounded-xl border p-3 transition ${
+                    className={`card-interactive flex items-center justify-between rounded-xl border p-3 ${
                       item.count > 0
-                        ? 'border-[var(--accent-primary)]/40 bg-[var(--bg-cream)]/35 hover:border-[var(--accent-primary)]'
-                        : 'border-[var(--border-warm)] bg-[var(--bg-canvas)] opacity-75 hover:border-[var(--border-strong)]'
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-warm)] bg-[var(--bg-canvas)] opacity-80'
                     }`}
                   >
                     <div className="min-w-0">
@@ -188,7 +188,7 @@ export function MentorDashboardPage() {
                     <Icon
                       size={18}
                       aria-hidden
-                      className={item.count > 0 ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'}
+                      className={item.count > 0 ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'}
                     />
                   </div>
                 </Link>
@@ -203,13 +203,13 @@ export function MentorDashboardPage() {
         {overviewStats.map((m) => {
           const Icon = m.icon;
           return (
-            <Link key={m.label} to={m.to} className="block">
-              <Card className="flex items-center justify-between p-4 transition hover:border-[var(--accent-primary)]">
+            <Link key={m.label} to={m.to} className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]">
+              <Card interactive className="flex items-center justify-between p-4">
                 <div>
                   <p className="text-xs text-[var(--text-muted)]">{m.label}</p>
                   <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">{m.value}</p>
                 </div>
-                <div className="rounded-xl bg-[var(--bg-subtle)] p-2.5 text-[var(--accent-primary)]">
+                <div className="rounded-xl bg-[var(--accent-soft)] p-2.5 text-[var(--accent-text)]">
                   <Icon className="h-5 w-5" aria-hidden />
                 </div>
               </Card>
@@ -226,10 +226,10 @@ export function MentorDashboardPage() {
               <ChartNoAxesCombined className="h-4 w-4 text-[var(--accent-primary)]" aria-hidden /> Assigned Teams Progress
             </h2>
             <div className="flex flex-wrap gap-3 text-xs font-medium">
-              <Link to="/mentor/teams" className="text-[var(--accent-primary)] hover:underline">
+              <Link to="/mentor/teams" className="text-[var(--accent-text)] hover:underline">
                 View Teams &amp; Reports
               </Link>
-              <Link to="/mentor/progress" className="text-[var(--accent-primary)] hover:underline">
+              <Link to="/mentor/progress" className="text-[var(--accent-text)] hover:underline">
                 Open Progress Workspace
               </Link>
             </div>

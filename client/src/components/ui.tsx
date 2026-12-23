@@ -1,26 +1,93 @@
-import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { clsx } from 'clsx';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Info, Loader2, Search, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Eye, EyeOff, Info, Loader2, Search, X } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
 
 export function cn(...inputs: Array<string | false | null | undefined>) {
   return twMerge(clsx(inputs));
 }
 
+export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Hook that animates a numeric progress value from 0 to target on first load, respecting reduced motion. */
+function useAnimatedPercent(target: number | null): number {
+  const clamped = target === null ? 0 : Math.min(100, Math.max(0, target));
+  const [displayed, setDisplayed] = useState<number>(() => (prefersReducedMotion() ? clamped : 0));
+
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      setDisplayed(clamped);
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => {
+      setDisplayed(clamped);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [clamped]);
+
+  return displayed;
+}
+
+export function ProjexaMark({ size = 28, className }: { size?: number; className?: string }) {
+  const gradId = useId();
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 36 36"
+      width={size}
+      height={size}
+      fill="none"
+      aria-hidden="true"
+      className={cn('rounded-lg', className)}
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" style={{ stopColor: 'var(--mark-from)' }} />
+          <stop offset="52%" style={{ stopColor: 'var(--mark-via)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--mark-to)' }} />
+        </linearGradient>
+      </defs>
+      <rect width="36" height="36" rx="10" fill={`url(#${gradId})`} />
+      <rect x="0.75" y="0.75" width="34.5" height="34.5" rx="9.25" stroke="rgba(255,255,255,0.24)" strokeWidth="1.5" />
+      <path
+        d="M11 26V10h7.7c3.3 0 5.6 1.9 5.6 5s-2.3 5-5.6 5h-4V26H11Zm3.7-9.2h3.7c1.4 0 2.3-.7 2.3-1.8s-.9-1.8-2.3-1.8h-3.7v3.6Z"
+        fill="#FFFFFF"
+      />
+    </svg>
+  );
+}
+
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-2 active:translate-y-[0.5px] disabled:pointer-events-none disabled:opacity-50',
+  'arrow-cta inline-flex items-center justify-center gap-2 rounded-lg font-medium select-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
   {
     variants: {
       variant: {
         primary:
-          'border border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)] active:bg-[#732F20]',
+          'border border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:-translate-y-[1px] hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)] hover:shadow-[var(--shadow-btn-hover)] active:bg-[var(--accent-active)]',
         secondary:
-          'border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-ink)] hover:border-[#B9A590] hover:bg-[var(--bg-subtle-hover)] active:bg-[var(--bg-subtle-active)]',
+          'border border-[var(--secondary-border)] bg-[var(--secondary-bg)] text-[var(--secondary-text)] hover:-translate-y-[1px] hover:border-[var(--accent-border)] hover:bg-[var(--secondary-hover)] hover:shadow-sm active:bg-[var(--secondary-active)]',
+        outline:
+          'border border-[var(--accent-primary)] bg-transparent text-[var(--accent-text)] hover:-translate-y-[1px] hover:bg-[var(--accent-soft)] hover:shadow-sm active:bg-[var(--bg-subtle-active)]',
         danger:
-          'border border-[#B42318] bg-[#B42318] text-white hover:border-[#912018] hover:bg-[#912018] active:bg-[#7A1B14]',
+          'border border-[var(--color-danger)] bg-[var(--color-danger)] text-[var(--color-danger-ink)] hover:-translate-y-[1px] hover:border-[var(--color-danger-hover)] hover:bg-[var(--color-danger-hover)] hover:shadow-[0_4px_12px_rgba(180,35,24,0.24)] active:bg-[var(--color-danger-active)]',
         ghost:
-          'border border-transparent text-[var(--text-ink)] hover:border-[var(--border-warm)] hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-subtle-hover)]',
+          'border border-transparent bg-transparent text-[var(--text-ink)] hover:-translate-y-[1px] hover:border-[var(--border-warm)] hover:bg-[var(--bg-subtle)] hover:shadow-sm active:bg-[var(--bg-subtle-hover)]',
       },
       size: {
         sm: 'min-h-[2rem] shrink-0 px-3 py-1.5 text-sm',
@@ -37,10 +104,33 @@ const buttonVariants = cva(
 
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {}
+    VariantProps<typeof buttonVariants> {
+  loading?: boolean;
+}
 
-export function Button({ className, variant, size, ...props }: ButtonProps) {
-  return <button className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+export function Button({
+  className,
+  variant,
+  size,
+  loading = false,
+  disabled,
+  children,
+  ...props
+}: ButtonProps) {
+  const isDisabled = Boolean(disabled || loading);
+  const spinnerSize = size === 'sm' ? 14 : 16;
+
+  return (
+    <button
+      aria-busy={loading || undefined}
+      disabled={isDisabled}
+      className={cn(buttonVariants({ variant, size }), className)}
+      {...props}
+    >
+      {loading && <Loader2 size={spinnerSize} className="shrink-0 animate-spin" aria-hidden />}
+      {size === 'icon' && loading ? null : children}
+    </button>
+  );
 }
 
 export function TabButton({
@@ -55,10 +145,10 @@ export function TabButton({
       role="tab"
       aria-selected={active}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] focus-visible:ring-offset-2 active:translate-y-[0.5px] disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-medium select-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
         active
-          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)]'
-          : 'border-[var(--border-warm)] bg-[var(--bg-subtle)] text-[#4A3B35] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle-hover)] hover:text-[var(--text-ink)] active:bg-[var(--bg-subtle-active)]',
+          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-ink)] shadow-sm hover:-translate-y-[1px] hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)] hover:shadow-[var(--shadow-btn-hover)] active:bg-[var(--accent-active)]'
+          : 'border-[var(--border-warm)] bg-[var(--bg-subtle)] text-[var(--text-ink)] hover:-translate-y-[1px] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle-hover)] hover:shadow-sm active:bg-[var(--bg-subtle-active)]',
         className,
       )}
       {...props}
@@ -68,13 +158,20 @@ export function TabButton({
   );
 }
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
+export function Card({
+  className,
+  interactive = false,
+  children,
+  ...props
+}: HTMLAttributes<HTMLDivElement> & { interactive?: boolean }) {
   return (
     <div
       className={cn(
         'rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)]',
+        interactive && 'card-interactive cursor-pointer',
         className,
       )}
+      {...props}
     >
       {children}
     </div>
@@ -83,9 +180,11 @@ export function Card({ className, children }: { className?: string; children: Re
 
 const badgeTones = {
   neutral: 'bg-[var(--bg-subtle)] text-[var(--text-ink)] border-[var(--border-warm)]',
-  accent: 'bg-[var(--bg-cream)] text-[#6C321E] border-[#E7C28D]',
-  success: 'bg-[var(--bg-mint)] text-[#1D5B36] border-[#B6E0C5]',
-  danger: 'bg-[var(--bg-blush)] text-[#8B261D] border-[#F0C2BC]',
+  accent: 'bg-[var(--accent-soft)] text-[var(--accent-soft-text)] border-[color:color-mix(in_srgb,var(--accent-border)_45%,transparent)]',
+  success: 'bg-[var(--color-success-bg)] text-[var(--color-success)] border-[var(--color-success-border)]',
+  warning: 'bg-[var(--color-warning-bg)] text-[var(--color-warning)] border-[var(--color-warning-border)]',
+  danger: 'bg-[var(--color-danger-bg)] text-[var(--color-danger-text)] border-[var(--color-danger-border)]',
+  info: 'bg-[var(--color-info-bg)] text-[var(--color-info)] border-[var(--color-info-border)]',
 };
 
 export function Badge({
@@ -119,10 +218,10 @@ export function Input({
     <input
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] focus-visible:outline-none',
+        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
         invalid
-          ? 'border-[#B42318] focus-visible:border-[#B42318]'
-          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)]',
+          ? 'border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-2 focus-visible:ring-[var(--color-danger)]/25'
+          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]/20',
         className,
       )}
       {...props}
@@ -167,10 +266,10 @@ export function Select({
     <select
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] focus-visible:outline-none',
+        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] transition-colors duration-150 focus-visible:outline-none',
         invalid
-          ? 'border-[#B42318] focus-visible:border-[#B42318]'
-          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)]',
+          ? 'border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-2 focus-visible:ring-[var(--color-danger)]/25'
+          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]/20',
         className,
       )}
       {...props}
@@ -189,10 +288,10 @@ export const Textarea = forwardRef<
       ref={ref}
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'min-h-[5rem] w-full rounded-lg border bg-[var(--bg-surface)] p-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] focus-visible:outline-none',
+        'min-h-[5rem] w-full rounded-lg border bg-[var(--bg-surface)] p-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
         invalid
-          ? 'border-[#B42318] focus-visible:border-[#B42318]'
-          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)]',
+          ? 'border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-2 focus-visible:ring-[var(--color-danger)]/25'
+          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]/20',
         className,
       )}
       {...props}
@@ -210,6 +309,7 @@ export function SearchField({ className, ...props }: InputHTMLAttributes<HTMLInp
 }
 
 const modalStack: string[] = [];
+const MODAL_EXIT_MS = 190;
 
 const MODAL_SIZE_CLASS = {
   sm: 'max-w-md',
@@ -241,6 +341,42 @@ export function Modal({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
+
+  // Preserve dialog content while the exit animation plays out even if caller clears state.
+  const cachedContentRef = useRef<{
+    title: string;
+    description?: string;
+    size: keyof typeof MODAL_SIZE_CLASS;
+    children: ReactNode;
+  }>({ title, description, size, children });
+
+  if (open) {
+    cachedContentRef.current = { title, description, size, children };
+  }
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+    if (!rendered) return;
+    if (prefersReducedMotion()) {
+      setRendered(false);
+      setClosing(false);
+      return;
+    }
+    setClosing(true);
+    const timer = window.setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+    }, MODAL_EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, rendered]);
+
+  // Manage scroll lock, Escape stacking, and focus restore across open/close transitions.
   useEffect(() => {
     if (!open) return;
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -280,9 +416,10 @@ export function Modal({
     };
   }, [open, modalId]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const stackIndex = Math.max(0, modalStack.indexOf(modalId));
+  const content = open ? { title, description, size, children } : cachedContentRef.current;
 
   return (
     <div
@@ -291,32 +428,49 @@ export function Modal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      aria-describedby={description ? descId : undefined}
+      aria-describedby={content.description ? descId : undefined}
     >
-      <div className="fixed inset-0 bg-black/40" onClick={() => onCloseRef.current()} />
+      <div
+        className={cn(
+          'fixed inset-0 bg-black/45 backdrop-blur-[1px]',
+          closing ? 'modal-overlay-out pointer-events-none' : 'modal-overlay-in',
+        )}
+        onClick={() => {
+          if (!closing) onCloseRef.current();
+        }}
+      />
       <div
         ref={dialogRef}
         className={cn(
-          'relative z-10 flex max-h-[90vh] w-full flex-col rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 shadow-xl sm:p-6',
-          MODAL_SIZE_CLASS[size],
+          'relative z-10 flex max-h-[90vh] w-full flex-col rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-modal)] sm:p-6',
+          closing ? 'modal-panel-out pointer-events-none' : 'modal-panel-in',
+          MODAL_SIZE_CLASS[content.size],
         )}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border-warm)] pb-3">
           <div className="min-w-0">
             <h2 id={titleId} className="text-lg font-semibold text-[var(--text-ink)]">
-              {title}
+              {content.title}
             </h2>
-            {description && (
+            {content.description && (
               <p id={descId} className="mt-0.5 text-xs text-[var(--text-muted)]">
-                {description}
+                {content.description}
               </p>
             )}
           </div>
-          <Button type="button" variant="ghost" size="icon" aria-label="Close dialog" onClick={() => onCloseRef.current()}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Close dialog"
+            onClick={() => {
+              if (!closing) onCloseRef.current();
+            }}
+          >
             <X size={18} />
           </Button>
         </div>
-        <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">{children}</div>
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">{content.children}</div>
       </div>
     </div>
   );
@@ -332,7 +486,7 @@ export function DataTable({
   children: ReactNode;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)]">
+    <div className="overflow-x-auto rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
       <table aria-label={label} className="w-full border-collapse text-left text-sm">
         <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-subtle)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           <tr>
@@ -369,14 +523,14 @@ export function Field({
       <label htmlFor={htmlFor} className="block text-sm font-medium text-[var(--text-ink)]">
         {label}
         {required && (
-          <span className="ml-0.5 text-[#B42318]" aria-hidden>
+          <span className="ml-0.5 text-[var(--color-danger)]" aria-hidden>
             *
           </span>
         )}
       </label>
       {children}
       {error && (
-        <p role="alert" className="text-xs font-medium text-[#B42318]">
+        <p role="alert" className="text-xs font-medium text-[var(--color-danger)]">
           {error}
         </p>
       )}
@@ -389,20 +543,32 @@ export function Notice({
   tone = 'info',
   children,
 }: {
-  tone?: 'info' | 'error' | 'success';
+  tone?: 'info' | 'warning' | 'error' | 'success';
   children: ReactNode;
 }) {
   const styles =
     tone === 'error'
-      ? 'border-[#F0C2BC] bg-[var(--bg-blush)] text-[#7D2119]'
+      ? 'border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] text-[var(--color-danger-text)]'
       : tone === 'success'
-        ? 'border-[#B6E0C5] bg-[var(--bg-mint)] text-[#1D5B36]'
-        : 'border-[var(--border-warm)] bg-[var(--bg-cream)] text-[var(--text-ink)]';
-  const Icon = tone === 'error' ? AlertCircle : tone === 'success' ? CheckCircle2 : Info;
+        ? 'border-[var(--color-success-border)] bg-[var(--color-success-bg)] text-[var(--color-success)]'
+        : tone === 'warning'
+          ? 'border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] text-[var(--color-warning)]'
+          : 'border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-info)]';
+  const Icon =
+    tone === 'error'
+      ? AlertCircle
+      : tone === 'success'
+        ? CheckCircle2
+        : tone === 'warning'
+          ? AlertTriangle
+          : Info;
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={cn('flex items-start gap-2.5 rounded-lg border p-3 text-sm', styles)}>
+    <div
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={cn('flex items-start gap-2.5 rounded-lg border p-3 text-sm', styles)}
+    >
       <Icon size={17} className="mt-0.5 shrink-0" aria-hidden />
-      <div>{children}</div>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
@@ -417,7 +583,7 @@ export function Avatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-peach)] text-xs font-semibold text-[var(--text-ink)]"
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent-soft-text)]"
     >
       {initials || 'U'}
     </span>
@@ -473,6 +639,106 @@ export function EmptyState({
   );
 }
 
+export function CircularProgress({
+  value,
+  label,
+  size = 68,
+  strokeWidth = 6,
+  displayText,
+  color = 'var(--accent-primary)',
+  className,
+}: {
+  value: number | null;
+  label: string;
+  size?: number;
+  strokeWidth?: number;
+  displayText?: string;
+  color?: string;
+  className?: string;
+}) {
+  const animated = useAnimatedPercent(value);
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = value === null ? circumference : circumference * (1 - animated / 100);
+  const text = displayText ?? (value === null ? 'N/A' : `${Math.round(Math.min(100, Math.max(0, value)))}%`);
+
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value === null ? undefined : Math.round(Math.min(100, Math.max(0, value)))}
+      aria-valuetext={value === null ? 'N/A' : `${Math.round(Math.min(100, Math.max(0, value)))}%`}
+      className={cn('relative inline-flex shrink-0 items-center justify-center', className)}
+      style={{ width: size, height: size }}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="var(--progress-track)"
+          strokeWidth={strokeWidth}
+        />
+        {value !== null && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            className="progress-ring-transition"
+          />
+        )}
+      </svg>
+      <span
+        className={cn(
+          'absolute tabular-nums font-bold text-[var(--text-ink)]',
+          size <= 56 ? 'text-[11px]' : text.length > 4 ? 'text-xs' : 'text-sm',
+        )}
+      >
+        {text}
+      </span>
+    </div>
+  );
+}
+
+export function ProgressBar({
+  value,
+  label,
+  className,
+  barClassName,
+}: {
+  value: number | null;
+  label: string;
+  className?: string;
+  barClassName?: string;
+}) {
+  const animated = useAnimatedPercent(value);
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value === null ? undefined : Math.round(Math.min(100, Math.max(0, value)))}
+      aria-valuetext={value === null ? 'N/A' : `${Math.round(Math.min(100, Math.max(0, value)))}%`}
+      className={cn('h-2 w-full overflow-hidden rounded-full bg-[var(--progress-track)]', className)}
+    >
+      <div
+        className={cn('progress-fill-transition h-full rounded-full bg-[var(--accent-primary)]', barClassName)}
+        style={{ width: `${value === null ? 0 : animated}%` }}
+      />
+    </div>
+  );
+}
+
 export function VerticalTickMeter({
   label,
   value,
@@ -482,9 +748,19 @@ export function VerticalTickMeter({
   value: number | null;
   ticks?: number;
 }) {
-  const filled = value === null ? 0 : Math.round((Math.min(100, Math.max(0, value)) / 100) * ticks);
+  const animated = useAnimatedPercent(value);
+  const filled = value === null ? 0 : Math.round((animated / 100) * ticks);
+  const clampedValue = value === null ? null : Math.min(100, Math.max(0, value));
   return (
-    <div className="space-y-1.5" aria-label={`${label}: ${value === null ? 'N/A' : `${value}%`}`}>
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={clampedValue === null ? undefined : Math.round(clampedValue)}
+      aria-valuetext={clampedValue === null ? 'N/A' : `${clampedValue}%`}
+      className="space-y-1.5"
+    >
       <div className="flex items-center justify-between text-xs">
         <span className="font-medium text-[var(--text-muted)]">{label}</span>
         <span className="tabular-nums font-semibold text-[var(--text-ink)]">
@@ -495,9 +771,10 @@ export function VerticalTickMeter({
         {Array.from({ length: ticks }, (_, idx) => (
           <span
             key={idx}
+            style={{ transitionDelay: `${idx * 24}ms` }}
             className={cn(
-              'h-3 flex-1 rounded-sm transition-colors',
-              idx < filled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--bg-subtle)]',
+              'h-3 flex-1 rounded-sm transition-colors duration-200 ease-out',
+              idx < filled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--progress-track)]',
             )}
           />
         ))}
@@ -511,35 +788,58 @@ export function WeightedCompositionBar({
 }: {
   segments: Array<{ key: string; label: string; weight: number; percent: number | null }>;
 }) {
+  const [mounted, setMounted] = useState<boolean>(() => prefersReducedMotion());
+
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      setMounted(true);
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => setMounted(true));
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  const segColors = [
+    'bg-[var(--progress-seg-1)]',
+    'bg-[var(--progress-seg-2)]',
+    'bg-[var(--progress-seg-3)]',
+  ];
+
   return (
     <div className="space-y-2">
-      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+      <div
+        className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--progress-track)]"
+        role="img"
+        aria-label={segments
+          .map((s) => `${s.label} (${s.weight}% weight): ${s.percent === null ? 'N/A' : `${s.percent}%`}`)
+          .join(', ')}
+      >
         {segments.map((seg, idx) => {
           const fillRatio = seg.percent === null ? 0 : Math.min(100, Math.max(0, seg.percent)) / 100;
-          const widthPct = seg.weight * fillRatio;
-          const color =
-            idx === 0
-              ? 'bg-[var(--accent-primary)]'
-              : idx === 1
-                ? 'bg-[#C77D4E]'
-                : 'bg-[#3D7A5A]';
+          const widthPct = mounted ? seg.weight * fillRatio : 0;
           return (
             <div
               key={seg.key}
               style={{ width: `${widthPct}%` }}
-              className={cn('h-full transition-all', color)}
+              className={cn('progress-fill-transition h-full', segColors[idx] ?? segColors[0])}
               title={`${seg.label} (${seg.weight}% weight): ${seg.percent === null ? 'N/A' : `${seg.percent}%`}`}
             />
           );
         })}
       </div>
       <div className="grid grid-cols-3 gap-2 text-xs">
-        {segments.map((seg) => (
+        {segments.map((seg, idx) => (
           <div key={seg.key} className="rounded-md bg-[var(--bg-canvas)] px-2 py-1.5">
-            <p className="truncate text-[var(--text-muted)]">
-              {seg.label} ({seg.weight}%)
+            <p className="flex items-center gap-1.5 truncate text-[var(--text-muted)]">
+              <span
+                aria-hidden
+                className={cn('inline-block h-2 w-2 shrink-0 rounded-full', segColors[idx] ?? segColors[0])}
+              />
+              <span className="truncate">
+                {seg.label} ({seg.weight}%)
+              </span>
             </p>
-            <p className="tabular-nums font-semibold text-[var(--text-ink)]">
+            <p className="mt-0.5 tabular-nums font-semibold text-[var(--text-ink)]">
               {seg.percent === null ? 'N/A' : `${seg.percent}%`}
             </p>
           </div>

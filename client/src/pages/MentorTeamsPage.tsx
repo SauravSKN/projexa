@@ -1061,7 +1061,7 @@ export function MentorTeamsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setEditingMember(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" loading={busy}>
                 {busy ? 'Saving...' : 'Save responsibilities'}
               </Button>
             </div>
@@ -1112,7 +1112,7 @@ export function MentorTeamsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setRemovingMember(null)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="danger" disabled={busy}>
+              <Button type="submit" variant="danger" loading={busy}>
                 {busy ? 'Removing...' : 'Confirm Removal'}
               </Button>
             </div>
@@ -1146,7 +1146,7 @@ export function MentorTeamsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setRenamingTeam(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" loading={busy}>
                 {busy ? 'Saving...' : 'Save Name'}
               </Button>
             </div>
@@ -1180,7 +1180,7 @@ export function MentorTeamsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setRejectingRequest(null)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="danger" disabled={busy}>
+              <Button type="submit" variant="danger" loading={busy}>
                 {busy ? 'Rejecting...' : 'Confirm Rejection'}
               </Button>
             </div>

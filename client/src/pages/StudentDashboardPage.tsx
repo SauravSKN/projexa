@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowRight,
   ArrowUpRight,
   Bell,
   CalendarDays,
@@ -17,6 +18,7 @@ import {
   Badge,
   Button,
   Card,
+  CircularProgress,
   ErrorState,
   LoadingState,
   Notice,
@@ -110,10 +112,20 @@ function ProgressCard({
 
   return (
     <Card className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--text-ink)]">{title}</h2>
-          <p className="text-xs text-[var(--text-muted)]">Provisional model — not an official grade</p>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <CircularProgress
+            value={displayValue}
+            label={`${title}: ${score.overall === null ? 'N/A (partial)' : `${score.overall}%`}`}
+            displayText={score.overall === null ? 'N/A' : `${Math.round(score.overall)}%`}
+            size={64}
+            strokeWidth={6}
+            color={score.status === 'complete' ? 'var(--color-success-solid)' : 'var(--accent-primary)'}
+          />
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-[var(--text-ink)]">{title}</h2>
+            <p className="text-xs text-[var(--text-muted)]">Provisional model — not an official grade</p>
+          </div>
         </div>
         <Badge tone={score.status === 'complete' ? 'success' : 'accent'}>
           {score.overall === null ? 'N/A (Partial)' : `${score.overall}%`}
@@ -180,7 +192,7 @@ export function StudentDashboardPage() {
       {/* Welcome Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-text)]">
             Student Workspace
           </p>
           <h1 className="mt-0.5 text-2xl font-bold text-[var(--text-ink)]">
@@ -205,10 +217,10 @@ export function StudentDashboardPage() {
       </div>
 
       {/* Stage-Dependent Hero */}
-      <Card className="border-[var(--border-strong)] bg-[var(--bg-cream)]/45">
+      <Card className="border-[color:color-mix(in_srgb,var(--accent-border)_55%,transparent)] bg-[var(--accent-soft)]/70">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="max-w-2xl space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent-primary)]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent-text)]">
               {stageMeta.kicker}
             </p>
             <h2 className="text-lg font-bold text-[var(--text-ink)]">
@@ -219,8 +231,8 @@ export function StudentDashboardPage() {
           <div className="flex flex-wrap gap-2">
             <Link to={stageMeta.actionTo}>
               <Button size="sm">
-                {stageMeta.actionLabel}
-                <ArrowUpRight size={15} aria-hidden />
+                <span>{stageMeta.actionLabel}</span>
+                <ArrowRight size={15} className="arrow-slide-right shrink-0" aria-hidden />
               </Button>
             </Link>
             <Link to="/student/schedule">
@@ -411,14 +423,14 @@ export function StudentDashboardPage() {
             </p>
           ) : approvals.items.length === 0 ? (
             <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
-              <CheckCircle2 size={16} className="text-[#1D5B36]" aria-hidden />
+              <CheckCircle2 size={16} className="text-[var(--color-success)]" aria-hidden />
               No pending approvals or correction requests.
             </div>
           ) : (
             <ul className="divide-y divide-[var(--border-warm)] text-sm">
               {approvals.items.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-2 py-2">
-                  <Link to="/student/project" className="truncate font-medium text-[var(--accent-primary)] hover:underline">
+                  <Link to="/student/project" className="truncate font-medium text-[var(--accent-text)] hover:underline">
                     {item.title}
                   </Link>
                   <Badge tone="accent">{item.status.replace('_', ' ')}</Badge>
@@ -531,7 +543,7 @@ export function StudentDashboardPage() {
           </div>
           <Link
             to="/student/final-submission"
-            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-warm)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-primary)] hover:bg-[var(--bg-canvas)]"
+            className="arrow-cta inline-flex items-center gap-1 rounded-xl border border-[var(--border-warm)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)]"
           >
             Open Final Submission <ArrowUpRight size={14} aria-hidden />
           </Link>

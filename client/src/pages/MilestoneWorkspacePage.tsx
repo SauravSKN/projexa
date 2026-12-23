@@ -30,6 +30,7 @@ import {
   LoadingState,
   Modal,
   Notice,
+  ProgressBar,
   Select,
   TabButton,
   Textarea,
@@ -166,7 +167,7 @@ function MilestoneProjectsIndex({ role }: { role: Role }) {
                 <span className="text-xs text-[var(--muted)]">Mentor: {p.mentorName}</span>
                 <Link
                   to={`${basePath}/${p.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
+                  className="arrow-cta inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:-translate-y-[1px] hover:bg-[var(--accent-hover)]"
                 >
                   Open Roadmap
                 </Link>
@@ -516,12 +517,10 @@ function ProjectMilestoneBoard({ projectId, role }: { projectId: string; role: R
                       {ms.progressPercent === null ? '—' : `${ms.progressPercent}%`}
                     </span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                    <div
-                      className="h-full bg-[var(--accent)] transition-all"
-                      style={{ width: `${ms.progressPercent ?? 0}%` }}
-                    />
-                  </div>
+                  <ProgressBar
+                    value={ms.progressPercent}
+                    label={`${ms.title} progress`}
+                  />
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-xs">
@@ -1249,7 +1248,7 @@ function ProjectMilestoneBoard({ projectId, role }: { projectId: string; role: R
               <Button type="button" variant="secondary" onClick={() => setCompSubMs(null)} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || compSummary.trim().length < 3}>
+              <Button type="submit" loading={busy} disabled={busy || compSummary.trim().length < 3}>
                 Submit Completion
               </Button>
             </div>
@@ -1364,7 +1363,7 @@ function ProjectMilestoneBoard({ projectId, role }: { projectId: string; role: R
               <Button type="button" variant="secondary" onClick={() => setExtMs(null)} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" loading={busy}>
                 Submit Request
               </Button>
             </div>
@@ -1465,7 +1464,7 @@ function ProjectMilestoneBoard({ projectId, role }: { projectId: string; role: R
               <Button type="button" variant="secondary" onClick={() => setReasonModal(null)} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || reasonText.trim().length < 3}>
+              <Button type="submit" loading={busy} disabled={busy || reasonText.trim().length < 3}>
                 {reasonModal.confirmLabel}
               </Button>
             </div>

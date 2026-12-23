@@ -23,10 +23,12 @@ import {
   Badge,
   Button,
   Card,
+  CircularProgress,
   EmptyState,
   ErrorState,
   LoadingState,
   Modal,
+  ProgressBar,
   Select,
   TabButton,
   VerticalTickMeter,
@@ -77,10 +79,24 @@ function ProgressSummaryCard({
 
   return (
     <Card className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--text-ink)]">{title}</h2>
-          <p className="text-xs text-[var(--text-muted)]">{subtitle}</p>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <CircularProgress
+            value={displayVal}
+            label={`${title}: ${result.calculationState === 'complete' && result.overallPercent !== null ? `${result.overallPercent}%` : `${result.earnedAvailablePoints} of ${result.assessableWeight} assessable points (provisional)`}`}
+            displayText={
+              result.calculationState === 'complete' && result.overallPercent !== null
+                ? `${Math.round(result.overallPercent)}%`
+                : 'N/A'
+            }
+            size={64}
+            strokeWidth={6}
+            color={result.calculationState === 'complete' ? 'var(--color-success-solid)' : 'var(--accent-primary)'}
+          />
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-[var(--text-ink)]">{title}</h2>
+            <p className="text-xs text-[var(--text-muted)]">{subtitle}</p>
+          </div>
         </div>
         <Badge tone={result.calculationState === 'complete' ? 'success' : 'accent'}>
           {formatProgressLabel(
@@ -166,12 +182,11 @@ export function OtherTeamsProgressSection({ items }: { items: OtherTeamProgressI
                         : 'N/A'}
                   </Badge>
                 </div>
-                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E8DDD1]">
-                  <div
-                    className="h-full rounded-full bg-[#A54D39] transition-all"
-                    style={{ width: `${Math.min(100, Math.max(0, barVal))}%` }}
-                  />
-                </div>
+                <ProgressBar
+                  value={t.calculationState === 'unavailable' ? null : barVal}
+                  label={`${t.teamName} overall progress`}
+                  className="mt-2"
+                />
               </div>
             );
           })}
@@ -265,7 +280,7 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       {error && <ErrorState message={error} onRetry={load} />}
 
       {/* Calculation Transparency Banner */}
-      <Card className="flex items-start gap-3 border-[#E5DDD5] bg-[#FFFDF9] p-4 text-xs text-[var(--text-muted)]">
+      <Card className="flex items-start gap-3 border-[var(--border-warm)] bg-[var(--accent-soft)]/50 p-4 text-xs text-[var(--text-muted)]">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]" />
         <div className="space-y-1">
           <p className="font-semibold text-[var(--text-ink)]">
@@ -403,7 +418,7 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     <p className="text-sm text-[var(--text-muted)]">No official tasks assigned yet.</p>
                   ) : (
                     <table className="w-full text-left text-sm">
-                      <thead className="border-b border-[#E5DDD5] text-xs uppercase text-[#61524B]">
+                      <thead className="border-b border-[var(--border-warm)] text-xs uppercase text-[var(--text-muted)]">
                         <tr>
                           <th className="py-2 pr-3">Official Task</th>
                           <th className="py-2 pr-3">Status</th>
@@ -413,10 +428,10 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                           <th className="py-2">Evidence Credit</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#EFE8E0]">
+                      <tbody className="divide-y divide-[var(--border-warm)]">
                         {ws.individualTasks.map((t) => (
                           <tr key={t.taskId}>
-                            <td className="py-2 pr-3 font-medium text-[#2D211C]">
+                            <td className="py-2 pr-3 font-medium text-[var(--text-ink)]">
                               {t.title}
                             </td>
                             <td className="py-2 pr-3 capitalize">{t.state.replace('_', ' ')}</td>
@@ -456,10 +471,10 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
             <Card key={team.teamId} className="space-y-4 overflow-x-auto">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="flex items-center gap-2 text-base font-semibold text-[#2D211C]">
-                    <Users className="h-4 w-4 text-[#A54D39]" /> {team.teamName}
+                  <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-ink)]">
+                    <Users className="h-4 w-4 text-[var(--accent-text)]" /> {team.teamName}
                   </h3>
-                  <p className="text-xs text-[#61524B]">
+                  <p className="text-xs text-[var(--text-muted)]">
                     {team.projectTitle ?? 'Project pending'} · Team Overall:{' '}
                     {formatProgressLabel(
                       team.teamProgress.overallPercent,
@@ -473,7 +488,7 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               </div>
 
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-[#E5DDD5] text-xs uppercase text-[#61524B]">
+                <thead className="border-b border-[var(--border-warm)] text-xs uppercase text-[var(--text-muted)]">
                   <tr>
                     <th className="py-2 pr-3">Member &amp; Responsibility</th>
                     <th className="py-2 pr-3">Overall</th>
@@ -485,12 +500,12 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     {role === 'mentor' && <th className="py-2 text-right">Inspect</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EFE8E0]">
+                <tbody className="divide-y divide-[var(--border-warm)]">
                   {team.teammates.map((m) => (
                     <tr key={m.studentId}>
                       <td className="py-2.5 pr-3">
-                        <div className="font-medium text-[#2D211C]">{m.name}</div>
-                        <div className="text-xs text-[#61524B]">
+                        <div className="font-medium text-[var(--text-ink)]">{m.name}</div>
+                        <div className="text-xs text-[var(--text-muted)]">
                           {m.responsibilities.length ? m.responsibilities.join(', ') : 'Team Member'}
                         </div>
                         {role === 'mentor' && m.attentionReasons && m.attentionReasons.length > 0 && (
@@ -545,14 +560,14 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
         <div className="space-y-4">
           {role === 'student' && (
             <Card className="space-y-3 overflow-x-auto">
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-[#2D211C]">
-                <History className="h-4 w-4 text-[#A54D39]" /> My Individual Progress Snapshots ({ws.individualHistory.length})
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-ink)]">
+                <History className="h-4 w-4 text-[var(--accent-text)]" /> My Individual Progress Snapshots ({ws.individualHistory.length})
               </h3>
               {ws.individualHistory.length === 0 ? (
-                <p className="text-sm text-[#61524B]">No historical snapshots recorded yet.</p>
+                <p className="text-sm text-[var(--text-muted)]">No historical snapshots recorded yet.</p>
               ) : (
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#E5DDD5] uppercase text-[#61524B]">
+                  <thead className="border-b border-[var(--border-warm)] uppercase text-[var(--text-muted)]">
                     <tr>
                       <th className="py-2 pr-3">Recorded</th>
                       <th className="py-2 pr-3">Event</th>
@@ -563,7 +578,7 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                       <th className="py-2">Attendance</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#EFE8E0]">
+                  <tbody className="divide-y divide-[var(--border-warm)]">
                     {ws.individualHistory.map((h) => (
                       <tr key={h.id}>
                         <td className="py-2 pr-3">{new Date(h.recordedAt).toLocaleString()}</td>
@@ -585,19 +600,19 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
 
           {(role === 'student' ? (activeTeam ? [activeTeam] : []) : ws.assignedTeams).map((team) => (
             <Card key={team.teamId} className="space-y-3 overflow-x-auto">
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-[#2D211C]">
-                <ChartNoAxesCombined className="h-4 w-4 text-[#A54D39]" /> {team.teamName} — Team Snapshots (
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-ink)]">
+                <ChartNoAxesCombined className="h-4 w-4 text-[var(--accent-text)]" /> {team.teamName} — Team Snapshots (
                 {team.teamHistory.length})
               </h3>
               {team.teamHistory.length === 0 ? (
-                <p className="text-sm text-[#61524B]">No team snapshots recorded yet.</p>
+                <p className="text-sm text-[var(--text-muted)]">No team snapshots recorded yet.</p>
               ) : (
                 <div className="space-y-2">
                   {team.teamHistory.map((h) => (
-                    <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFE8E0] p-2.5 text-xs">
+                    <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-warm)] p-2.5 text-xs">
                       <div>
-                        <span className="font-medium text-[#2D211C]">{h.triggerEvent}</span> ·{' '}
-                        <span className="text-[#61524B]">{new Date(h.recordedAt).toLocaleString()}</span>
+                        <span className="font-medium text-[var(--text-ink)]">{h.triggerEvent}</span> ·{' '}
+                        <span className="text-[var(--text-muted)]">{new Date(h.recordedAt).toLocaleString()}</span>
                       </div>
                       <div className="flex items-center gap-3 tabular-nums">
                         <span>T: {h.taskPercent != null ? `${h.taskPercent}%` : 'N/A'}</span>
@@ -632,13 +647,13 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               subtitle={`Version ${memberModal.progress.calculationVersion}`}
               result={memberModal.progress}
             />
-            <div className="max-h-60 overflow-y-auto rounded-xl border border-[#EFE8E0] p-3 text-xs">
-              <p className="mb-2 font-semibold text-[#2D211C]">Task &amp; Evidence Allocations</p>
+            <div className="max-h-60 overflow-y-auto rounded-xl border border-[var(--border-warm)] p-3 text-xs">
+              <p className="mb-2 font-semibold text-[var(--text-ink)]">Task &amp; Evidence Allocations</p>
               {memberModal.tasks.length === 0 ? (
-                <p className="text-[#61524B]">No assigned official tasks.</p>
+                <p className="text-[var(--text-muted)]">No assigned official tasks.</p>
               ) : (
                 memberModal.tasks.map((t) => (
-                  <div key={t.taskId} className="flex justify-between border-b border-[#F3ECE4] py-1.5 last:border-0">
+                  <div key={t.taskId} className="flex justify-between border-b border-[var(--border-warm)] py-1.5 last:border-0">
                     <span>
                       {t.title} ({t.contributionShare}%)
                     </span>

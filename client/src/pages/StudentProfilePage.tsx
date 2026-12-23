@@ -7,11 +7,13 @@ import {
   Badge,
   Button,
   Card,
+  CircularProgress,
   ErrorState,
   Field,
   Input,
   LoadingState,
   Notice,
+  ProgressBar,
   Select,
   Textarea,
 } from '../components/ui';
@@ -226,10 +228,10 @@ export function StudentProfilePage() {
             type="button"
             variant="secondary"
             size="sm"
-            disabled={avatarBusy}
+            loading={avatarBusy}
             onClick={() => fileInputRef.current?.click()}
           >
-            <Camera size={15} aria-hidden />
+            {!avatarBusy && <Camera size={15} aria-hidden />}
             {avatarBusy ? 'Uploading...' : studentProfile?.hasAvatar ? 'Change photo' : 'Upload photo (optional)'}
           </Button>
           {studentProfile?.hasAvatar && (
@@ -237,10 +239,10 @@ export function StudentProfilePage() {
               type="button"
               variant="ghost"
               size="sm"
-              disabled={avatarBusy}
+              loading={avatarBusy}
               onClick={() => void handleAvatarRemove()}
             >
-              <Trash2 size={15} aria-hidden />
+              {!avatarBusy && <Trash2 size={15} aria-hidden />}
               Remove
             </Button>
           )}
@@ -250,23 +252,30 @@ export function StudentProfilePage() {
       {/* Profile Completion Progress */}
       {studentProfile?.completion && (
         <Card className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-ink)]">Personal Profile Completion</h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Calculated from your 8 optional personal sections (profile photo and official academic fields are not counted).
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <CircularProgress
+                value={studentProfile.completion.percentage}
+                label="Personal profile completion"
+                size={60}
+                strokeWidth={6}
+                color={studentProfile.completion.percentage === 100 ? 'var(--color-success-solid)' : 'var(--accent-primary)'}
+              />
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--text-ink)]">Personal Profile Completion</h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  Calculated from your 8 optional personal sections (profile photo and official academic fields are not counted).
+                </p>
+              </div>
             </div>
             <Badge tone={studentProfile.completion.percentage === 100 ? 'success' : 'accent'}>
               {studentProfile.completion.percentage}% complete
             </Badge>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-canvas)] border border-[var(--border-warm)]">
-            <div
-              className="h-full bg-[var(--accent-primary)] transition-all"
-              style={{ width: `${studentProfile.completion.percentage}%` }}
-            />
-          </div>
+          <ProgressBar
+            value={studentProfile.completion.percentage}
+            label="Personal profile completion bar"
+          />
           {studentProfile.completion.missingSections.length > 0 && (
             <p className="text-xs text-[var(--text-muted)]">
               Missing optional sections: {studentProfile.completion.missingSections.join(', ')}.
@@ -522,7 +531,7 @@ export function StudentProfilePage() {
             <Button type="button" variant="secondary" disabled={saving} onClick={handleCancel}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" loading={saving}>
               {saving ? 'Saving profile...' : 'Save profile'}
             </Button>
           </div>
@@ -537,8 +546,8 @@ export function StudentProfilePage() {
             End your authenticated PROJEXA session on this browser.
           </p>
         </div>
-        <Button variant="secondary" disabled={signingOut} onClick={() => void handleLogout()}>
-          <LogOut size={16} aria-hidden />
+        <Button variant="secondary" loading={signingOut} onClick={() => void handleLogout()}>
+          {!signingOut && <LogOut size={16} aria-hidden />}
           {signingOut ? 'Signing out...' : 'Sign out'}
         </Button>
       </Card>

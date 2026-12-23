@@ -196,11 +196,11 @@ export function AdminDashboardPage() {
           <Badge tone="accent">{sessionId ? 'Selected Session' : 'All Sessions'}</Badge>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Link to="/admin/projects" className="block">
-            <Card className="p-4 transition hover:border-[var(--accent-primary)]">
+          <Link to="/admin/projects" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]">
+            <Card interactive className="p-4">
               <div className="flex items-center justify-between">
                 <p className="text-xs text-[var(--text-muted)]">Active Teams</p>
-                <UsersRound size={16} className="text-[var(--accent-primary)]" aria-hidden />
+                <UsersRound size={16} className="text-[var(--accent-text)]" aria-hidden />
               </div>
               <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
                 {data.academic.activeTeams}
@@ -211,11 +211,11 @@ export function AdminDashboardPage() {
             </Card>
           </Link>
 
-          <Link to="/admin/projects" className="block">
-            <Card className="p-4 transition hover:border-[var(--accent-primary)]">
+          <Link to="/admin/projects" className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]">
+            <Card interactive className="p-4">
               <div className="flex items-center justify-between">
                 <p className="text-xs text-[var(--text-muted)]">Approved Projects</p>
-                <FolderOpen size={16} className="text-[var(--accent-primary)]" aria-hidden />
+                <FolderOpen size={16} className="text-[var(--accent-text)]" aria-hidden />
               </div>
               <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
                 {data.academic.approvedProjects}
@@ -267,13 +267,13 @@ export function AdminDashboardPage() {
           <div className="grid grid-cols-3 gap-3 text-center">
             <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3">
               <p className="text-xs text-[var(--text-muted)]">Complete</p>
-              <p className="mt-1 font-display text-xl font-bold tabular-nums text-[#1D5B36]">
+              <p className="mt-1 font-display text-xl font-bold tabular-nums text-[var(--color-success)]">
                 {data.academic.progressDistribution.complete}
               </p>
             </div>
             <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3">
               <p className="text-xs text-[var(--text-muted)]">Provisional</p>
-              <p className="mt-1 font-display text-xl font-bold tabular-nums text-[var(--accent-primary)]">
+              <p className="mt-1 font-display text-xl font-bold tabular-nums text-[var(--accent-text)]">
                 {data.academic.progressDistribution.provisional}
               </p>
             </div>
@@ -311,7 +311,7 @@ export function AdminDashboardPage() {
             </Link>
           </div>
           {data.academic.incompleteTeams > 0 && (
-            <div className="flex items-center gap-2 rounded-lg border border-[#F0C2BC] bg-[var(--bg-blush)] px-3 py-2 text-xs text-[#8B261D]">
+            <div className="flex items-center gap-2 rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3 py-2 text-xs text-[var(--color-danger-text)]">
               <AlertTriangle size={14} aria-hidden />
               {data.academic.incompleteTeams} team(s) have fewer than 2 active members.
             </div>

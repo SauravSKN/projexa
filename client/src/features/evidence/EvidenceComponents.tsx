@@ -323,36 +323,32 @@ export function EvidenceLibraryView({
         </div>
       )}
 
-      {createTaskId && (
-        <EvidenceEditorModal
-          open={Boolean(createTaskId)}
-          onClose={() => setCreateTaskId(null)}
-          role={role}
-          tasks={activeTasks}
-          initialTaskId={createTaskId}
-          members={members}
-          onSaved={() => {
-            setCreateTaskId(null);
-            load();
-          }}
-        />
-      )}
+      <EvidenceEditorModal
+        open={Boolean(createTaskId)}
+        onClose={() => setCreateTaskId(null)}
+        role={role}
+        tasks={activeTasks}
+        initialTaskId={createTaskId ?? activeTasks[0]?.id ?? ''}
+        members={members}
+        onSaved={() => {
+          setCreateTaskId(null);
+          load();
+        }}
+      />
 
-      {activeEvidence && (
-        <EvidenceEditorModal
-          open={Boolean(activeEvidence)}
-          onClose={() => setActiveEvidence(null)}
-          role={role}
-          tasks={tasks}
-          initialTaskId={activeEvidence.taskId}
-          existingEvidence={activeEvidence}
-          members={members}
-          onSaved={() => {
-            setActiveEvidence(null);
-            load();
-          }}
-        />
-      )}
+      <EvidenceEditorModal
+        open={Boolean(activeEvidence)}
+        onClose={() => setActiveEvidence(null)}
+        role={role}
+        tasks={tasks}
+        initialTaskId={activeEvidence?.taskId ?? activeTasks[0]?.id ?? ''}
+        existingEvidence={activeEvidence}
+        members={members}
+        onSaved={() => {
+          setActiveEvidence(null);
+          load();
+        }}
+      />
     </div>
   );
 }
@@ -444,38 +440,34 @@ export function TaskEvidenceSection({
         </div>
       )}
 
-      {createOpen && (
-        <EvidenceEditorModal
-          open={createOpen}
-          onClose={() => setCreateOpen(false)}
-          role={role}
-          tasks={[task]}
-          initialTaskId={task.id}
-          members={members}
-          onSaved={() => {
-            setCreateOpen(false);
-            load();
-            onChanged?.();
-          }}
-        />
-      )}
+      <EvidenceEditorModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        role={role}
+        tasks={[task]}
+        initialTaskId={task.id}
+        members={members}
+        onSaved={() => {
+          setCreateOpen(false);
+          load();
+          onChanged?.();
+        }}
+      />
 
-      {selected && (
-        <EvidenceEditorModal
-          open={Boolean(selected)}
-          onClose={() => setSelected(null)}
-          role={role}
-          tasks={[task]}
-          initialTaskId={task.id}
-          existingEvidence={selected}
-          members={members}
-          onSaved={() => {
-            setSelected(null);
-            load();
-            onChanged?.();
-          }}
-        />
-      )}
+      <EvidenceEditorModal
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        role={role}
+        tasks={[task]}
+        initialTaskId={task.id}
+        existingEvidence={selected}
+        members={members}
+        onSaved={() => {
+          setSelected(null);
+          load();
+          onChanged?.();
+        }}
+      />
     </div>
   );
 }
@@ -514,6 +506,24 @@ export function EvidenceEditorModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [previewUrl, setPreviewUrl] = useState<{ url: string; name: string; type: string } | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!open) return;
+    setItem(existingEvidence);
+    setTaskId(existingEvidence?.taskId ?? initialTaskId);
+    setTitle(existingEvidence?.title ?? '');
+    setDescription(existingEvidence?.description ?? '');
+    setCategory(existingEvidence?.category ?? 'Source Code');
+    setKind(existingEvidence?.kind ?? 'individual');
+    setContributors(existingEvidence?.contributors.map((c) => c.id) ?? []);
+    setLinksText((existingEvidence?.links ?? []).join('\n'));
+    setReviewReason('');
+    setReviewFeedback('');
+    setError('');
+    setFieldErrors({});
+    setPreviewUrl(null);
+  }, [open, existingEvidence, initialTaskId]);
 
   const isStudent = role === 'student';
   const isMentor = role === 'mentor';
@@ -553,8 +563,6 @@ export function EvidenceEditorModal({
     await refreshDetail(created.id);
     return created;
   };
-
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const validateEvidence = (requireTitleAndDesc: boolean) => {
     const errs: Record<string, string> = {};
@@ -846,10 +854,10 @@ export function EvidenceEditorModal({
         {/* Student Save / Submit */}
         {isEditable && (
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" disabled={busy} onClick={() => void handleSaveDraft()}>
+            <Button variant="secondary" loading={busy} onClick={() => void handleSaveDraft()}>
               Save Draft
             </Button>
-            <Button disabled={busy} onClick={() => void handleSubmit()}>
+            <Button loading={busy} onClick={() => void handleSubmit()}>
               Submit for Verification
             </Button>
           </div>
@@ -881,7 +889,7 @@ export function EvidenceEditorModal({
               <Button variant="secondary" disabled={busy} onClick={() => void handleReview('corrections')}>
                 Request Corrections
               </Button>
-              <Button disabled={busy} onClick={() => void handleReview('verified')}>
+              <Button loading={busy} onClick={() => void handleReview('verified')}>
                 Verify Evidence
               </Button>
             </div>
