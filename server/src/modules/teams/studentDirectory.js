@@ -18,7 +18,10 @@ const BASE_DIRECTORY_SQL = `
     s.label as "sessionLabel",
     s.academic_year as "academicYear",
     s.department as "sessionDepartment",
+    s.eligible_departments as "sessionEligibleDepartments",
     s.eligible_batches as "sessionEligibleBatches",
+    s.eligible_semesters as "sessionEligibleSemesters",
+    s.semester as "sessionSemester",
     s.state::text as "sessionState",
     coalesce(sp.technical_skills, '{}'::text[]) as "technicalSkills",
     coalesce(sp.programming_languages, '{}'::text[]) as "programmingLanguages",
@@ -50,7 +53,7 @@ const BASE_DIRECTORY_SQL = `
         where ti.student_id = p.id and ti.session_id = s.id and ti.state = 'pending' and ti.expires_at > now()
       ) then 'pending_invite'
       when s.id is not null
-        and projexa.student_matches_session(s, sa.department, sa.batch)
+        and projexa.student_matches_session(s, sa.department, sa.batch, sa.semester)
       then 'available'
       else 'ineligible'
     end as availability,
@@ -119,14 +122,23 @@ export function createStudentDirectory(pool, storage = null) {
           reasons.push('Academic session is not active');
         }
         const stuDept = (row.department ?? '').trim().toLowerCase();
-        const sesDept = (row.sessionDepartment ?? '').trim().toLowerCase();
-        if (stuDept !== sesDept) {
+        const eligibleDepts = Array.isArray(row.sessionEligibleDepartments) && row.sessionEligibleDepartments.length > 0
+          ? row.sessionEligibleDepartments
+          : [row.sessionDepartment ?? ''];
+        if (!eligibleDepts.some((d) => (d ?? '').trim().toLowerCase() === stuDept)) {
           reasons.push('Department not eligible for this session');
         }
         const stuBatch = (row.batch ?? '').trim().toUpperCase();
         const eligibleBatches = Array.isArray(row.sessionEligibleBatches) ? row.sessionEligibleBatches : [];
         if (stuBatch && !eligibleBatches.includes(stuBatch)) {
           reasons.push('Batch not eligible for this session');
+        }
+        const stuSem = (row.semester ?? '').trim().toLowerCase();
+        const eligibleSems = Array.isArray(row.sessionEligibleSemesters) && row.sessionEligibleSemesters.length > 0
+          ? row.sessionEligibleSemesters
+          : (row.sessionSemester ? [row.sessionSemester] : []);
+        if (stuSem && eligibleSems.length > 0 && !eligibleSems.some((sVal) => (sVal ?? '').trim().toLowerCase() === stuSem)) {
+          reasons.push('Semester not eligible for this session');
         }
       }
       if (reasons.length === 0) reasons.push('Not eligible for this session');
@@ -136,7 +148,10 @@ export function createStudentDirectory(pool, storage = null) {
     const clean = { ...row };
     delete clean.accountStatus;
     delete clean.sessionDepartment;
+    delete clean.sessionEligibleDepartments;
     delete clean.sessionEligibleBatches;
+    delete clean.sessionEligibleSemesters;
+    delete clean.sessionSemester;
     delete clean.sessionState;
 
     return {
