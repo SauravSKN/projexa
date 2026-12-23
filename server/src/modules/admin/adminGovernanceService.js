@@ -243,8 +243,11 @@ export function createAdminGovernanceService(pool) {
       const code = field(body.code, 'Batch code', 2, 30).toUpperCase();
       const label = field(body.label || code, 'Batch label', 2, 60);
       return withTx(async (db) => {
-        const dup = await db.query(`select id from projexa.academic_batches where upper(code) = upper($1)`, [code]);
-        if (dup.rows[0]) throw conflict('A batch with this code already exists.');
+        const dup = await db.query(
+          `select id from projexa.academic_batches where upper(code) = upper($1) or lower(btrim(label)) = lower(btrim($2))`,
+          [code, label],
+        );
+        if (dup.rows[0]) throw conflict('A batch with this code or label already exists.');
         const res = await db.query(
           `insert into projexa.academic_batches (code, label, created_by)
            values ($1, $2, $3)
@@ -378,7 +381,7 @@ export function createAdminGovernanceService(pool) {
            s.ends_on::text as "endsOn",
            s.archived_at::text as "archivedAt",
            s.archive_reason as "archiveReason",
-           (select count(*)::int from projexa.student_academics sa join projexa.profiles p on p.id = sa.profile_id where sa.academic_session_id = s.id and p.status = 'active') as "eligibleStudents",
+           (select count(*)::int from projexa.student_academics sa join projexa.profiles p on p.id = sa.profile_id where sa.academic_session_id = s.id and p.status = 'active' and projexa.student_matches_session(s, sa.department, sa.batch, sa.semester)) as "eligibleStudents",
            (select count(distinct tm.student_id)::int from projexa.team_memberships tm where tm.session_id = s.id and tm.ended_at is null) as "assignedStudents",
            (select count(distinct t.mentor_id)::int from projexa.teams t where t.session_id = s.id and t.state <> 'rejected') as "mentorCount",
            (select count(*)::int from projexa.teams t where t.session_id = s.id and t.state <> 'rejected') as "teamCount",

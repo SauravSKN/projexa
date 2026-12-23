@@ -68,17 +68,17 @@ async function verifyStudentEligible(db, session, studentId) {
     `select p.id, p.full_name as "fullName"
      from projexa.profiles p
      join projexa.student_academics sa on sa.profile_id = p.id
+     join projexa.academic_sessions s on s.id = sa.academic_session_id
      where p.id = $1
        and p.role = 'student'
        and p.status = 'active'
-       and sa.academic_session_id = $2
-       and lower(btrim(sa.department)) = lower(btrim($3))
-       and (sa.batch is null or upper(btrim(sa.batch)) = any($4::text[]))
+       and s.id = $2
+       and projexa.student_matches_session(s, sa.department, sa.batch, sa.semester)
      for share of p, sa`,
-    [studentId, session.id, session.department, session.eligible_batches],
+    [studentId, session.id],
   );
   if (!res.rows[0]) {
-    throw conflict('This student is not active or does not match the session department/batch.');
+    throw conflict('This student is not active or does not match the session department/batch/semester.');
   }
   return res.rows[0];
 }
