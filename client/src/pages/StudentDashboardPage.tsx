@@ -491,13 +491,13 @@ export function StudentDashboardPage() {
       </div>
 
       {/* Team & Individual Provisional Progress */}
-      <div className="stagger-grid grid gap-4 md:grid-cols-2">
+      <div className="reveal-section stagger-grid grid gap-4 md:grid-cols-2">
         <ProgressCard title="Team Progress" score={progress.team} available={progress.available} onInspect={setBreakdownSpec} />
         <ProgressCard title="Individual Progress" score={progress.individual} available={progress.available} onInspect={setBreakdownSpec} />
       </div>
 
       {/* Tasks, Deadlines & Pending Approvals */}
-      <div className="stagger-grid grid gap-4 md:grid-cols-2">
+      <div className="reveal-section stagger-grid grid gap-4 md:grid-cols-2">
         <Card className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2.5 text-base font-semibold text-[var(--text-ink)]">
@@ -572,7 +572,7 @@ export function StudentDashboardPage() {
       </div>
 
       {/* Meetings & Attendance, Recent Activity */}
-      <div className="stagger-grid grid gap-4 lg:grid-cols-2">
+      <div className="reveal-section stagger-grid grid gap-4 lg:grid-cols-2">
         <Card className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2.5 text-base font-semibold text-[var(--text-ink)]">

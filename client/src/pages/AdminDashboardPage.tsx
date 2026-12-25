@@ -243,7 +243,7 @@ export function AdminDashboardPage() {
       </section>
 
       {/* Filtered Academic Monitoring */}
-      <section className="space-y-3">
+      <section className="reveal-section space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
             Academic Monitoring Summary
@@ -325,7 +325,7 @@ export function AdminDashboardPage() {
       </section>
 
       {/* Progress Distribution (Non-averaged) & Quick Navigation */}
-      <div className="stagger-grid grid gap-4 lg:grid-cols-2">
+      <div className="reveal-section stagger-grid grid gap-4 lg:grid-cols-2">
         <Card className="space-y-3">
           <h3 className="flex items-center gap-2.5 text-base font-semibold text-[var(--text-ink)]">
             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">

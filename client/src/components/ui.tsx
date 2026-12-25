@@ -59,9 +59,9 @@ export function ProjexaMark({ size = 28, className }: { size?: number; className
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" style={{ stopColor: 'var(--mark-from)' }} />
-          <stop offset="52%" style={{ stopColor: 'var(--mark-via)' }} />
-          <stop offset="100%" style={{ stopColor: 'var(--mark-to)' }} />
+          <stop offset="0%" stopColor="#4C1D95" />
+          <stop offset="52%" stopColor="#6D28D9" />
+          <stop offset="100%" stopColor="#DB2777" />
         </linearGradient>
       </defs>
       <rect width="36" height="36" rx="10" fill={`url(#${gradId})`} />
@@ -75,25 +75,25 @@ export function ProjexaMark({ size = 28, className }: { size?: number; className
 }
 
 const buttonVariants = cva(
-  'arrow-cta inline-flex items-center justify-center gap-2 rounded-xl font-medium select-none transition-[color,background-color,background-image,border-color,box-shadow,transform,opacity] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
+  'arrow-cta btn-sig inline-flex items-center justify-center gap-2 rounded-xl font-medium select-none transition-[color,background-color,background-image,border-color,box-shadow,transform,opacity,filter] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
   {
     variants: {
       variant: {
         primary:
-          'btn-primary-surface border border-transparent text-[var(--accent-ink)] shadow-[0_2px_8px_rgba(30,27,46,0.12)] hover:-translate-y-[1.5px] hover:shadow-[var(--shadow-btn-hover)]',
+          'btn-primary-surface btn-sig-primary border border-transparent text-[var(--accent-ink)] shadow-[0_2px_8px_rgba(30,27,46,0.12)] hover:-translate-y-[1px] hover:shadow-[var(--shadow-btn-hover)]',
         secondary:
-          'border border-[var(--secondary-border)] bg-[var(--secondary-bg)] text-[var(--secondary-text)] shadow-[0_1px_2px_rgba(30,27,46,0.04)] hover:-translate-y-[1.5px] hover:border-[var(--card-hover-border)] hover:bg-[var(--secondary-hover)] hover:shadow-[var(--shadow-card)] active:bg-[var(--secondary-active)]',
+          'border border-[var(--secondary-border)] bg-[var(--secondary-bg)] text-[var(--secondary-text)] shadow-[0_1px_2px_rgba(28,26,51,0.05)] hover:-translate-y-[1px] hover:border-[var(--card-hover-border)] hover:bg-[var(--secondary-hover)] hover:shadow-[var(--shadow-card)] active:bg-[var(--secondary-active)]',
         outline:
-          'border border-[var(--accent-primary)] bg-white/85 text-[var(--accent-text)] hover:-translate-y-[1.5px] hover:bg-[var(--accent-soft)] hover:shadow-[var(--shadow-card)] active:bg-[var(--bg-subtle-active)]',
+          'border border-[var(--accent-primary)] bg-[var(--tab-inactive-bg)] text-[var(--accent-text)] hover:-translate-y-[1px] hover:bg-[var(--accent-soft)] hover:shadow-[var(--shadow-card)] active:bg-[var(--bg-subtle-active)]',
         danger:
-          'btn-danger-surface border border-transparent text-[var(--color-danger-ink)] shadow-[0_2px_8px_rgba(180,35,24,0.18)] hover:-translate-y-[1.5px] hover:shadow-[0_6px_16px_rgba(180,35,24,0.28)]',
+          'btn-danger-surface border border-transparent text-[var(--color-danger-ink)] shadow-[0_2px_8px_rgba(180,35,24,0.18)] hover:-translate-y-[1px] hover:shadow-[0_6px_16px_rgba(180,35,24,0.28)]',
         ghost:
-          'border border-transparent bg-transparent text-[var(--text-ink)] hover:-translate-y-[1px] hover:border-[var(--border-warm)] hover:bg-white/80 hover:shadow-sm active:bg-[var(--bg-subtle-hover)]',
+          'border border-transparent bg-transparent text-[var(--text-ink)] hover:-translate-y-[1px] hover:border-[var(--border-warm)] hover:bg-[var(--surface-tinted)] hover:shadow-sm active:bg-[var(--bg-subtle-hover)]',
       },
       size: {
         sm: 'min-h-[2.125rem] shrink-0 px-3.5 py-1.5 text-sm',
         md: 'min-h-[2.5rem] shrink-0 px-4 py-2 text-sm',
-        icon: 'h-9 w-9 shrink-0 rounded-xl',
+        icon: 'btn-sig-icon h-9 w-9 shrink-0 rounded-xl',
       },
     },
     defaultVariants: {
@@ -146,10 +146,10 @@ export function TabButton({
       role="tab"
       aria-selected={active}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2 text-sm font-medium select-none transition-[color,background-color,background-image,border-color,box-shadow,transform,opacity] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
+        'btn-sig inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2 text-sm font-medium select-none transition-[color,background-color,background-image,border-color,box-shadow,transform,opacity,filter] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-canvas)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
         active
-          ? 'btn-primary-surface border-transparent text-[var(--accent-ink)] shadow-sm hover:-translate-y-[1px] hover:shadow-[var(--shadow-btn-hover)]'
-          : 'border-[var(--border-warm)] bg-white/85 text-[var(--text-ink)] backdrop-blur-sm hover:-translate-y-[1px] hover:border-[var(--card-hover-border)] hover:bg-[var(--bg-subtle)] hover:shadow-sm active:bg-[var(--bg-subtle-active)]',
+          ? 'btn-primary-surface btn-sig-primary border-transparent text-[var(--accent-ink)] shadow-sm hover:-translate-y-[1px] hover:shadow-[var(--shadow-btn-hover)]'
+          : 'border-[var(--border-warm)] bg-[var(--tab-inactive-bg)] text-[var(--text-ink)] backdrop-blur-sm hover:-translate-y-[1px] hover:border-[var(--card-hover-border)] hover:bg-[var(--bg-subtle)] hover:shadow-sm active:bg-[var(--bg-subtle-active)]',
         className,
       )}
       {...props}
@@ -219,7 +219,7 @@ export function Input({
     <input
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-xl border bg-white/95 px-3.5 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
+        'h-10 w-full rounded-xl border bg-[var(--input-bg)] px-3.5 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
         invalid
           ? 'border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-2 focus-visible:ring-[var(--color-danger)]/25'
           : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]/20',
@@ -267,7 +267,7 @@ export function Select({
     <select
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-xl border bg-white/95 px-3.5 text-sm text-[var(--text-ink)] transition-colors duration-150 focus-visible:outline-none',
+        'h-10 w-full rounded-xl border bg-[var(--input-bg)] px-3.5 text-sm text-[var(--text-ink)] transition-colors duration-150 focus-visible:outline-none',
         invalid
           ? 'border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-2 focus-visible:ring-[var(--color-danger)]/25'
           : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]/20',
@@ -289,7 +289,7 @@ export const Textarea = forwardRef<
       ref={ref}
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'min-h-[5rem] w-full rounded-xl border bg-white/95 p-3.5 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
+        'min-h-[5rem] w-full rounded-xl border bg-[var(--input-bg)] p-3.5 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
         invalid
           ? 'border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-2 focus-visible:ring-[var(--color-danger)]/25'
           : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]/20',
@@ -435,7 +435,7 @@ export function Modal({
     >
       <div
         className={cn(
-          'fixed inset-0 bg-[#1E1B2E]/45 backdrop-blur-[2px]',
+          'fixed inset-0 bg-[#0F0E1A]/55 backdrop-blur-[2px]',
           closing ? 'modal-overlay-out pointer-events-none' : 'modal-overlay-in',
         )}
         onClick={() => {
@@ -930,7 +930,7 @@ export function WeightedCompositionBar({
         {segments.map((seg, idx) => (
           <div
             key={seg.key}
-            className="rounded-xl border border-[var(--border-warm)]/80 bg-[var(--bg-canvas)]/80 px-2.5 py-2"
+            className="rounded-xl border border-[var(--border-warm)]/80 bg-[var(--bg-raised)]/80 px-2.5 py-2"
           >
             <p className="flex items-center gap-1.5 truncate text-[var(--text-muted)]">
               <span

@@ -8,6 +8,24 @@
     <meta name="theme-color" content="#6D28D9" />
     <title>PROJEXA — Academic Project Workspace</title>
     <meta name="description" content="Faculty-supervised academic project management and provisional progress evaluation platform." />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('projexa-color-mode');
+          var mode =
+            stored === 'dark' || stored === 'light'
+              ? stored
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.dataset.colorMode = mode;
+          var authPaths = { '/login': 1, '/forgot-password': 1, '/reset-password': 1, '/change-password': 1 };
+          if (mode === 'dark' && !authPaths[window.location.pathname]) {
+            document.documentElement.style.backgroundColor = '#0F0E1A';
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
