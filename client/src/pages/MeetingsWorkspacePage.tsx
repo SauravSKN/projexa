@@ -1022,7 +1022,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                 Pending Attendance Correction Requests ({ws.pendingCorrectionRequests.length})
               </h3>
               {ws.pendingCorrectionRequests.map((c) => (
-                <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 text-sm">
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3 text-sm">
                   <div>
                     <p className="font-medium text-[var(--text-ink)]">
                       {c.studentName} · {c.meetingTitle}

@@ -118,6 +118,8 @@ export function VideoBackground({ theme, variant = 'app', overlay, className }: 
   const resolvedOverlay =
     overlay ?? (variant === 'auth' ? 'var(--auth-video-overlay)' : 'var(--video-overlay)');
 
+  const isApp = variant === 'app';
+
   return (
     <div
       aria-hidden="true"
@@ -143,13 +145,54 @@ export function VideoBackground({ theme, variant = 'app', overlay, className }: 
           onLoadedData={() => setLoadedSrc(src)}
           onCanPlay={() => setLoadedSrc(src)}
           onError={() => setFailedSrc(src)}
+          style={isApp ? { filter: 'var(--video-filter)' } : undefined}
           className={cn(
             'h-full w-full object-cover transition-opacity duration-[400ms] ease-out',
             isLoaded ? 'opacity-100' : 'opacity-0',
           )}
         />
       )}
-      <div className="absolute inset-0" style={{ background: resolvedOverlay }} />
+
+      {/* Role-colour tint & formal decorative layers strictly for app dashboards (auth stays unchanged) */}
+      {isApp && (
+        <>
+          <div className="absolute inset-0" style={{ background: 'var(--video-tint)' }} />
+          <div className="absolute inset-0" style={{ background: resolvedOverlay }} />
+          <div className="bg-dot-pattern absolute inset-0" />
+
+          {/* Subtle scroll-parallax ambient gradient shapes */}
+          <div
+            style={{
+              background: 'radial-gradient(circle, var(--parallax-blob-1) 0%, transparent 68%)',
+              transform: 'translate3d(0, var(--scroll-parallax-1, 0px), 0)',
+            }}
+            className="absolute -right-24 top-12 h-[28rem] w-[28rem] rounded-full blur-3xl will-change-transform"
+          />
+          <div
+            style={{
+              background: 'radial-gradient(circle, var(--parallax-blob-2) 0%, transparent 70%)',
+              transform: 'translate3d(0, var(--scroll-parallax-2, 0px), 0)',
+            }}
+            className="absolute bottom-[-6rem] left-[22%] h-[26rem] w-[26rem] rounded-full blur-3xl will-change-transform"
+          />
+
+          {/* Fine hairline architectural edge geometry */}
+          <svg
+            viewBox="0 0 1440 900"
+            preserveAspectRatio="none"
+            fill="none"
+            className="absolute inset-0 h-full w-full"
+          >
+            <line x1="1260" y1="0" x2="1440" y2="180" stroke="var(--edge-line)" strokeWidth="1" />
+            <line x1="1310" y1="0" x2="1440" y2="130" stroke="var(--edge-line)" strokeWidth="1" />
+            <line x1="0" y1="740" x2="160" y2="900" stroke="var(--edge-line)" strokeWidth="1" />
+            <rect x="1396" y="420" width="28" height="28" rx="4" stroke="var(--edge-line)" strokeWidth="1" />
+            <circle cx="1360" cy="780" r="88" stroke="var(--edge-line)" strokeWidth="1" strokeDasharray="6 6" />
+          </svg>
+        </>
+      )}
+
+      {!isApp && <div className="absolute inset-0" style={{ background: resolvedOverlay }} />}
     </div>
   );
 }

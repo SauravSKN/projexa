@@ -24,35 +24,11 @@ export interface ProgressBreakdownSpec {
   progressPageLabel?: string;
 }
 
-const SEGMENT_COUNT = 8;
 const VIEWBOX_SIZE = 120;
 const CENTER = VIEWBOX_SIZE / 2;
-const RADIUS = 44;
+const RADIUS = 46;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const ANIMATION_DURATION_MS = 400;
-
-const SEGMENT_COLORS: string[] = [
-  'var(--ring-start)',
-  'color-mix(in srgb, var(--ring-start) 58%, var(--ring-mid))',
-  'color-mix(in srgb, var(--ring-start) 22%, var(--ring-mid))',
-  'var(--ring-mid)',
-  'color-mix(in srgb, var(--ring-mid) 68%, var(--ring-end))',
-  'color-mix(in srgb, var(--ring-mid) 34%, var(--ring-end))',
-  'var(--ring-end)',
-  'color-mix(in srgb, var(--ring-end) 68%, var(--ring-start))',
-];
-
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-}
-
-function describeArc(cx: number, cy: number, r: number, startAngle: number, endAngle: number): string {
-  const span = Math.max(0.1, Math.min(359.99, endAngle - startAngle));
-  const start = polarToCartesian(cx, cy, r, startAngle);
-  const end = polarToCartesian(cx, cy, r, startAngle + span);
-  const largeArc = span > 180 ? 1 : 0;
-  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
-}
 
 function useAnimatedValue(target: number | null): number {
   const clamped = target === null ? 0 : Math.min(100, Math.max(0, target));
@@ -110,13 +86,13 @@ export function ProgressBreakdownModal({
     <Modal open={open} onClose={onClose} title={spec.title} description={spec.subtitle} size="md">
       <div className="space-y-5">
         {/* Hero Summary */}
-        <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-canvas)]/90 p-4">
+        <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-raised)]/80 p-4">
           <ProgressRing
             value={spec.overallValue}
             label={`${spec.title}: ${displayOverall}`}
             displayText={spec.overallValue === null ? 'N/A' : undefined}
             size={104}
-            strokeWidth={16}
+            strokeWidth={13}
           />
           <div className="min-w-0 flex-1 space-y-1.5">
             {spec.statusLabel && <Badge tone={spec.statusTone ?? 'accent'}>{spec.statusLabel}</Badge>}
@@ -134,7 +110,7 @@ export function ProgressBreakdownModal({
               return (
                 <div
                   key={row.label}
-                  className="space-y-1.5 rounded-xl border border-[var(--border-warm)] bg-white/85 p-3"
+                  className="space-y-1.5 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-raised)]/70 p-3"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -146,7 +122,7 @@ export function ProgressBreakdownModal({
                     </span>
                   </div>
                   {row.percent !== undefined && (
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--progress-track)] shadow-[inset_0_1px_2px_rgba(30,27,46,0.08)]">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--progress-track)] shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)]">
                       {clampedRow !== null && (
                         <div
                           className="progress-fill-transition h-full rounded-full"
@@ -165,7 +141,7 @@ export function ProgressBreakdownModal({
         )}
 
         {spec.note && (
-          <p className="rounded-xl bg-[var(--bg-subtle)]/75 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-muted)]">
+          <p className="rounded-xl bg-[var(--bg-subtle)]/80 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-muted)]">
             {spec.note}
           </p>
         )}
@@ -193,12 +169,10 @@ export interface ProgressRingProps {
   value: number | null;
   label: string;
   size?: number;
-  /** Stroke thickness in SVG viewBox units (120x120). */
+  /** Smooth ring stroke thickness in SVG viewBox units (120x120). */
   strokeWidth?: number;
   displayText?: string;
-  /** When supplied, makes the ring a clickable button invoking this callback. */
   onClick?: () => void;
-  /** Optional inline breakdown spec; if provided without onClick, clicking opens ProgressBreakdownModal automatically. */
   breakdown?: ProgressBreakdownSpec;
   className?: string;
 }
@@ -207,20 +181,20 @@ export function ProgressRing({
   value,
   label,
   size = 84,
-  strokeWidth = 17,
+  strokeWidth = 13,
   displayText,
   onClick,
   breakdown,
   className,
 }: ProgressRingProps) {
   const rawId = useId();
-  const shadowId = `ring-shadow-${rawId.replace(/:/g, '')}`;
+  const gradId = `ring-grad-${rawId.replace(/:/g, '')}`;
   const [modalOpen, setModalOpen] = useState(false);
 
   const clamped = value === null ? null : Math.min(100, Math.max(0, value));
   const animated = useAnimatedValue(clamped);
-  const sweep = clamped === null ? 0 : (animated / 100) * 360;
-  const segmentStep = 360 / SEGMENT_COUNT;
+  const resolvedStroke = Math.min(15, Math.max(10, strokeWidth > 15 ? 13 : strokeWidth));
+  const dashOffset = clamped === null ? CIRCUMFERENCE : CIRCUMFERENCE * (1 - animated / 100);
 
   const isInteractive = Boolean(onClick || breakdown);
   const resolvedText =
@@ -231,10 +205,10 @@ export function ProgressRing({
       ? resolvedText.length > 3
         ? 'text-[10px]'
         : 'text-[11px]'
-      : size <= 76
+      : size <= 72
         ? resolvedText.length > 4
           ? 'text-[11px]'
-          : 'text-sm'
+          : 'text-[13px]'
         : size <= 94
           ? resolvedText.length > 4
             ? 'text-xs'
@@ -250,48 +224,39 @@ export function ProgressRing({
         height={size}
         viewBox={`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`}
         aria-hidden="true"
-        className="overflow-visible"
+        className="-rotate-90"
       >
         <defs>
-          <filter id={shadowId} x="-30%" y="-30%" width="160%" height="160%">
-            <feDropShadow dx="0" dy="0.8" stdDeviation="1.9" floodColor="#1E1B2E" floodOpacity="0.26" />
-          </filter>
+          <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style={{ stopColor: 'var(--ring-start)' }} />
+            <stop offset="52%" style={{ stopColor: 'var(--ring-mid)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--ring-end)' }} />
+          </linearGradient>
         </defs>
 
-        {/* Faint base track */}
+        {/* Smooth faint track */}
         <circle
           cx={CENTER}
           cy={CENTER}
           r={RADIUS}
           fill="none"
           stroke="var(--progress-track)"
-          strokeWidth={strokeWidth}
-          opacity={0.92}
+          strokeWidth={resolvedStroke}
         />
 
-        {/* Overlapping rounded-cap gradient segments */}
-        {clamped !== null && sweep > 0.25 && (
-          <g>
-            {Array.from({ length: SEGMENT_COUNT }, (_, idx) => {
-              const startDeg = idx * segmentStep;
-              if (startDeg >= sweep) return null;
-              const endDeg = Math.min(startDeg + segmentStep, sweep);
-              if (endDeg - startDeg < 0.25) return null;
-              const segColor = SEGMENT_COLORS[idx] ?? 'var(--ring-mid)';
-              return (
-                <path
-                  key={idx}
-                  d={describeArc(CENTER, CENTER, RADIUS, startDeg, endDeg)}
-                  fill="none"
-                  stroke="var(--ring-mid)"
-                  style={{ stroke: segColor }}
-                  strokeWidth={strokeWidth}
-                  strokeLinecap="round"
-                  filter={`url(#${shadowId})`}
-                />
-              );
-            })}
-          </g>
+        {/* Smooth rounded-cap continuous gradient arc */}
+        {clamped !== null && animated > 0.1 && (
+          <circle
+            cx={CENTER}
+            cy={CENTER}
+            r={RADIUS}
+            fill="none"
+            stroke={`url(#${gradId})`}
+            strokeWidth={resolvedStroke}
+            strokeLinecap="round"
+            strokeDasharray={CIRCUMFERENCE}
+            strokeDashoffset={dashOffset}
+          />
         )}
       </svg>
 
@@ -324,7 +289,7 @@ export function ProgressRing({
           aria-label={`${label} — Click to view breakdown`}
           title="View breakdown"
           className={cn(
-            'ring-interactive relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2',
+            'ring-interactive relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)]',
             className,
           )}
           style={{ width: size, height: size }}

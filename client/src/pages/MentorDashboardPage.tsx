@@ -275,10 +275,10 @@ export function MentorDashboardPage() {
                       </p>
                     </div>
                     <span
-                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] ${
                         item.count > 0
-                          ? 'bg-white/80 text-[var(--accent-text)] shadow-sm'
-                          : 'bg-white/60 text-[var(--text-muted)]'
+                          ? 'bg-[var(--bg-surface)] text-[var(--accent-text)] shadow-sm'
+                          : 'bg-[var(--bg-raised)] text-[var(--text-muted)]'
                       }`}
                     >
                       <Icon size={18} aria-hidden />
@@ -292,7 +292,7 @@ export function MentorDashboardPage() {
       </Card>
 
       {/* Compact Overview Metrics */}
-      <div className="stagger-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="reveal-section stagger-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {overviewStats.map((m) => {
           const Icon = m.icon;
           return (
@@ -340,7 +340,7 @@ export function MentorDashboardPage() {
 
       {/* Assigned Teams Progress */}
       {data.assignedTeamsProgress && data.assignedTeamsProgress.length > 0 && (
-        <Card className="space-y-4">
+        <Card className="reveal-section space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2.5 text-base font-semibold text-[var(--text-ink)]">
               <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">

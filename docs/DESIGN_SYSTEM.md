@@ -1,25 +1,37 @@
-# PROJEXA Design System (Role-Themed)
+# PROJEXA Design System (Ink-Indigo & Violet)
 
-PROJEXA uses **one** unified shell across all three roles (`student`, `mentor`, `admin`), themed with role-specific colour tokens via `data-theme` (`auth`, `student`, `mentor`, `admin`).
+PROJEXA uses **one** unified shell across all three roles (`student`, `mentor`, `admin`) sharing the ink-indigo and violet colour family with Light and Dark modes. **The login and auth pages (`[data-theme='auth']`) remain unchanged** (original violet styling, button shape, video overlay, and `ProjexaMark` logo).
 
-## Role Colour Palettes
+## Role Colour Palettes (Light Mode)
 
-| Theme | Primary | Hover | Accent | Sidebar Gradient | Canvas | Cards / Body Text |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Student & Auth** (`auth`, `student`) | `#6D28D9` | `#5B21B6` | `#DB2777` | `#4C1D95` → `#7C3AED` | `#F5F3FF` | `#FFFFFF` (frosted) / `#1E1B2E` |
-| **Mentor** (`mentor`) | `#BE185D` | `#9D174D` | `#0F766E` | `#134E4A` → `#0F766E` | `#FDF2F8` | `#FFFFFF` (frosted) / `#1E1B2E` |
-| **Admin** (`admin`) | `#C2410C` | `#9A3412` | `#0369A1` | `#172033` → `#273653` | `#FFF7ED` | `#FFFFFF` (frosted) / `#1E1B2E` |
+| Theme | Primary | Hover | Sidebar Gradient | Canvas | Surface / Body Text / Border |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Student** (`student`) | `#6D28D9` | `#5B21B6` | `#1E1B4B` → `#5B21B6` | `#F6F5FC` | `#FFFFFF` / `#1C1A33` / `#E3E0F2` |
+| **Mentor** (`mentor`) | `#A21CAF` | `#86198F` | `#1E1B4B` → `#86198F` | `#F6F5FC` | `#FFFFFF` / `#1C1A33` / `#E3E0F2` |
+| **Admin** (`admin`) | `#4338CA` | `#3730A3` | `#1E1B4B` → `#3730A3` | `#F6F5FC` | `#FFFFFF` / `#1C1A33` / `#E3E0F2` |
+| **Auth / Login** (`auth`, unchanged) | `#6D28D9` | `#5B21B6` | N/A (split video layout) | `#F5F3FF` | `#FFFFFF` / `#1E1B2E` / `#E2DCF5` |
 
-## Shared Neutral & Semantic Tokens
+## Dark Mode Palette (Dashboards Only — Auth Unchanged)
 
 | Token | Value | Usage |
 | :--- | :--- | :--- |
-| `--text-ink` | `#1E1B2E` | Primary headings and body text across all themes |
-| `--text-muted` | `#524B68` | Secondary labels and metadata |
-| `--color-success` / `--color-success-bg` | `#15653A` / `#E8F7EE` | Success text and surface |
-| `--color-warning` / `--color-warning-bg` | `#854D0E` / `#FEF3C7` | Warning text and surface |
-| `--color-danger` / `--color-danger-bg` | `#B42318` / `#FFF0EE` | Error / destructive text and surface |
-| `--color-info` / `--color-info-bg` | `#0369A1` / `#E0F2FE` | Informational text and surface |
+| `--bg-canvas` | `#0F0E1A` | Application background |
+| `--bg-surface` | `#1A1830` | Cards, panels, modals |
+| `--bg-raised` | `#24213F` | Inputs, secondary surfaces, raised tiles |
+| `--text-ink` | `#EDEBFA` | Primary headings and body text |
+| `--text-muted` | `#B4B0D0` | Secondary labels and metadata |
+| `--border-warm` | `#34305A` | Card and layout borders |
+| Role Dark Accents | Student `#C4B5FD` · Mentor `#F0ABFC` · Admin `#A5B4FC` | Lighter text and icons on dark surfaces |
+
+## Shared Semantic & Brand Tokens
+
+| Token | Light / Dark | Usage |
+| :--- | :--- | :--- |
+| `--color-success` / `--color-success-bg` | `#15653A` / `#E8F7EE` · `#6EE7B7` / `#064E3B` | Success text and surface |
+| `--color-warning` / `--color-warning-bg` | `#854D0E` / `#FEF3C7` · `#FCD34D` / `#451A03` | Warning text and surface |
+| `--color-danger` / `--color-danger-bg` | `#B42318` / `#FFF0EE` · `#FCA5A5` / `#450A0A` | Error / destructive text and surface (non-shifting) |
+| `--color-info` / `--color-info-bg` | `#0369A1` / `#E0F2FE` · `#93C5FD` / `#172554` | Informational text and surface |
+| `ProjexaMark` | `#4C1D95` → `#6D28D9` → `#DB2777` | Exact login-page brand mark reused unchanged across all dashboards |
 
 ## Typography & Accessibility
 

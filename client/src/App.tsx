@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { RequireRole, SessionProvider, homePathFor, useSession } from './features/auth/session';
 import { NotificationProvider } from './features/notifications/NotificationContext';
+import { ColorModeProvider } from './features/theme/colorMode';
 import { AppShell } from './layouts/AppShell';
 import { AccountProfilePage } from './pages/AccountProfilePage';
 import { AdminAccountsPage } from './pages/AdminAccountsPage';
@@ -32,9 +33,9 @@ type AppTheme = 'auth' | 'student' | 'mentor' | 'admin';
 
 const THEME_META_COLORS: Record<AppTheme, string> = {
   auth: '#6D28D9',
-  student: '#6D28D9',
-  mentor: '#134E4A',
-  admin: '#172033',
+  student: '#1E1B4B',
+  mentor: '#1E1B4B',
+  admin: '#1E1B4B',
 };
 
 const AUTH_PATHS = new Set(['/login', '/forgot-password', '/reset-password', '/change-password']);
@@ -80,10 +81,11 @@ function RootRedirect() {
 export function App() {
   return (
     <BrowserRouter>
-      <SessionProvider>
-        <ThemeController />
-        <NotificationProvider>
-          <Routes>
+      <ColorModeProvider>
+        <SessionProvider>
+          <ThemeController />
+          <NotificationProvider>
+            <Routes>
             <Route path="/" element={<RootRedirect />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -171,6 +173,7 @@ export function App() {
           </Routes>
         </NotificationProvider>
       </SessionProvider>
+      </ColorModeProvider>
     </BrowserRouter>
   );
 }
