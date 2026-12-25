@@ -473,7 +473,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
 
       {error && <ErrorState message={error} onRetry={load} />}
       {toast && (
-        <div className="rounded-xl border border-[var(--color-success-border)] bg-[var(--color-success-bg)] px-4 py-3 text-sm text-[var(--color-success)]">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
           {toast}
         </div>
       )}
@@ -520,7 +520,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       </div>
 
       {/* Navigation tabs & filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-warm)] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD5] pb-3">
         <div role="tablist" aria-label="Meetings sections" className="flex flex-wrap gap-2">
           {(
             [
@@ -549,7 +549,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
             </Select>
           )}
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-[var(--text-muted)]" />
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-[#61524B]" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -582,12 +582,12 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               <option value="online">Online</option>
               <option value="offline">Offline</option>
             </Select>
-            <label className="flex items-center gap-2 text-sm text-[var(--text-ink)]">
+            <label className="flex items-center gap-2 text-sm text-[#4A3B35]">
               <input
                 type="checkbox"
                 checked={pendingOnly}
                 onChange={(e) => setPendingOnly(e.target.checked)}
-                className="rounded border-[var(--border-strong)]"
+                className="rounded border-[#CBBFB4]"
               />
               Attendance Pending Only
             </label>
@@ -615,14 +615,14 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     }}
                     className={`w-full rounded-2xl border p-4 text-left transition ${
                       selectedMeeting?.id === m.id
-                        ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)] shadow-sm'
-                        : 'border-[var(--border-warm)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+                        ? 'border-[#A54D39] bg-[#FFF8F2] shadow-sm'
+                        : 'border-[#E5DDD5] bg-[#FFFEFA] hover:border-[#CBBFB4]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-[var(--text-ink)]">{m.title}</p>
-                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        <p className="font-semibold text-[#2D211C]">{m.title}</p>
+                        <p className="mt-0.5 text-xs text-[#61524B]">
                           {m.teamName} · {m.dateIst} at {m.startTimeIst} IST ({m.durationMinutes}m)
                         </p>
                       </div>
@@ -643,11 +643,11 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-lg font-semibold text-[var(--text-ink)]">{selectedMeeting.title}</h3>
+                          <h3 className="text-lg font-semibold text-[#2D211C]">{selectedMeeting.title}</h3>
                           {stateBadge(selectedMeeting)}
                           {modeBadge(selectedMeeting.mode)}
                         </div>
-                        <p className="mt-1 text-sm text-[var(--text-muted)]">
+                        <p className="mt-1 text-sm text-[#61524B]">
                           {selectedMeeting.teamName} · Mentor: {selectedMeeting.mentorName} · {selectedMeeting.dateIst} at{' '}
                           {selectedMeeting.startTimeIst} IST ({selectedMeeting.durationMinutes} min)
                         </p>
@@ -661,7 +661,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               href={selectedMeeting.venue}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="arrow-cta inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 py-2 text-sm font-medium text-[var(--accent-ink)] shadow-sm hover:-translate-y-[1px] hover:bg-[var(--accent-hover)] hover:shadow-[var(--shadow-btn-hover)]"
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#A54D39] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#893B29]"
                             >
                               Join Meeting <ExternalLink className="h-3.5 w-3.5" />
                             </a>
@@ -716,21 +716,21 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     </div>
 
                     {selectedMeeting.mode === 'offline' && (
-                      <div className="rounded-xl bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-ink)]">
+                      <div className="rounded-xl bg-[#F8F6F2] p-3 text-sm text-[#2D211C]">
                         <span className="font-medium">Location:</span> {selectedMeeting.venue}
                       </div>
                     )}
                     {selectedMeeting.state === 'cancelled' && selectedMeeting.cancellationReason && (
-                      <div className="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+                      <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
                         <span className="font-medium">Cancelled:</span> {selectedMeeting.cancellationReason}
                       </div>
                     )}
 
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Agenda</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-ink)]">{selectedMeeting.agenda}</p>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-[#61524B]">Agenda</p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-[#2D211C]">{selectedMeeting.agenda}</p>
                       {selectedMeeting.instructions && (
-                        <p className="mt-2 text-xs text-[var(--text-muted)]">
+                        <p className="mt-2 text-xs text-[#61524B]">
                           <span className="font-medium">Instructions:</span> {selectedMeeting.instructions}
                         </p>
                       )}
@@ -812,9 +812,9 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     )}
 
                     {/* Participants & Attendance Marking */}
-                    <div className="space-y-2 border-t border-[var(--border-warm)] pt-4">
+                    <div className="space-y-2 border-t border-[#E5DDD5] pt-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h4 className="text-sm font-semibold text-[var(--text-ink)]">
+                        <h4 className="text-sm font-semibold text-[#2D211C]">
                           Participants ({selectedMeeting.participants.filter((p) => !p.removedAt).length})
                         </h4>
                         {role === 'mentor' && selectedMeeting.state === 'completed' && (
@@ -857,11 +857,11 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                         {selectedMeeting.participants.map((p) => (
                           <div
                             key={p.studentId}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-2.5 text-sm"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECE4DC] bg-[#FFFEFA] p-2.5 text-sm"
                           >
                             <div>
-                              <span className="font-medium text-[var(--text-ink)]">{p.name}</span>
-                              {p.rollNumber && <span className="ml-2 text-xs text-[var(--text-muted)]">({p.rollNumber})</span>}
+                              <span className="font-medium text-[#2D211C]">{p.name}</span>
+                              {p.rollNumber && <span className="ml-2 text-xs text-[#61524B]">({p.rollNumber})</span>}
                               {p.removedAt && <Badge tone="neutral">Removed before meeting</Badge>}
                             </div>
 
@@ -880,9 +880,9 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                                     className={`rounded-lg px-2.5 py-1 text-xs font-medium capitalize transition ${
                                       attDraft[p.studentId]?.status === st
                                         ? st === 'present'
-                                          ? 'bg-[var(--color-success-solid)] text-white'
-                                          : 'bg-[var(--color-danger)] text-white'
-                                        : 'bg-[var(--bg-subtle)] text-[var(--text-ink)]'
+                                          ? 'bg-emerald-600 text-white'
+                                          : 'bg-rose-600 text-white'
+                                        : 'bg-[#F3ECE4] text-[#4A3B35]'
                                     }`}
                                   >
                                     {st}
@@ -966,13 +966,13 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     </div>
 
                     {/* Attachments */}
-                    <div className="space-y-2 border-t border-[var(--border-warm)] pt-4">
+                    <div className="space-y-2 border-t border-[#E5DDD5] pt-4">
                       <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-semibold text-[var(--text-ink)]">
+                        <h4 className="text-sm font-semibold text-[#2D211C]">
                           Meeting Attachments ({selectedMeeting.attachments.length})
                         </h4>
                         {selectedMeeting.state !== 'cancelled' && (
-                          <label className="cursor-pointer rounded-lg border border-[var(--border-strong)] px-3 py-1 text-xs font-medium text-[var(--text-ink)] hover:bg-[var(--bg-subtle)]">
+                          <label className="cursor-pointer rounded-lg border border-[#D8CEC4] px-3 py-1 text-xs font-medium text-[#2D211C] hover:bg-[#F3ECE4]">
                             <Paperclip className="mr-1 inline h-3.5 w-3.5" /> Upload File
                             <input
                               type="file"
@@ -1005,7 +1005,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               href={api.meetingAttachmentUrl(selectedMeeting.id, att.id, true)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-canvas)] px-2.5 py-1 text-xs text-[var(--text-ink)] hover:border-[var(--accent-primary)]"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5DDD5] bg-[#F8F6F2] px-2.5 py-1 text-xs text-[#2D211C] hover:border-[#A54D39]"
                             >
                               <FileText className="h-3.5 w-3.5" /> {att.originalName}
                             </a>
@@ -1039,18 +1039,18 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-semibold text-[var(--text-ink)]">{r.title}</h3>
+                      <h3 className="font-semibold text-[#2D211C]">{r.title}</h3>
                       {requestBadge(r.state)}
                       {r.mode ? modeBadge(r.mode) : null}
                     </div>
-                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                    <p className="mt-1 text-xs text-[#61524B]">
                       Requested by {r.requestedByName} ({r.teamName})
                       {r.meetingDate ? ` · ${r.meetingDate} at ${r.startTime} IST (${r.durationMinutes}m)` : ''}
                       {r.venue ? ` · ${r.venue}` : ''}
                     </p>
-                    <p className="mt-2 text-sm text-[var(--text-ink)]">{r.reason || r.agenda}</p>
+                    <p className="mt-2 text-sm text-[#2D211C]">{r.reason || r.agenda}</p>
                     {r.feedback && (
-                      <p className="mt-2 rounded-lg bg-[var(--color-warning-bg)] px-3 py-1.5 text-xs text-[var(--text-ink)]">
+                      <p className="mt-2 rounded-lg bg-[#FFF8DA] px-3 py-1.5 text-xs text-[#2D211C]">
                         <span className="font-medium">Mentor feedback:</span> {r.feedback}
                       </p>
                     )}
@@ -1109,17 +1109,17 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       {tab === 'attendance' && (
         <div className="space-y-4">
           {role === 'mentor' && ws.pendingCorrectionRequests.length > 0 && (
-            <Card className="space-y-3 border-[var(--color-warning-border)] bg-[var(--color-warning-bg)]">
-              <h3 className="text-sm font-semibold text-[var(--text-ink)]">
+            <Card className="space-y-3 border-amber-200 bg-amber-50/40">
+              <h3 className="text-sm font-semibold text-[#2D211C]">
                 Pending Attendance Correction Requests ({ws.pendingCorrectionRequests.length})
               </h3>
               {ws.pendingCorrectionRequests.map((c) => (
                 <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3 text-sm">
                   <div>
-                    <p className="font-medium text-[var(--text-ink)]">
+                    <p className="font-medium text-[#2D211C]">
                       {c.studentName} · {c.meetingTitle}
                     </p>
-                    <p className="text-xs text-[var(--text-muted)]">
+                    <p className="text-xs text-[#61524B]">
                       {c.previousStatus} → {c.requestedStatus} · Reason: {c.reason}
                     </p>
                   </div>
@@ -1169,9 +1169,9 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
 
           {role === 'mentor' && ws.studentAttendanceBreakdown.length > 0 && (
             <Card className="overflow-x-auto">
-              <h3 className="mb-3 text-sm font-semibold text-[var(--text-ink)]">Student Attendance Breakdown</h3>
+              <h3 className="mb-3 text-sm font-semibold text-[#2D211C]">Student Attendance Breakdown</h3>
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-[var(--border-warm)] text-xs uppercase text-[var(--text-muted)]">
+                <thead className="border-b border-[#E5DDD5] text-xs uppercase text-[#61524B]">
                   <tr>
                     <th className="py-2 pr-3">Student</th>
                     <th className="py-2 pr-3">Team</th>
@@ -1181,11 +1181,11 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     <th className="py-2">Attendance %</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--border-warm)]">
+                <tbody className="divide-y divide-[#EFE8E0]">
                   {ws.studentAttendanceBreakdown.map((b) => (
                     <tr key={`${b.teamId}:${b.studentId}`}>
-                      <td className="py-2 pr-3 font-medium text-[var(--text-ink)]">{b.studentName}</td>
-                      <td className="py-2 pr-3 text-[var(--text-muted)]">{b.teamName}</td>
+                      <td className="py-2 pr-3 font-medium text-[#2D211C]">{b.studentName}</td>
+                      <td className="py-2 pr-3 text-[#61524B]">{b.teamName}</td>
                       <td className="py-2 pr-3">{b.present}</td>
                       <td className="py-2 pr-3">{b.absent}</td>
                       <td className="py-2 pr-3">{b.eligible}</td>
@@ -1200,7 +1200,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
           )}
 
           <Card className="space-y-3">
-            <h3 className="text-sm font-semibold text-[var(--text-ink)]">Completed Meeting Attendance History</h3>
+            <h3 className="text-sm font-semibold text-[#2D211C]">Completed Meeting Attendance History</h3>
             {ws.meetings.filter((m) => m.state === 'completed').length === 0 ? (
               <EmptyState title="No finalized attendance yet" description="Completed meetings with recorded attendance will appear here." />
             ) : (
@@ -1209,10 +1209,10 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                 .map((m) => {
                   const myRec = role === 'student' ? m.participants.find((p) => p.studentId === ws.actor) : null;
                   return (
-                    <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-warm)] p-3 text-sm">
+                    <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFE8E0] p-3 text-sm">
                       <div>
-                        <p className="font-medium text-[var(--text-ink)]">{m.title}</p>
-                        <p className="text-xs text-[var(--text-muted)]">
+                        <p className="font-medium text-[#2D211C]">{m.title}</p>
+                        <p className="text-xs text-[#61524B]">
                           {m.dateIst} · {m.presentCount} Present, {m.absentCount} Absent
                         </p>
                       </div>
@@ -1238,7 +1238,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
             <div className="grid gap-4 lg:grid-cols-2">
               <Card className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-[var(--text-ink)]">Official Meeting Journal · {selectedMeeting.title}</h3>
+                  <h3 className="font-semibold text-[#2D211C]">Official Meeting Journal · {selectedMeeting.title}</h3>
                   {selectedMeeting.journal && <Badge tone="accent">v{selectedMeeting.journal.version}</Badge>}
                 </div>
                 {role === 'mentor' ? (
@@ -1292,7 +1292,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     </Button>
                   </>
                 ) : selectedMeeting.journal ? (
-                  <div className="space-y-2 text-sm text-[var(--text-ink)]">
+                  <div className="space-y-2 text-sm text-[#2D211C]">
                     <p>
                       <span className="font-semibold">Discussion:</span> {selectedMeeting.journal.discussionSummary || '—'}
                     </p>
@@ -1309,15 +1309,15 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     )}
                   </div>
                 ) : (
-                  <p className="text-sm text-[var(--text-muted)]">No official journal published yet for this meeting.</p>
+                  <p className="text-sm text-[#61524B]">No official journal published yet for this meeting.</p>
                 )}
               </Card>
 
               <div className="space-y-4">
                 {role === 'student' && (
                   <Card className="space-y-3">
-                    <h3 className="font-semibold text-[var(--text-ink)]">My Private Meeting Notes</h3>
-                    <p className="text-xs text-[var(--text-muted)]">
+                    <h3 className="font-semibold text-[#2D211C]">My Private Meeting Notes</h3>
+                    <p className="text-xs text-[#61524B]">
                       Visible only to you. Never shared with other students or institutional monitoring.
                     </p>
                     <Textarea
@@ -1343,7 +1343,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
 
                 <Card className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-[var(--text-ink)]">Action Items ({selectedMeeting.actionItems.length})</h3>
+                    <h3 className="font-semibold text-[#2D211C]">Action Items ({selectedMeeting.actionItems.length})</h3>
                     {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
                       <Button
                         size="sm"
@@ -1363,16 +1363,16 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                   </div>
 
                   {selectedMeeting.actionItems.length === 0 ? (
-                    <p className="text-sm text-[var(--text-muted)]">No action items recorded for this meeting.</p>
+                    <p className="text-sm text-[#61524B]">No action items recorded for this meeting.</p>
                   ) : (
                     <div className="space-y-2">
                       {selectedMeeting.actionItems.map((ai) => (
-                        <div key={ai.id} className="rounded-xl border border-[var(--border-warm)] p-3 text-sm">
+                        <div key={ai.id} className="rounded-xl border border-[#EFE8E0] p-3 text-sm">
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <p className="font-medium text-[var(--text-ink)]">{ai.title}</p>
-                              {ai.description && <p className="mt-0.5 text-xs text-[var(--text-muted)]">{ai.description}</p>}
-                              <p className="mt-1 text-xs text-[var(--text-muted)]">
+                              <p className="font-medium text-[#2D211C]">{ai.title}</p>
+                              {ai.description && <p className="mt-0.5 text-xs text-[#61524B]">{ai.description}</p>}
+                              <p className="mt-1 text-xs text-[#61524B]">
                                 {ai.assigneeNames.length ? `Suggested: ${ai.assigneeNames.join(', ')}` : 'Team follow-up'}
                                 {ai.dueOn ? ` · Due ${ai.dueOn}` : ''}
                               </p>
@@ -1380,7 +1380,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                             {ai.taskProposalId ? (
                               <Link
                                 to={`/${role === 'mentor' ? 'mentor/tasks' : 'student/work'}/${selectedMeeting.projectId}`}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#A54D39] hover:underline"
                               >
                                 <ListTodo className="h-3.5 w-3.5" /> {ai.officialTaskState ?? ai.taskProposalState ?? 'Draft Proposal'}
                               </Link>
@@ -1418,8 +1418,8 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       {tab === 'calendar' && (
         <Card className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 font-semibold text-[var(--text-ink)]">
-              <CalendarDays className="h-4 w-4 text-[var(--accent-text)]" /> {calMonth} (Asia/Kolkata)
+            <h3 className="flex items-center gap-2 font-semibold text-[#2D211C]">
+              <CalendarDays className="h-4 w-4 text-[#A54D39]" /> {calMonth} (Asia/Kolkata)
             </h3>
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" onClick={() => shiftMonth(-1)}>
@@ -1443,7 +1443,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
 
           <div className="hidden grid-cols-7 gap-2 md:grid">
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-              <div key={d} className="text-center text-xs font-semibold text-[var(--text-muted)]">
+              <div key={d} className="text-center text-xs font-semibold text-[#61524B]">
                 {d}
               </div>
             ))}
@@ -1457,19 +1457,19 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                   !cell.date
                     ? 'border-transparent bg-transparent'
                     : calSelectedDate === cell.date
-                      ? 'border-[var(--accent-primary)] bg-[var(--accent-soft)]'
-                      : 'border-[var(--border-warm)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
+                      ? 'border-[#A54D39] bg-[#FFF8F2]'
+                      : 'border-[#EFE8E0] bg-[#FFFEFA] hover:border-[#CBBFB4]'
                 }`}
               >
-                {cell.day && <div className="text-xs font-semibold text-[var(--text-ink)]">{cell.day}</div>}
+                {cell.day && <div className="text-xs font-semibold text-[#2D211C]">{cell.day}</div>}
                 <div className="mt-1 space-y-1">
                   {cell.meetings.slice(0, 2).map((m) => (
-                    <div key={m.id} className="truncate rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--text-ink)]">
+                    <div key={m.id} className="truncate rounded bg-[#F3ECE4] px-1.5 py-0.5 text-[11px] text-[#2D211C]">
                       {m.startTimeIst} {m.title}
                     </div>
                   ))}
                   {cell.meetings.length > 2 && (
-                    <div className="text-[10px] text-[var(--text-muted)]">+{cell.meetings.length - 2} more</div>
+                    <div className="text-[10px] text-[#61524B]">+{cell.meetings.length - 2} more</div>
                   )}
                 </div>
               </button>
@@ -1481,10 +1481,10 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               ? ws.meetings.filter((m) => m.dateIst === calSelectedDate)
               : ws.meetings.filter((m) => m.dateIst.startsWith(calMonth))
             ).map((m) => (
-              <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-warm)] p-3 text-sm">
+              <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EFE8E0] p-3 text-sm">
                 <div>
-                  <p className="font-medium text-[var(--text-ink)]">{m.title}</p>
-                  <p className="text-xs text-[var(--text-muted)]">
+                  <p className="font-medium text-[#2D211C]">{m.title}</p>
+                  <p className="text-xs text-[#61524B]">
                     {m.dateIst} · {m.startTimeIst} IST · {m.teamName}
                   </p>
                 </div>
@@ -1643,12 +1643,12 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               </Field>
               {role === 'mentor' && activeTeam && (
                 <div>
-                  <p className="mb-1 text-xs font-medium text-[var(--text-ink)]">Participants</p>
+                  <p className="mb-1 text-xs font-medium text-[#4A3B35]">Participants</p>
                   <div className="flex flex-wrap gap-2">
                     {activeTeam.members.map((m) => {
                       const checked = formParticipants.includes(m.id);
                       return (
-                        <label key={m.id} className="flex items-center gap-1.5 rounded-lg border border-[var(--border-warm)] px-2.5 py-1 text-xs">
+                        <label key={m.id} className="flex items-center gap-1.5 rounded-lg border border-[#E5DDD5] px-2.5 py-1 text-xs">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -1960,7 +1960,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       <Modal open={Boolean(corrModal)} onClose={() => setCorrModal(null)} size="sm" title="Request Attendance Correction">
         <div className="space-y-3">
           {modalError && <Notice tone="error">{modalError}</Notice>}
-          <p className="text-sm text-[var(--text-ink)]">
+          <p className="text-sm text-[#4A3B35]">
             Current status: <strong className="capitalize">{corrModal?.currentStatus}</strong> → Requesting:{' '}
             <strong>{corrModal?.currentStatus === 'present' ? 'absent' : 'present'}</strong>
           </p>
@@ -2032,12 +2032,12 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
           </Field>
           {selectedMeeting && (
             <div>
-              <p className="mb-1 text-xs font-medium text-[var(--text-ink)]">Suggested Assignees</p>
+              <p className="mb-1 text-xs font-medium text-[#4A3B35]">Suggested Assignees</p>
               <div className="flex flex-wrap gap-2">
                 {selectedMeeting.participants
                   .filter((p) => !p.removedAt)
                   .map((p) => (
-                    <label key={p.studentId} className="flex items-center gap-1.5 rounded-lg border border-[var(--border-warm)] px-2.5 py-1 text-xs">
+                    <label key={p.studentId} className="flex items-center gap-1.5 rounded-lg border border-[#E5DDD5] px-2.5 py-1 text-xs">
                       <input
                         type="checkbox"
                         checked={aiAssignees.includes(p.studentId)}

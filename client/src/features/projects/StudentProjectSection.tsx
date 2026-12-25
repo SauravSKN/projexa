@@ -584,7 +584,7 @@ export function StudentProjectSection() {
                             type="button"
                             aria-label={`Remove ${att.filename}`}
                             onClick={() => void handleDetachFile(att.id)}
-                            className="text-[var(--text-muted)] hover:text-[var(--color-danger-text)]"
+                            className="text-[var(--text-muted)] hover:text-[#8B261D]"
                           >
                             <Trash2 size={13} aria-hidden />
                           </button>
@@ -604,13 +604,12 @@ export function StudentProjectSection() {
                     : 'All active members can edit the draft; only the appointed Team Leader can submit.'}
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="submit" variant="secondary" loading={busy}>
+                  <Button type="submit" variant="secondary" disabled={busy}>
                     {busy ? 'Saving...' : 'Save Draft'}
                   </Button>
                   {project && data.isLeader && (
                     <Button
                       type="button"
-                      loading={busy}
                       disabled={busy || !data.readiness.isReady}
                       onClick={() => void handleSubmitProposal()}
                     >
@@ -780,7 +779,7 @@ export function StudentProjectSection() {
               Save Draft
             </Button>
             {data.isLeader && (
-              <Button type="button" loading={busy} onClick={() => void handleSaveModification(true)}>
+              <Button type="button" disabled={busy} onClick={() => void handleSaveModification(true)}>
                 Submit Modification
               </Button>
             )}

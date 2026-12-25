@@ -599,7 +599,7 @@ export function StudentTeamPage() {
             <Button type="button" variant="secondary" disabled={busy} onClick={() => setAcceptingInvite(null)}>
               Cancel
             </Button>
-            <Button type="submit" loading={busy}>
+            <Button type="submit" disabled={busy}>
               {busy ? 'Submitting...' : 'Accept and submit preferences'}
             </Button>
           </div>
@@ -854,7 +854,7 @@ export function StudentTeamPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setReqModal(null)}>
                 Cancel
               </Button>
-              <Button type="submit" loading={busy}>
+              <Button type="submit" disabled={busy}>
                 {busy ? 'Submitting...' : 'Submit Request'}
               </Button>
             </div>

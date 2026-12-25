@@ -1,9 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Button, Field, Notice, PasswordInput } from '../components/ui';
+import { Button, Card, Field, Notice, PasswordInput } from '../components/ui';
 import { useSession } from '../features/auth/session';
-import { AuthLayout } from '../layouts/AuthLayout';
 import { api, messageFor } from '../services/api';
 
 function extractRecoveryToken(): string | null {
@@ -54,26 +52,25 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout
-      title="Reset password"
-      subtitle={
-        token
-          ? 'Choose a new password (minimum 12 characters) for your PROJEXA account.'
-          : 'This reset link is missing or invalid. Request a new recovery link.'
-      }
-    >
-      <div className="space-y-4">
+    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] p-4">
+      <Card className="w-full max-w-md space-y-5 p-6">
+        <div>
+          <h1 className="text-xl font-bold text-[var(--text-ink)]">Reset password</h1>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            {token
+              ? 'Choose a new password (minimum 12 characters) for your PROJEXA account.'
+              : 'This reset link is missing or invalid. Request a new recovery link.'}
+          </p>
+        </div>
+
         {error && <Notice tone="error">{error}</Notice>}
 
         {!token ? (
           <div className="space-y-3">
             <Link to="/forgot-password" className="block">
-              <Button className="w-full">
-                <span>Request a new link</span>
-                <ArrowRight size={16} className="arrow-slide-right shrink-0" aria-hidden />
-              </Button>
+              <Button className="w-full">Request a new link</Button>
             </Link>
-            <Link to="/login" className="block text-center text-xs font-medium text-[var(--accent-text)] hover:underline">
+            <Link to="/login" className="block text-center text-xs font-medium text-[var(--accent-primary)] hover:underline">
               Back to sign in
             </Link>
           </div>
@@ -101,13 +98,12 @@ export function ResetPasswordPage() {
               />
             </Field>
 
-            <Button type="submit" className="w-full" loading={busy}>
-              <span>{busy ? 'Resetting password...' : 'Reset password'}</span>
-              {!busy && <ArrowRight size={16} className="arrow-slide-right shrink-0" aria-hidden />}
+            <Button type="submit" className="w-full" disabled={busy}>
+              {busy ? 'Resetting password...' : 'Reset password'}
             </Button>
           </form>
         )}
-      </div>
-    </AuthLayout>
+      </Card>
+    </div>
   );
 }

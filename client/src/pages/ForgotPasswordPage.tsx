@@ -1,8 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Button, Field, Input, Notice } from '../components/ui';
-import { AuthLayout } from '../layouts/AuthLayout';
+import { Button, Card, Field, Input, Notice } from '../components/ui';
 import { api, messageFor } from '../services/api';
 
 export function ForgotPasswordPage() {
@@ -28,11 +26,18 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <AuthLayout
-      title="Forgot password"
-      subtitle="Enter your institutional email to request a password reset link."
-    >
-      <div className="space-y-4">
+    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] p-4">
+      <Card className="w-full max-w-md space-y-5 p-6">
+        <div className="flex items-center gap-3">
+          <img src="/projexa-mark.svg" alt="" className="h-9 w-9 rounded-lg" />
+          <div>
+            <h1 className="text-xl font-bold text-[var(--text-ink)]">Forgot password</h1>
+            <p className="text-xs text-[var(--text-muted)]">
+              Enter your institutional email to request a password reset link.
+            </p>
+          </div>
+        </div>
+
         {error && <Notice tone="error">{error}</Notice>}
 
         {sent ? (
@@ -62,19 +67,18 @@ export function ForgotPasswordPage() {
               />
             </Field>
 
-            <Button type="submit" className="w-full" loading={busy}>
-              <span>{busy ? 'Sending request...' : 'Send reset link'}</span>
-              {!busy && <ArrowRight size={16} className="arrow-slide-right shrink-0" aria-hidden />}
+            <Button type="submit" className="w-full" disabled={busy}>
+              {busy ? 'Sending request...' : 'Send reset link'}
             </Button>
 
             <div className="text-center">
-              <Link to="/login" className="text-xs font-medium text-[var(--accent-text)] hover:underline">
+              <Link to="/login" className="text-xs font-medium text-[var(--accent-primary)] hover:underline">
                 Back to sign in
               </Link>
             </div>
           </form>
         )}
-      </div>
-    </AuthLayout>
+      </Card>
+    </div>
   );
 }

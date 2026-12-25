@@ -208,7 +208,7 @@ function TaskProjectsIndex({ role }: { role: Role }) {
                 <span className="text-xs text-[var(--muted)]">Mentor: {p.mentorName}</span>
                 <Link
                   to={`${basePath}/${p.id}`}
-                  className="arrow-cta inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:-translate-y-[1px] hover:bg-[var(--accent-hover)] hover:shadow-[var(--shadow-btn-hover)]"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
                 >
                   Open Workspace
                 </Link>
@@ -1068,7 +1068,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                                 setDetailTab('info');
                                 setSearchParams({ item: t.id }, { replace: true });
                               }}
-                              className="card-interactive w-full rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3 text-left shadow-sm"
+                              className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left shadow-sm transition hover:border-[var(--accent)]"
                             >
                               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
                                 <Badge tone={PRIORITY_TONE[t.body.priority]}>{t.body.priority}</Badge>
@@ -1296,7 +1296,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                             active
                               ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
                               : done
-                                ? 'bg-[var(--color-success-bg)] text-[var(--color-success)]'
+                                ? 'bg-[var(--bg-mint)] text-[#1D5B36]'
                                 : 'text-[var(--text-muted)]'
                           }`}
                         >
@@ -1384,7 +1384,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                 )}
 
                 {isMentor && selectedTask.state === 'in_review' && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--surface-muted)] p-3">
                     <div className="text-xs">
                       <div className="font-semibold text-[var(--ink)]">Awaiting Completion Certification</div>
                       <div className="text-[var(--muted)]">
@@ -1544,7 +1544,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                       placeholder="Add a checklist subtask..."
                       aria-label="New subtask title"
                     />
-                    <Button type="submit" loading={busy} disabled={busy || !newSubtask.trim()}>
+                    <Button type="submit" disabled={busy || !newSubtask.trim()}>
                       Add
                     </Button>
                   </form>
@@ -1638,7 +1638,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                       aria-label="Task comment"
                     />
                     <div className="flex justify-end">
-                      <Button type="submit" size="sm" loading={busy} disabled={busy || !newComment.trim()}>
+                      <Button type="submit" size="sm" disabled={busy || !newComment.trim()}>
                         Post Comment
                       </Button>
                     </div>
@@ -1789,7 +1789,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
               <Button type="button" variant="secondary" onClick={() => setCompletionModalTask(null)} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" loading={busy} disabled={busy || selectedEvidenceVersionIds.length === 0}>
+              <Button type="submit" disabled={busy || selectedEvidenceVersionIds.length === 0}>
                 Submit for Completion Review
               </Button>
             </div>
@@ -1962,7 +1962,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
               <Button type="button" variant="secondary" onClick={() => setReasonModal(null)} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" loading={busy}>
+              <Button type="submit" disabled={busy}>
                 {reasonModal.confirmLabel}
               </Button>
             </div>
@@ -2114,7 +2114,7 @@ function ProjectTaskBoard({ projectId, role }: { projectId: string; role: Role }
                       </div>
                     </div>
                     {fieldErrors.owners && (
-                      <p role="alert" className="text-xs font-medium text-[var(--color-danger)]">
+                      <p role="alert" className="text-xs font-medium text-[#B42318]">
                         {fieldErrors.owners}
                       </p>
                     )}
