@@ -590,7 +590,7 @@ export function AdminSessionsPage() {
             <Button type="button" variant="secondary" disabled={busy} onClick={() => setSessionModal(null)}>
               Cancel
             </Button>
-            <Button type="submit" loading={busy}>
+            <Button type="submit" disabled={busy}>
               {busy ? 'Saving...' : 'Save Session'}
             </Button>
           </div>
@@ -613,7 +613,7 @@ export function AdminSessionsPage() {
               </div>
               <div className="rounded-lg bg-[var(--bg-canvas)] p-3">
                 <p className="text-xs text-[var(--text-muted)]">Eligible (Unassigned)</p>
-                <p className="font-display text-xl font-bold tabular-nums text-[var(--color-success)]">{eligPreview.data.eligible}</p>
+                <p className="font-display text-xl font-bold tabular-nums text-[#1D5B36]">{eligPreview.data.eligible}</p>
               </div>
               <div className="rounded-lg bg-[var(--bg-canvas)] p-3">
                 <p className="text-xs text-[var(--text-muted)]">Already Assigned</p>
@@ -693,7 +693,7 @@ export function AdminSessionsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setClosureModal(null)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="danger" loading={busy} disabled={busy || !closureModal.canArchive}>
+              <Button type="submit" variant="danger" disabled={busy || !closureModal.canArchive}>
                 {busy ? 'Archiving...' : 'Confirm Archive Session'}
               </Button>
             </div>
@@ -732,7 +732,7 @@ export function AdminSessionsPage() {
             <Button type="button" variant="secondary" disabled={busy} onClick={() => setClsModal(null)}>
               Cancel
             </Button>
-            <Button type="submit" loading={busy}>
+            <Button type="submit" disabled={busy}>
               {busy ? 'Saving...' : 'Save'}
             </Button>
           </div>

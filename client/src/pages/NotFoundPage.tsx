@@ -1,25 +1,21 @@
-import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Button } from '../components/ui';
-import { AuthLayout } from '../layouts/AuthLayout';
+import { Button, Card } from '../components/ui';
 
 export function NotFoundPage() {
   return (
-    <AuthLayout
-      title="Page not found"
-      subtitle="The page you requested does not exist or has moved."
-    >
-      <div className="space-y-4">
-        <p className="inline-flex rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-[var(--accent-soft-text)]">
-          404
+    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] p-4">
+      <Card className="w-full max-w-md space-y-4 text-center">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-primary)]">404</p>
+        <h1 className="text-2xl font-bold text-[var(--text-ink)]">Page not found</h1>
+        <p className="text-sm text-[var(--text-muted)]">
+          The page you requested does not exist or has moved.
         </p>
-        <Link to="/login" className="block">
-          <Button className="w-full">
-            <span>Return to sign in</span>
-            <ArrowRight size={16} className="arrow-slide-right shrink-0" aria-hidden />
-          </Button>
-        </Link>
-      </div>
-    </AuthLayout>
+        <div className="pt-2">
+          <Link to="/login">
+            <Button>Return to sign in</Button>
+          </Link>
+        </div>
+      </Card>
+    </div>
   );
 }

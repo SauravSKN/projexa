@@ -566,7 +566,7 @@ export function AdminAccountsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => openModal(null)}>
                 Cancel
               </Button>
-              <Button type="submit" loading={busy}>
+              <Button type="submit" disabled={busy}>
                 {busy ? 'Creating...' : 'Create account'}
               </Button>
             </div>
@@ -595,7 +595,7 @@ export function AdminAccountsPage() {
                 </Button>
               </div>
             </Field>
-            {copied && <p className="text-xs text-[var(--color-success)]">Copied to clipboard.</p>}
+            {copied && <p className="text-xs text-[#1D5B36]">Copied to clipboard.</p>}
             <div className="flex justify-end">
               <Button
                 onClick={() => {
@@ -748,7 +748,7 @@ export function AdminAccountsPage() {
                           <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { setReauthOpen(false); setReauthPassword(''); }}>
                             Cancel
                           </Button>
-                          <Button type="submit" size="sm" loading={busy}>
+                          <Button type="submit" size="sm" disabled={busy}>
                             {busy ? 'Verifying...' : 'Verify & Reveal'}
                           </Button>
                         </div>
@@ -855,7 +855,7 @@ export function AdminAccountsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => openModal({ type: 'details', user: modal.user })}>
                 Cancel
               </Button>
-              <Button type="submit" loading={busy}>
+              <Button type="submit" disabled={busy}>
                 {busy ? 'Saving...' : 'Save changes'}
               </Button>
             </div>
@@ -910,7 +910,7 @@ export function AdminAccountsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => openModal({ type: 'details', user: modal.user })}>
                 Cancel
               </Button>
-              <Button type="submit" loading={busy}>
+              <Button type="submit" disabled={busy}>
                 {busy ? 'Saving...' : 'Save changes'}
               </Button>
             </div>
@@ -929,7 +929,7 @@ export function AdminAccountsPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => openModal({ type: 'details', user: modal.user })}>
                 Cancel
               </Button>
-              <Button type="submit" variant={modal.user.status === 'active' ? 'danger' : 'primary'} loading={busy}>
+              <Button type="submit" variant={modal.user.status === 'active' ? 'danger' : 'primary'} disabled={busy}>
                 {busy ? 'Updating...' : modal.user.status === 'active' ? 'Confirm deactivation' : 'Confirm activation'}
               </Button>
             </div>
@@ -970,7 +970,7 @@ export function AdminAccountsPage() {
                           <div>
                             <p className="font-medium">Line {row.line}: {row.data.fullName} ({row.data.email})</p>
                             {row.errors.map((err) => (
-                              <p key={err} className="text-[var(--color-danger-text)]">{err}</p>
+                              <p key={err} className="text-[#8B261D]">{err}</p>
                             ))}
                           </div>
                           <Badge tone={row.errors.length === 0 ? 'success' : 'danger'}>
@@ -986,7 +986,7 @@ export function AdminAccountsPage() {
                   <Button type="button" variant="secondary" disabled={busy} onClick={() => openModal(null)}>
                     Cancel
                   </Button>
-                  <Button type="submit" loading={busy} disabled={busy || !csvText}>
+                  <Button type="submit" disabled={busy || !csvText}>
                     {busy ? 'Processing...' : importPreview ? `Import ${validPreviewCount} valid` : 'Preview rows'}
                   </Button>
                 </div>

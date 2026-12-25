@@ -20,17 +20,9 @@ import type {
   AdminDashboardResponse,
 } from '../../../packages/contracts';
 import { Badge, Button, Card, ErrorState, LoadingState, Select } from '../components/ui';
-import {
-  ProgressBreakdownModal,
-  ProgressRing,
-  type ProgressBreakdownSpec,
-} from '../components/ProgressRing';
-import { WelcomeBanner, formatTodayLabel } from '../components/WelcomeBanner';
-import { useSession } from '../features/auth/session';
 import { api, messageFor } from '../services/api';
 
 export function AdminDashboardPage() {
-  const { current } = useSession();
   const [data, setData] = useState<AdminDashboardResponse | null>(null);
   const [sessions, setSessions] = useState<AdminAcademicSessionItem[]>([]);
   const [classifications, setClassifications] = useState<AcademicClassificationsResponse | null>(null);
@@ -39,7 +31,6 @@ export function AdminDashboardPage() {
   const [batch, setBatch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [breakdownSpec, setBreakdownSpec] = useState<ProgressBreakdownSpec | null>(null);
 
   const load = useCallback(
     (signal?: AbortSignal) => {
@@ -81,85 +72,41 @@ export function AdminDashboardPage() {
   if (error && !data) return <ErrorState message={error} onRetry={() => load()} />;
   if (!data) return null;
 
-  const adminName = current.state === 'ready' ? current.user.fullName : 'Administrator';
   const hasFilter = Boolean(sessionId || department || batch);
-
-  const openAttendanceModal = () => {
-    const pct = data.academic.attendancePercent;
-    setBreakdownSpec({
-      title: 'Institutional Attendance',
-      subtitle: sessionId ? 'Selected academic session scope' : 'All academic sessions scope',
-      statusLabel: pct != null ? `${pct}%` : 'N/A',
-      statusTone: pct != null ? 'accent' : 'neutral',
-      overallValue: pct,
-      disclaimer: 'Counts finalized eligible meeting attendance records within the current filter scope.',
-      rows: [
-        {
-          label: 'Attendance Records',
-          value: `${data.academic.attendancePresent} / ${data.academic.attendanceTotal}`,
-          sublabel: 'Present out of total finalized records',
-          percent: pct,
-        },
-        {
-          label: 'Final Submissions Approved',
-          value: String(data.academic.finalSubmissionsApproved),
-          sublabel: 'Separate submission count (not weighted into attendance)',
-        },
-        {
-          label: 'Final Submissions Pending',
-          value: String(data.academic.finalSubmissionsPending),
-          sublabel: 'Separate submission count (not weighted into attendance)',
-        },
-      ],
-    });
-  };
 
   return (
     <div className="space-y-6">
-      <WelcomeBanner
-        kicker="Institutional Administration"
-        greeting={`Welcome back, ${adminName}`}
-        subtitle="Monitor accounts, academic sessions, teams, projects, progress distribution, and governance actions."
-        dateLabel={formatTodayLabel()}
-        icon={ShieldCheck}
-        actions={
-          <>
-            <Link to="/admin/accounts">
-              <Button
-                variant="secondary"
-                size="sm"
-                className="border-white bg-white text-[var(--accent-primary)] shadow-[0_6px_18px_rgba(0,0,0,0.16)] hover:border-white hover:bg-white/95 hover:text-[var(--accent-hover)] active:bg-white/90"
-              >
-                <UserPlus size={14} aria-hidden />
-                Manage Accounts
-              </Button>
-            </Link>
-            <Link to="/admin/sessions">
-              <Button
-                variant="outline"
-                size="sm"
-                className="border-white/35 bg-white/15 text-white backdrop-blur-sm hover:border-white/60 hover:bg-white/25 hover:text-white"
-              >
-                <CalendarDays size={14} aria-hidden />
-                Sessions &amp; Config
-              </Button>
-            </Link>
-            <Link to="/admin/reports">
-              <Button
-                variant="outline"
-                size="sm"
-                className="border-white/35 bg-white/15 text-white backdrop-blur-sm hover:border-white/60 hover:bg-white/25 hover:text-white"
-              >
-                <FileText size={14} aria-hidden />
-                Reports
-              </Button>
-            </Link>
-          </>
-        }
-      />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-[var(--text-ink)]">Institutional Overview</h1>
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
+            Monitor accounts, academic sessions, teams, projects, progress distribution, and governance actions.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/admin/accounts">
+            <Button size="sm">
+              <UserPlus size={14} aria-hidden />
+              Manage Accounts
+            </Button>
+          </Link>
+          <Link to="/admin/sessions">
+            <Button variant="secondary" size="sm">
+              <CalendarDays size={14} aria-hidden />
+              Sessions &amp; Config
+            </Button>
+          </Link>
+          <Link to="/admin/reports">
+            <Button variant="secondary" size="sm">
+              <FileText size={14} aria-hidden />
+              Reports
+            </Button>
+          </Link>
+        </div>
+      </div>
 
       {/* Scope Filters */}
-      <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Select aria-label="Filter by academic session" value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
           <option value="">All Academic Sessions</option>
           {sessions.map((s) => (
@@ -202,31 +149,29 @@ export function AdminDashboardPage() {
       </Card>
 
       {/* Institution-Wide Account & Session Totals */}
-      <section className="space-y-3">
+      <section className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-muted)]">
             Institution-Wide Totals
           </h2>
           <Badge tone="neutral">All Sessions</Badge>
         </div>
-        <div className="stagger-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card className="p-4">
-            <p className="text-xs font-medium text-[var(--text-muted)]">Active / Total Students</p>
-            <p className="mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
-              {data.institution.activeStudents}{' '}
-              <span className="text-sm font-normal text-[var(--text-muted)]">/ {data.institution.totalStudents}</span>
+            <p className="text-xs text-[var(--text-muted)]">Active / Total Students</p>
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
+              {data.institution.activeStudents} <span className="text-sm font-normal text-[var(--text-muted)]">/ {data.institution.totalStudents}</span>
             </p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs font-medium text-[var(--text-muted)]">Active / Total Mentors</p>
-            <p className="mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
-              {data.institution.activeMentors}{' '}
-              <span className="text-sm font-normal text-[var(--text-muted)]">/ {data.institution.totalMentors}</span>
+            <p className="text-xs text-[var(--text-muted)]">Active / Total Mentors</p>
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
+              {data.institution.activeMentors} <span className="text-sm font-normal text-[var(--text-muted)]">/ {data.institution.totalMentors}</span>
             </p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs font-medium text-[var(--text-muted)]">Active Academic Sessions</p>
-            <p className="mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
+            <p className="text-xs text-[var(--text-muted)]">Active Academic Sessions</p>
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
               {data.institution.activeSessions}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -234,8 +179,8 @@ export function AdminDashboardPage() {
             </p>
           </Card>
           <Card className="p-4">
-            <p className="text-xs font-medium text-[var(--text-muted)]">Unassigned Eligible Students</p>
-            <p className="mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
+            <p className="text-xs text-[var(--text-muted)]">Unassigned Eligible Students</p>
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
               {data.academic.unassignedEligibleStudents}
             </p>
           </Card>
@@ -243,23 +188,21 @@ export function AdminDashboardPage() {
       </section>
 
       {/* Filtered Academic Monitoring */}
-      <section className="space-y-3">
+      <section className="space-y-2">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)]">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-muted)]">
             Academic Monitoring Summary
           </h2>
           <Badge tone="accent">{sessionId ? 'Selected Session' : 'All Sessions'}</Badge>
         </div>
-        <div className="stagger-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Link to="/admin/projects" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]">
-            <Card interactive className="h-full p-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Link to="/admin/projects" className="block">
+            <Card className="p-4 transition hover:border-[var(--accent-primary)]">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-[var(--text-muted)]">Active Teams</p>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
-                  <UsersRound size={16} aria-hidden />
-                </span>
+                <p className="text-xs text-[var(--text-muted)]">Active Teams</p>
+                <UsersRound size={16} className="text-[var(--accent-primary)]" aria-hidden />
               </div>
-              <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
+              <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
                 {data.academic.activeTeams}
               </p>
               <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -268,15 +211,13 @@ export function AdminDashboardPage() {
             </Card>
           </Link>
 
-          <Link to="/admin/projects" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]">
-            <Card interactive className="h-full p-4">
+          <Link to="/admin/projects" className="block">
+            <Card className="p-4 transition hover:border-[var(--accent-primary)]">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-[var(--text-muted)]">Approved Projects</p>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)]">
-                  <FolderOpen size={16} aria-hidden />
-                </span>
+                <p className="text-xs text-[var(--text-muted)]">Approved Projects</p>
+                <FolderOpen size={16} className="text-[var(--accent-primary)]" aria-hidden />
               </div>
-              <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
+              <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
                 {data.academic.approvedProjects}
               </p>
               <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -287,12 +228,10 @@ export function AdminDashboardPage() {
 
           <Card className="p-4">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-[var(--text-muted)]">Certified Tasks &amp; Evidence</p>
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-                <ClipboardList size={16} aria-hidden />
-              </span>
+              <p className="text-xs text-[var(--text-muted)]">Certified Tasks &amp; Evidence</p>
+              <ClipboardList size={16} className="text-[var(--accent-primary)]" aria-hidden />
             </div>
-            <p className="mt-2 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
               {data.academic.officialTasksCompleted} / {data.academic.officialTasksTotal}
             </p>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
@@ -300,57 +239,46 @@ export function AdminDashboardPage() {
             </p>
           </Card>
 
-          <Card className="flex items-center justify-between gap-3 p-4">
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]">
-                <FileCheck2 size={14} className="shrink-0 text-[var(--accent-primary)]" aria-hidden />
-                <span className="truncate">Attendance</span>
-              </p>
-              <p className="mt-1.5 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
-                {data.academic.attendancePercent != null ? `${data.academic.attendancePercent}%` : 'N/A'}
-              </p>
-              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                Final: {data.academic.finalSubmissionsApproved} ok · {data.academic.finalSubmissionsPending} pending
-              </p>
+          <Card className="p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs text-[var(--text-muted)]">Attendance &amp; Final Submissions</p>
+              <FileCheck2 size={16} className="text-[var(--accent-primary)]" aria-hidden />
             </div>
-            <ProgressRing
-              value={data.academic.attendancePercent}
-              label={`Attendance: ${data.academic.attendancePercent != null ? `${data.academic.attendancePercent}%` : 'N/A'}`}
-              size={64}
-              strokeWidth={18}
-              onClick={openAttendanceModal}
-            />
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text-ink)]">
+              {data.academic.attendancePercent != null ? `${data.academic.attendancePercent}%` : 'N/A'}
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Final: {data.academic.finalSubmissionsApproved} approved · {data.academic.finalSubmissionsPending} pending
+            </p>
           </Card>
         </div>
       </section>
 
       {/* Progress Distribution (Non-averaged) & Quick Navigation */}
-      <div className="stagger-grid grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card className="space-y-3">
-          <h3 className="flex items-center gap-2.5 text-base font-semibold text-[var(--text-ink)]">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-              <ShieldCheck size={16} aria-hidden />
-            </span>
+          <h3 className="flex items-center gap-2 text-base font-semibold text-[var(--text-ink)]">
+            <ShieldCheck size={16} className="text-[var(--accent-primary)]" aria-hidden />
             Team Progress State Distribution (Provisional 40/40/20)
           </h3>
           <p className="text-xs text-[var(--text-muted)]">
             PROJEXA preserves individual and workload-based team N/A states without averaging team percentages.
           </p>
           <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="rounded-2xl border border-[var(--color-success-border)] bg-[var(--color-success-bg)]/70 p-3.5">
-              <p className="text-xs font-medium text-[var(--color-success)]">Complete</p>
-              <p className="mt-1 font-display text-xl font-bold tabular-nums text-[var(--color-success)]">
+            <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3">
+              <p className="text-xs text-[var(--text-muted)]">Complete</p>
+              <p className="mt-1 font-display text-xl font-bold tabular-nums text-[#1D5B36]">
                 {data.academic.progressDistribution.complete}
               </p>
             </div>
-            <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)]/70 p-3.5">
-              <p className="text-xs font-medium text-[var(--accent-soft-text)]">Provisional</p>
-              <p className="mt-1 font-display text-xl font-bold tabular-nums text-[var(--accent-text)]">
+            <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3">
+              <p className="text-xs text-[var(--text-muted)]">Provisional</p>
+              <p className="mt-1 font-display text-xl font-bold tabular-nums text-[var(--accent-primary)]">
                 {data.academic.progressDistribution.provisional}
               </p>
             </div>
-            <div className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-canvas)]/90 p-3.5">
-              <p className="text-xs font-medium text-[var(--text-muted)]">Unavailable (N/A)</p>
+            <div className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3">
+              <p className="text-xs text-[var(--text-muted)]">Unavailable (N/A)</p>
               <p className="mt-1 font-display text-xl font-bold tabular-nums text-[var(--text-muted)]">
                 {data.academic.progressDistribution.unavailable}
               </p>
@@ -360,7 +288,7 @@ export function AdminDashboardPage() {
 
         <Card className="space-y-3">
           <h3 className="text-base font-semibold text-[var(--text-ink)]">Quick Administrative Actions</h3>
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2">
             <Link to="/admin/accounts">
               <Button variant="secondary" className="w-full justify-start">
                 <UserPlus size={15} aria-hidden /> Add Student or Mentor
@@ -383,19 +311,13 @@ export function AdminDashboardPage() {
             </Link>
           </div>
           {data.academic.incompleteTeams > 0 && (
-            <div className="flex items-center gap-2 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-danger-text)]">
+            <div className="flex items-center gap-2 rounded-lg border border-[#F0C2BC] bg-[var(--bg-blush)] px-3 py-2 text-xs text-[#8B261D]">
               <AlertTriangle size={14} aria-hidden />
               {data.academic.incompleteTeams} team(s) have fewer than 2 active members.
             </div>
           )}
         </Card>
       </div>
-
-      <ProgressBreakdownModal
-        open={Boolean(breakdownSpec)}
-        onClose={() => setBreakdownSpec(null)}
-        spec={breakdownSpec}
-      />
     </div>
   );
 }

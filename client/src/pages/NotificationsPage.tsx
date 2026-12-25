@@ -185,11 +185,10 @@ export function NotificationsPage() {
           <Button
             variant="secondary"
             size="sm"
-            loading={busy}
-            disabled={unreadCount === 0}
+            disabled={busy || unreadCount === 0}
             onClick={() => void handleMarkAll()}
           >
-            {!busy && <CheckCheck size={15} aria-hidden />}
+            <CheckCheck size={15} aria-hidden />
             Mark all as read
           </Button>
         </div>
@@ -250,7 +249,7 @@ export function NotificationsPage() {
                           <Button
                             variant="secondary"
                             size="sm"
-                            loading={busy}
+                            disabled={busy}
                             onClick={() => void handleMarkRead(item, false)}
                           >
                             Mark read
@@ -268,7 +267,7 @@ export function NotificationsPage() {
 
       {hasNext && (
         <div className="flex justify-center">
-          <Button variant="secondary" size="sm" loading={loading} onClick={() => void loadPage(page + 1, true)}>
+          <Button variant="secondary" size="sm" disabled={loading} onClick={() => void loadPage(page + 1, true)}>
             {loading ? 'Loading...' : 'Load more'}
           </Button>
         </div>
