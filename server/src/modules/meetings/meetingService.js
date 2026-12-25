@@ -584,7 +584,7 @@ export function createMeetingService(pool, storage = null) {
         completedByName: m.completedByName ?? null,
         completedAt: m.completedAt ?? null,
         attendanceFinalizedAt: m.attendanceFinalizedAt ?? null,
-        completionDescription,
+        completionDescription: canViewAllSummaries ? completionDescription : null,
         verificationStatus,
         verificationProgress: {
           submitted: submittedPresentCount,
@@ -1745,8 +1745,12 @@ export function createMeetingService(pool, storage = null) {
           if (mtg.state === 'cancelled') {
             throw conflict('Attendance cannot be recorded for a cancelled meeting.');
           }
-          if (new Date(mtg.starts_at).getTime() > Date.now()) {
+          if (mtg.state !== 'completed' && new Date(mtg.starts_at).getTime() > Date.now()) {
             throw conflict('Attendance cannot be finalized for a future meeting.');
+          }
+          const description = cleanText(input.description, 3000);
+          if (mtg.state === 'scheduled' && description.length < 5) {
+            throw invalid('Use Complete Meeting and provide a mandatory meeting description (minimum 5 characters).');
           }
           const entries = attendanceEntriesInput(input.entries);
           const rosterRes = await db.query(
@@ -1802,11 +1806,39 @@ export function createMeetingService(pool, storage = null) {
                  completed_at = coalesce(completed_at, now()),
                  attendance_finalized_by = $2,
                  attendance_finalized_at = now(),
+                 completion_description = coalesce(completion_description, nullif($3, '')),
                  revision = revision + 1,
                  updated_at = now()
              where id = $1`,
-            [mtg.id, actor.id],
+            [mtg.id, actor.id, description || null],
           );
+
+          const effectiveDesc = (mtg.completion_description ?? description ?? '').trim();
+          const newlyPresentIds = entries
+            .filter((e) => e.status === 'present' && prevMap.get(e.studentId) !== 'present')
+            .map((e) => e.studentId);
+          if (effectiveDesc && newlyPresentIds.length > 0) {
+            const unsubmittedRes = await db.query(
+              `select u.student_id
+               from unnest($2::uuid[]) as u(student_id)
+               where not exists (
+                 select 1 from projexa.meeting_verifications mv
+                 where mv.meeting_id = $1 and mv.student_id = u.student_id
+               )`,
+              [mtg.id, newlyPresentIds],
+            );
+            const notifyIds = unsubmittedRes.rows.map((r) => r.student_id);
+            if (notifyIds.length > 0) {
+              await notifyMeetingUsers(db, notifyIds, {
+                eventType: 'MEETING_VERIFICATION_REQUIRED',
+                title: 'Submit meeting summary',
+                message: `${actor.fullName} updated attendance for "${mtg.title}". Submit your individual meeting description to verify this meeting.`,
+                meetingId: mtg.id,
+                priority: 'important',
+                dedupKey: `mtg-verif-req:${mtg.id}:${mtg.revision + 1}`,
+              });
+            }
+          }
 
           await recordMeetingEvent(db, actor, ctx, {
             meetingId: mtg.id,

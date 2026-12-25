@@ -358,6 +358,7 @@ test('Meetings attendance: Present/Absent only, eligibility, individual & team p
       .send({
         action: 'markAttendance',
         id: mA,
+        description: 'Test attendance validation',
         entries: [
           { studentId: ctx.s1Id, status: 'excused' },
           { studentId: ctx.s2Id, status: 'present' },
@@ -366,11 +367,11 @@ test('Meetings attendance: Present/Absent only, eligibility, individual & team p
       .expect(400);
     await ctx.s1
       .post('/api/v1/meetings/actions')
-      .send({ action: 'markAttendance', id: mA, entries: [{ studentId: ctx.s1Id, status: 'present' }, { studentId: ctx.s2Id, status: 'present' }] })
+      .send({ action: 'markAttendance', id: mA, description: 'Test', entries: [{ studentId: ctx.s1Id, status: 'present' }, { studentId: ctx.s2Id, status: 'present' }] })
       .expect(403);
     await ctx.admin
       .post('/api/v1/meetings/actions')
-      .send({ action: 'markAttendance', id: mA, entries: [{ studentId: ctx.s1Id, status: 'present' }, { studentId: ctx.s2Id, status: 'present' }] })
+      .send({ action: 'markAttendance', id: mA, description: 'Test', entries: [{ studentId: ctx.s1Id, status: 'present' }, { studentId: ctx.s2Id, status: 'present' }] })
       .expect(403);
 
     // Mentor marks mA: s1=present, s2=absent; mB: s1=present, s2=present, s3=absent
@@ -379,6 +380,7 @@ test('Meetings attendance: Present/Absent only, eligibility, individual & team p
       .send({
         action: 'markAttendance',
         id: mA,
+        description: 'Sprint kickoff completed with attendance recorded.',
         entries: [
           { studentId: ctx.s1Id, status: 'present', remarks: 'On time' },
           { studentId: ctx.s2Id, status: 'absent', remarks: 'Uninformed' },
@@ -390,6 +392,7 @@ test('Meetings attendance: Present/Absent only, eligibility, individual & team p
       .send({
         action: 'markAttendance',
         id: mB,
+        description: 'Mid check-in completed with attendance recorded.',
         entries: [
           { studentId: ctx.s1Id, status: 'present' },
           { studentId: ctx.s2Id, status: 'present' },
@@ -609,6 +612,7 @@ test('Meeting completion and verification: no time restriction, present/absent i
       })
       .expect(200);
     const pastId = pastRes.body.data.id;
+    // Legacy markAttendance cannot bypass mandatory mentor description for a scheduled meeting
     await ctx.m1
       .post('/api/v1/meetings/actions')
       .send({
@@ -616,7 +620,19 @@ test('Meeting completion and verification: no time restriction, present/absent i
         id: pastId,
         entries: [{ studentId: ctx.s1Id, status: 'present' }, { studentId: ctx.s2Id, status: 'present' }],
       })
+      .expect(400);
+
+    // Simulate an existing pre-0020 historical completed meeting (state='completed', completion_description=NULL)
+    await ctx.m1
+      .post('/api/v1/meetings/actions')
+      .send({
+        action: 'completeMeeting',
+        id: pastId,
+        entries: [{ studentId: ctx.s1Id, status: 'present' }, { studentId: ctx.s2Id, status: 'present' }],
+        description: 'Temp description before simulating legacy null',
+      })
       .expect(200);
+    await ctx.pool.query(`update projexa.meetings set completion_description = null where id = $1`, [pastId]);
 
     // 2. Reject missing description or non-mentor completion
     await ctx.s1
@@ -709,26 +725,40 @@ test('Meeting completion and verification: no time restriction, present/absent i
       .send({ action: 'submitMeetingSummary', id: futureId, description: 'Duplicate attempt' })
       .expect(409);
 
-    // Privacy check: s2 has NOT submitted yet, so s2 must NOT see s1's summary
+    // Privacy check: s2 has NOT submitted yet, so s2 must NOT see s1's summary OR mentor's completionDescription; absent s3 also cannot see completionDescription
     const wsS2Before = (await ctx.s2.get('/api/v1/meetings').expect(200)).body.data;
     const futureS2Before = wsS2Before.meetings.find((m) => m.id === futureId);
     assert.equal(futureS2Before.canSubmitSummary, true);
     assert.equal(futureS2Before.studentSummaries.length, 0);
+    assert.equal(futureS2Before.completionDescription, null);
 
-    // 6. Present student s2 submits summary -> 2 of 2, verified!
-    const sum2 = await ctx.s2
-      .post('/api/v1/meetings/actions')
-      .send({ action: 'submitMeetingSummary', id: futureId, description: 'Confirmed frontend modal requirements.' })
-      .expect(200);
+    const wsS3Before = (await ctx.s3.get('/api/v1/meetings').expect(200)).body.data;
+    const futureS3Before = wsS3Before.meetings.find((m) => m.id === futureId);
+    assert.equal(futureS3Before.canSubmitSummary, false);
+    assert.equal(futureS3Before.completionDescription, null);
+
+    // 6. Present student s2 submits summary (concurrently with a duplicate) -> 1 succeeds (200), 1 rejected (409) -> 2 of 2, verified!
+    const [concA, concB] = await Promise.all([
+      ctx.s2
+        .post('/api/v1/meetings/actions')
+        .send({ action: 'submitMeetingSummary', id: futureId, description: 'Confirmed frontend modal requirements.' }),
+      ctx.s2
+        .post('/api/v1/meetings/actions')
+        .send({ action: 'submitMeetingSummary', id: futureId, description: 'Concurrent duplicate attempt.' }),
+    ]);
+    const concStatuses = [concA.status, concB.status].sort((a, b) => a - b);
+    assert.deepEqual(concStatuses, [200, 409]);
+    const sum2 = concA.status === 200 ? concA : concB;
     assert.equal(sum2.body.data.verificationStatus, 'verified');
     assert.deepEqual(sum2.body.data.verificationProgress, { submitted: 2, total: 2 });
 
-    // Now s2 sees both student summaries; historical pastId remains 'legacy' (not falsely 'verified')
+    // Now s2 sees both student summaries and mentor's completionDescription; historical pastId remains 'legacy' (not falsely 'verified')
     const wsS2After = (await ctx.s2.get('/api/v1/meetings').expect(200)).body.data;
     const futureS2After = wsS2After.meetings.find((m) => m.id === futureId);
     const pastS2 = wsS2After.meetings.find((m) => m.id === pastId);
     assert.equal(futureS2After.verificationStatus, 'verified');
     assert.equal(futureS2After.studentSummaries.length, 2);
+    assert.equal(futureS2After.completionDescription, 'Reviewed API design and assigned database schema tasks.');
     assert.equal(pastS2.verificationStatus, 'legacy');
 
     // 7. Attendance correction: s3 corrected absent -> present => recalculates to awaiting_verification (2 of 3)

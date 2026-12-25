@@ -752,7 +752,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                       </div>
                     )}
 
-                    {selectedMeeting.state === 'completed' && selectedMeeting.completionDescription && (
+                    {selectedMeeting.state === 'completed' && selectedMeeting.verificationStatus !== 'legacy' && (
                       <div className="space-y-3 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-subtle)] p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
@@ -763,19 +763,21 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                           </span>
                         </div>
 
-                        <div className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-                            <span className="font-medium text-[var(--text-ink)]">
-                              {selectedMeeting.completedByName ?? selectedMeeting.mentorName} · Mentor
-                            </span>
-                            {selectedMeeting.completedAt && (
-                              <span>{new Date(selectedMeeting.completedAt).toLocaleDateString()}</span>
-                            )}
+                        {selectedMeeting.completionDescription && (
+                          <div className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                              <span className="font-medium text-[var(--text-ink)]">
+                                {selectedMeeting.completedByName ?? selectedMeeting.mentorName} · Mentor
+                              </span>
+                              {selectedMeeting.completedAt && (
+                                <span>{new Date(selectedMeeting.completedAt).toLocaleDateString()}</span>
+                              )}
+                            </div>
+                            <p className="mt-1.5 whitespace-pre-wrap text-sm text-[var(--text-ink)]">
+                              {selectedMeeting.completionDescription}
+                            </p>
                           </div>
-                          <p className="mt-1.5 whitespace-pre-wrap text-sm text-[var(--text-ink)]">
-                            {selectedMeeting.completionDescription}
-                          </p>
-                        </div>
+                        )}
 
                         {selectedMeeting.pendingSummaryStudentNames.length > 0 && (
                           <p className="text-xs text-[var(--text-muted)]">
@@ -786,8 +788,8 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                         {role === 'student' && !selectedMeeting.mySummarySubmitted && (
                           <p className="text-xs text-[var(--text-muted)]">
                             {selectedMeeting.canSubmitSummary
-                              ? 'Submit your meeting summary to complete verification and view teammate summaries.'
-                              : 'Only students marked Present can submit a meeting summary.'}
+                              ? 'Submit your meeting summary to view the mentor description, teammate summaries, and complete verification.'
+                              : 'Only students marked Present can view or submit meeting verification summaries.'}
                           </p>
                         )}
 
@@ -815,7 +817,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                         <h4 className="text-sm font-semibold text-[#2D211C]">
                           Participants ({selectedMeeting.participants.filter((p) => !p.removedAt).length})
                         </h4>
-                        {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
+                        {role === 'mentor' && selectedMeeting.state === 'completed' && (
                           <div className="flex flex-wrap gap-2">
                             <Button
                               variant="secondary"
@@ -863,7 +865,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               {p.removedAt && <Badge tone="neutral">Removed before meeting</Badge>}
                             </div>
 
-                            {role === 'mentor' && !p.removedAt && selectedMeeting.state !== 'cancelled' ? (
+                            {role === 'mentor' && !p.removedAt && selectedMeeting.state === 'completed' ? (
                               <div className="flex flex-wrap items-center gap-2">
                                 {(['present', 'absent'] as const).map((st) => (
                                   <button
@@ -935,7 +937,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                         ))}
                       </div>
 
-                      {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
+                      {role === 'mentor' && selectedMeeting.state === 'completed' && (
                         <div className="flex justify-end pt-2">
                           <Button
                             disabled={busy}
@@ -953,11 +955,11 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               }
                               void runAction(
                                 { action: 'markAttendance', id: selectedMeeting.id, entries },
-                                'Attendance finalized and meeting marked completed.',
+                                'Attendance updated.',
                               );
                             }}
                           >
-                            <CheckCircle2 className="mr-1.5 h-4 w-4" /> Save Attendance &amp; Complete
+                            <CheckCircle2 className="mr-1.5 h-4 w-4" /> Update Attendance
                           </Button>
                         </div>
                       )}
