@@ -53,10 +53,11 @@ function modeBadge(mode: MeetingMode) {
 }
 
 function stateBadge(m: OfficialMeeting) {
-  if (m.state === 'completed') return <Badge tone="success">Completed</Badge>;
   if (m.state === 'cancelled') return <Badge tone="danger">Cancelled</Badge>;
-  if (m.pastDue) return <Badge tone="danger">Past Scheduled Time</Badge>;
-  return <Badge tone="accent">Scheduled</Badge>;
+  if (m.verificationStatus === 'verified') return <Badge tone="success">Verified</Badge>;
+  if (m.verificationStatus === 'awaiting_verification') return <Badge tone="accent">Awaiting Verification</Badge>;
+  if (m.state === 'completed') return <Badge tone="success">Completed</Badge>;
+  return <Badge tone="accent">Confirmed</Badge>;
 }
 
 function requestBadge(state: MeetingRequest['state']) {
@@ -122,6 +123,13 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
   const [cancelTarget, setCancelTarget] = useState<OfficialMeeting | null>(null);
   const [cancelReason, setCancelReason] = useState('');
 
+  const [completeTarget, setCompleteTarget] = useState<OfficialMeeting | null>(null);
+  const [completeEntries, setCompleteEntries] = useState<Record<string, AttendanceStatus | ''>>({});
+  const [completeDescription, setCompleteDescription] = useState('');
+
+  const [summaryTarget, setSummaryTarget] = useState<OfficialMeeting | null>(null);
+  const [summaryDescription, setSummaryDescription] = useState('');
+
   const [rejectTarget, setRejectTarget] = useState<{ req: MeetingRequest; decision: 'corrections' | 'rejected' } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -146,7 +154,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
   useEffect(() => {
     setModalError(null);
     setFieldErrors({});
-  }, [scheduleOpen, cancelTarget, rejectTarget, corrModal, actionItemOpen]);
+  }, [scheduleOpen, cancelTarget, completeTarget, summaryTarget, rejectTarget, corrModal, actionItemOpen]);
   const [aiTitle, setAiTitle] = useState('');
   const [aiDesc, setAiDesc] = useState('');
   const [aiDue, setAiDue] = useState('');
@@ -661,6 +669,20 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                         {role === 'mentor' && selectedMeeting.state === 'scheduled' && (
                           <>
                             <Button
+                              size="sm"
+                              onClick={() => {
+                                const initial: Record<string, AttendanceStatus | ''> = {};
+                                for (const p of selectedMeeting.participants.filter((pt) => !pt.removedAt)) {
+                                  initial[p.studentId] = p.attendanceStatus === 'present' || p.attendanceStatus === 'absent' ? p.attendanceStatus : '';
+                                }
+                                setCompleteEntries(initial);
+                                setCompleteDescription('');
+                                setCompleteTarget(selectedMeeting);
+                              }}
+                            >
+                              <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Complete Meeting
+                            </Button>
+                            <Button
                               variant="secondary"
                               size="sm"
                               onClick={() => openScheduleModal({ kind: 'reschedule', meeting: selectedMeeting })}
@@ -678,6 +700,17 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               <XCircle className="mr-1 h-3.5 w-3.5" /> Cancel
                             </Button>
                           </>
+                        )}
+                        {role === 'student' && selectedMeeting.canSubmitSummary && (
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setSummaryDescription('');
+                              setSummaryTarget(selectedMeeting);
+                            }}
+                          >
+                            <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Submit Meeting Summary
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -719,13 +752,72 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                       </div>
                     )}
 
+                    {selectedMeeting.state === 'completed' && selectedMeeting.verificationStatus !== 'legacy' && (
+                      <div className="space-y-3 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-subtle)] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                            Meeting Verification &amp; Summaries
+                          </p>
+                          <span className="text-xs font-medium text-[var(--text-ink)] tabular-nums">
+                            {selectedMeeting.verificationProgress.submitted} of {selectedMeeting.verificationProgress.total} student summaries submitted
+                          </span>
+                        </div>
+
+                        {selectedMeeting.completionDescription && (
+                          <div className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                              <span className="font-medium text-[var(--text-ink)]">
+                                {selectedMeeting.completedByName ?? selectedMeeting.mentorName} · Mentor
+                              </span>
+                              {selectedMeeting.completedAt && (
+                                <span>{new Date(selectedMeeting.completedAt).toLocaleDateString()}</span>
+                              )}
+                            </div>
+                            <p className="mt-1.5 whitespace-pre-wrap text-sm text-[var(--text-ink)]">
+                              {selectedMeeting.completionDescription}
+                            </p>
+                          </div>
+                        )}
+
+                        {selectedMeeting.pendingSummaryStudentNames.length > 0 && (
+                          <p className="text-xs text-[var(--text-muted)]">
+                            Pending confirmation: {selectedMeeting.pendingSummaryStudentNames.join(', ')}
+                          </p>
+                        )}
+
+                        {role === 'student' && !selectedMeeting.mySummarySubmitted && (
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {selectedMeeting.canSubmitSummary
+                              ? 'Submit your meeting summary to view the mentor description, teammate summaries, and complete verification.'
+                              : 'Only students marked Present can view or submit meeting verification summaries.'}
+                          </p>
+                        )}
+
+                        {selectedMeeting.studentSummaries.length > 0 && (
+                          <div className="space-y-2">
+                            {selectedMeeting.studentSummaries.map((s) => (
+                              <div key={s.id} className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                                  <span className="font-medium text-[var(--text-ink)]">
+                                    {s.studentName} · Student
+                                  </span>
+                                  <span>{new Date(s.submittedAt).toLocaleDateString()}</span>
+                                </div>
+                                <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-ink)]">{s.description}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* Participants & Attendance Marking */}
                     <div className="space-y-2 border-t border-[#E5DDD5] pt-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h4 className="text-sm font-semibold text-[#2D211C]">
                           Participants ({selectedMeeting.participants.filter((p) => !p.removedAt).length})
                         </h4>
-                        {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
+                        {role === 'mentor' && selectedMeeting.state === 'completed' && (
                           <div className="flex flex-wrap gap-2">
                             <Button
                               variant="secondary"
@@ -773,7 +865,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               {p.removedAt && <Badge tone="neutral">Removed before meeting</Badge>}
                             </div>
 
-                            {role === 'mentor' && !p.removedAt && selectedMeeting.state !== 'cancelled' ? (
+                            {role === 'mentor' && !p.removedAt && selectedMeeting.state === 'completed' ? (
                               <div className="flex flex-wrap items-center gap-2">
                                 {(['present', 'absent'] as const).map((st) => (
                                   <button
@@ -845,7 +937,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                         ))}
                       </div>
 
-                      {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
+                      {role === 'mentor' && selectedMeeting.state === 'completed' && (
                         <div className="flex justify-end pt-2">
                           <Button
                             disabled={busy}
@@ -863,11 +955,11 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               }
                               void runAction(
                                 { action: 'markAttendance', id: selectedMeeting.id, entries },
-                                'Attendance finalized and meeting marked completed.',
+                                'Attendance updated.',
                               );
                             }}
                           >
-                            <CheckCircle2 className="mr-1.5 h-4 w-4" /> Save Attendance &amp; Complete
+                            <CheckCircle2 className="mr-1.5 h-4 w-4" /> Update Attendance
                           </Button>
                         </div>
                       )}
@@ -1598,6 +1690,172 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
             </>
           )}
         </div>
+      </Modal>
+
+      {/* COMPLETE MEETING MODAL (Mentor) */}
+      <Modal
+        open={Boolean(completeTarget)}
+        onClose={() => setCompleteTarget(null)}
+        size="md"
+        title="Complete Meeting"
+        description="Record Present/Absent attendance for each participant and enter a short meeting description."
+      >
+        {completeTarget && (
+          <div className="space-y-4">
+            {modalError && <Notice tone="error">{modalError}</Notice>}
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                Participant Attendance
+              </p>
+              <div className="divide-y divide-[var(--border-warm)] rounded-lg border border-[var(--border-warm)]">
+                {completeTarget.participants
+                  .filter((p) => !p.removedAt)
+                  .map((p) => {
+                    const currentVal = completeEntries[p.studentId] ?? '';
+                    return (
+                      <div key={p.studentId} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                        <span className="text-sm font-medium text-[var(--text-ink)]">{p.name}</span>
+                        <div className="flex gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={currentVal === 'present' ? 'primary' : 'secondary'}
+                            onClick={() => {
+                              setCompleteEntries((prev) => ({ ...prev, [p.studentId]: 'present' }));
+                              setFieldErrors((prev) => ({ ...prev, entries: '' }));
+                            }}
+                          >
+                            Present
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={currentVal === 'absent' ? 'danger' : 'secondary'}
+                            onClick={() => {
+                              setCompleteEntries((prev) => ({ ...prev, [p.studentId]: 'absent' }));
+                              setFieldErrors((prev) => ({ ...prev, entries: '' }));
+                            }}
+                          >
+                            Absent
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+              {fieldErrors.entries && (
+                <p role="alert" className="text-xs font-medium text-[#B42318]">
+                  {fieldErrors.entries}
+                </p>
+              )}
+            </div>
+
+            <Field label="Meeting Description" htmlFor="complete-meeting-desc" required error={fieldErrors.completeDescription}>
+              <Textarea
+                id="complete-meeting-desc"
+                rows={3}
+                placeholder="Summarize key outcomes, progress reviewed, and next steps..."
+                value={completeDescription}
+                invalid={Boolean(fieldErrors.completeDescription)}
+                onChange={(e) => {
+                  setCompleteDescription(e.target.value);
+                  if (fieldErrors.completeDescription && e.target.value.trim().length >= 5) {
+                    setFieldErrors((prev) => ({ ...prev, completeDescription: '' }));
+                  }
+                }}
+              />
+            </Field>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setCompleteTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  const active = completeTarget.participants.filter((p) => !p.removedAt);
+                  const missing = active.some((p) => !['present', 'absent'].includes(completeEntries[p.studentId] ?? ''));
+                  const errs: Record<string, string> = {};
+                  if (missing) errs.entries = 'Mark Present or Absent for every participant.';
+                  if (completeDescription.trim().length < 5) {
+                    errs.completeDescription = 'Enter a meeting description (at least 5 characters).';
+                  }
+                  if (Object.keys(errs).length > 0) {
+                    setFieldErrors(errs);
+                    return;
+                  }
+                  const entries = active.map((p) => ({
+                    studentId: p.studentId,
+                    status: completeEntries[p.studentId] as AttendanceStatus,
+                    remarks: '',
+                  }));
+                  const ok = await runAction(
+                    { action: 'completeMeeting', id: completeTarget.id, entries, description: completeDescription.trim() },
+                    'Meeting completed and present students notified.',
+                    'modal',
+                  );
+                  if (ok) setCompleteTarget(null);
+                }}
+              >
+                {busy ? 'Completing...' : 'Complete Meeting'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* SUBMIT MEETING SUMMARY MODAL (Present Student) */}
+      <Modal
+        open={Boolean(summaryTarget)}
+        onClose={() => setSummaryTarget(null)}
+        size="sm"
+        title="Submit Meeting Summary"
+      >
+        {summaryTarget && (
+          <div className="space-y-4">
+            {modalError && <Notice tone="error">{modalError}</Notice>}
+            <Field label="Meeting Description" htmlFor="student-meeting-summary" required error={fieldErrors.summaryDescription}>
+              <Textarea
+                id="student-meeting-summary"
+                rows={4}
+                placeholder="Describe what was discussed and your key takeaways..."
+                value={summaryDescription}
+                invalid={Boolean(fieldErrors.summaryDescription)}
+                onChange={(e) => {
+                  setSummaryDescription(e.target.value);
+                  if (fieldErrors.summaryDescription && e.target.value.trim().length >= 5) {
+                    setFieldErrors((prev) => ({ ...prev, summaryDescription: '' }));
+                  }
+                }}
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setSummaryTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  if (summaryDescription.trim().length < 5) {
+                    setFieldErrors({ summaryDescription: 'Enter a meeting description (at least 5 characters).' });
+                    return;
+                  }
+                  const ok = await runAction(
+                    { action: 'submitMeetingSummary', id: summaryTarget.id, description: summaryDescription.trim() },
+                    'Meeting summary submitted.',
+                    'modal',
+                  );
+                  if (ok) setSummaryTarget(null);
+                }}
+              >
+                {busy ? 'Submitting...' : 'Submit Summary'}
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* CANCEL MEETING MODAL */}
