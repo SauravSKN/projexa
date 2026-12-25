@@ -7,7 +7,6 @@ import {
   Badge,
   Button,
   Card,
-  CircularProgress,
   ErrorState,
   Field,
   Input,
@@ -17,6 +16,11 @@ import {
   Select,
   Textarea,
 } from '../components/ui';
+import {
+  ProgressBreakdownModal,
+  ProgressRing,
+  type ProgressBreakdownSpec,
+} from '../components/ProgressRing';
 import { useSession } from '../features/auth/session';
 import { api, messageFor } from '../services/api';
 
@@ -58,6 +62,7 @@ export function StudentProfilePage() {
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
+  const [completionModal, setCompletionModal] = useState<ProgressBreakdownSpec | null>(null);
   const [avatarVersion, setAvatarVersion] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -250,39 +255,77 @@ export function StudentProfilePage() {
       </Card>
 
       {/* Profile Completion Progress */}
-      {studentProfile?.completion && (
-        <Card className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5">
-              <CircularProgress
-                value={studentProfile.completion.percentage}
-                label="Personal profile completion"
-                size={60}
-                strokeWidth={6}
-                color={studentProfile.completion.percentage === 100 ? 'var(--color-success-solid)' : 'var(--accent-primary)'}
-              />
-              <div>
-                <h2 className="text-sm font-semibold text-[var(--text-ink)]">Personal Profile Completion</h2>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Calculated from your 8 optional personal sections (profile photo and official academic fields are not counted).
-                </p>
+      {studentProfile?.completion && (() => {
+        const comp = studentProfile.completion;
+        const openCompletion = () =>
+          setCompletionModal({
+            title: 'Personal Profile Completion',
+            subtitle: 'Calculated from your 8 optional personal sections',
+            statusLabel: comp.percentage === 100 ? 'Complete' : `${comp.percentage}% complete`,
+            statusTone: comp.percentage === 100 ? 'success' : 'accent',
+            overallValue: comp.percentage,
+            disclaimer: 'Profile photo and official academic fields are excluded from this percentage.',
+            rows: [
+              {
+                label: 'Completed Sections',
+                value: String(comp.completedSections.length),
+                sublabel:
+                  comp.completedSections.length > 0
+                    ? comp.completedSections.join(', ')
+                    : 'None completed yet',
+              },
+              {
+                label: 'Missing Optional Sections',
+                value: String(comp.missingSections.length),
+                sublabel:
+                  comp.missingSections.length > 0
+                    ? comp.missingSections.join(', ')
+                    : 'All optional sections completed',
+              },
+            ],
+          });
+
+        return (
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-4">
+                <ProgressRing
+                  value={comp.percentage}
+                  label={`Personal profile completion: ${comp.percentage}%`}
+                  size={68}
+                  strokeWidth={18}
+                  onClick={openCompletion}
+                />
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--text-ink)]">Personal Profile Completion</h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Calculated from your 8 optional personal sections (profile photo and official academic fields are not counted).
+                  </p>
+                  <p className="mt-1 text-[11px] font-medium text-[var(--accent-text)]">Click ring or bar for section details</p>
+                </div>
               </div>
+              <Badge tone={comp.percentage === 100 ? 'success' : 'accent'}>
+                {comp.percentage}% complete
+              </Badge>
             </div>
-            <Badge tone={studentProfile.completion.percentage === 100 ? 'success' : 'accent'}>
-              {studentProfile.completion.percentage}% complete
-            </Badge>
-          </div>
-          <ProgressBar
-            value={studentProfile.completion.percentage}
-            label="Personal profile completion bar"
-          />
-          {studentProfile.completion.missingSections.length > 0 && (
-            <p className="text-xs text-[var(--text-muted)]">
-              Missing optional sections: {studentProfile.completion.missingSections.join(', ')}.
-            </p>
-          )}
-        </Card>
-      )}
+            <ProgressBar
+              value={comp.percentage}
+              label="Personal profile completion bar"
+              onClick={openCompletion}
+            />
+            {comp.missingSections.length > 0 && (
+              <p className="text-xs text-[var(--text-muted)]">
+                Missing optional sections: {comp.missingSections.join(', ')}.
+              </p>
+            )}
+            <ProgressBreakdownModal
+              open={Boolean(completionModal)}
+              onClose={() => setCompletionModal(null)}
+              spec={completionModal}
+            />
+          </Card>
+        );
+      })()}
 
       {/* Official Academic Information (Read-only) */}
       <Card className="space-y-4">

@@ -7,7 +7,7 @@
 - **Strictly Three Roles:** `student`, `mentor`, `admin`. Do not introduce `hod` or additional roles in database enums, contracts, middleware, or UI.
 - **Admin-Only Account Provisioning:** Only `admin` can create, activate, or deactivate accounts. There is no public self-registration.
 - **Provisional Evaluation:** The 40/40/20 (tasks/evidence/attendance) model is provisional, never redistributes weights on `N/A`, and must never be presented as an official grade.
-- **Single Application Shell:** Use one unified Warm Studio shell (`client/src/layouts/AppShell.tsx`). Never reintroduce V1/V2 shell splits or UI-switching flags.
+- **Single Application Shell:** Use one unified role-themed shell (`client/src/layouts/AppShell.tsx`). Never reintroduce V1/V2 shell splits or UI-switching flags.
 - **Retired Milestones:** Standalone Milestones & Planning is retired from active navigation and mutations (`410 FEATURE_RETIRED`) by user decision (Phase 03.9.2); historical milestone tables remain preserved read-only.
 - **Simplified Workflows (Phase 03.9.2):** Student meeting requests are reason-only; student task proposals use 3 fields (`title`, `description`, `owners`) with mentor-assigned official points and no active task deadlines.
 - **Standardized Modals, Inline Validation & Error Placement (Phase 03.10.1):**
@@ -16,7 +16,7 @@
   - Field-level validation errors must render directly below the relevant input using `<Field required error={...}>` and `invalid` input borders, clearing as the user corrects the input.
   - Failed form submissions must preserve user input and keep the dialog open; destructive confirmations must use `Button variant="danger"`.
 - **Standardized Buttons & Navigation Tabs:**
-  - All workspace and modal tab bars must use the shared `TabButton` inside a `role="tablist"` container (active: `#A54D39` terracotta with `#FFFEFA` text; inactive: `--bg-subtle` `#F2ECE3` neutral fill with `--border-warm` border and hover/active states).
+  - All workspace and modal tab bars must use the shared `TabButton` inside a `role="tablist"` container (active: role `--accent-primary` with `#FFFFFF` text; inactive: role `--bg-subtle` neutral fill with `--border-warm` border and hover/active states).
   - Secondary action buttons must use `Button variant="secondary"` (`--bg-subtle` fill + `--border-strong` border + hover/active states) so they never blend into surrounding cards or surfaces; destructive confirmations must use `Button variant="danger"`.
 
 ## 2. Technology Stack

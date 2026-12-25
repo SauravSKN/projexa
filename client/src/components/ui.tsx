@@ -11,6 +11,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { clsx } from 'clsx';
 import { AlertCircle, AlertTriangle, CheckCircle2, Eye, EyeOff, Info, Loader2, Search, X } from 'lucide-react';
@@ -74,25 +75,25 @@ export function ProjexaMark({ size = 28, className }: { size?: number; className
 }
 
 const buttonVariants = cva(
-  'arrow-cta inline-flex items-center justify-center gap-2 rounded-lg font-medium select-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
+  'arrow-cta inline-flex items-center justify-center gap-2 rounded-xl font-medium select-none transition-[color,background-color,background-image,border-color,box-shadow,transform,opacity] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
   {
     variants: {
       variant: {
         primary:
-          'border border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-ink)] hover:-translate-y-[1px] hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)] hover:shadow-[var(--shadow-btn-hover)] active:bg-[var(--accent-active)]',
+          'btn-primary-surface border border-transparent text-[var(--accent-ink)] shadow-[0_2px_8px_rgba(30,27,46,0.12)] hover:-translate-y-[1.5px] hover:shadow-[var(--shadow-btn-hover)]',
         secondary:
-          'border border-[var(--secondary-border)] bg-[var(--secondary-bg)] text-[var(--secondary-text)] hover:-translate-y-[1px] hover:border-[var(--accent-border)] hover:bg-[var(--secondary-hover)] hover:shadow-sm active:bg-[var(--secondary-active)]',
+          'border border-[var(--secondary-border)] bg-[var(--secondary-bg)] text-[var(--secondary-text)] shadow-[0_1px_2px_rgba(30,27,46,0.04)] hover:-translate-y-[1.5px] hover:border-[var(--card-hover-border)] hover:bg-[var(--secondary-hover)] hover:shadow-[var(--shadow-card)] active:bg-[var(--secondary-active)]',
         outline:
-          'border border-[var(--accent-primary)] bg-transparent text-[var(--accent-text)] hover:-translate-y-[1px] hover:bg-[var(--accent-soft)] hover:shadow-sm active:bg-[var(--bg-subtle-active)]',
+          'border border-[var(--accent-primary)] bg-white/85 text-[var(--accent-text)] hover:-translate-y-[1.5px] hover:bg-[var(--accent-soft)] hover:shadow-[var(--shadow-card)] active:bg-[var(--bg-subtle-active)]',
         danger:
-          'border border-[var(--color-danger)] bg-[var(--color-danger)] text-[var(--color-danger-ink)] hover:-translate-y-[1px] hover:border-[var(--color-danger-hover)] hover:bg-[var(--color-danger-hover)] hover:shadow-[0_4px_12px_rgba(180,35,24,0.24)] active:bg-[var(--color-danger-active)]',
+          'btn-danger-surface border border-transparent text-[var(--color-danger-ink)] shadow-[0_2px_8px_rgba(180,35,24,0.18)] hover:-translate-y-[1.5px] hover:shadow-[0_6px_16px_rgba(180,35,24,0.28)]',
         ghost:
-          'border border-transparent bg-transparent text-[var(--text-ink)] hover:-translate-y-[1px] hover:border-[var(--border-warm)] hover:bg-[var(--bg-subtle)] hover:shadow-sm active:bg-[var(--bg-subtle-hover)]',
+          'border border-transparent bg-transparent text-[var(--text-ink)] hover:-translate-y-[1px] hover:border-[var(--border-warm)] hover:bg-white/80 hover:shadow-sm active:bg-[var(--bg-subtle-hover)]',
       },
       size: {
-        sm: 'min-h-[2rem] shrink-0 px-3 py-1.5 text-sm',
+        sm: 'min-h-[2.125rem] shrink-0 px-3.5 py-1.5 text-sm',
         md: 'min-h-[2.5rem] shrink-0 px-4 py-2 text-sm',
-        icon: 'h-9 w-9 shrink-0',
+        icon: 'h-9 w-9 shrink-0 rounded-xl',
       },
     },
     defaultVariants: {
@@ -145,10 +146,10 @@ export function TabButton({
       role="tab"
       aria-selected={active}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-sm font-medium select-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
+        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2 text-sm font-medium select-none transition-[color,background-color,background-image,border-color,box-shadow,transform,opacity] duration-[170ms] ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none disabled:transform-none',
         active
-          ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-ink)] shadow-sm hover:-translate-y-[1px] hover:border-[var(--accent-hover)] hover:bg-[var(--accent-hover)] hover:shadow-[var(--shadow-btn-hover)] active:bg-[var(--accent-active)]'
-          : 'border-[var(--border-warm)] bg-[var(--bg-subtle)] text-[var(--text-ink)] hover:-translate-y-[1px] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle-hover)] hover:shadow-sm active:bg-[var(--bg-subtle-active)]',
+          ? 'btn-primary-surface border-transparent text-[var(--accent-ink)] shadow-sm hover:-translate-y-[1px] hover:shadow-[var(--shadow-btn-hover)]'
+          : 'border-[var(--border-warm)] bg-white/85 text-[var(--text-ink)] backdrop-blur-sm hover:-translate-y-[1px] hover:border-[var(--card-hover-border)] hover:bg-[var(--bg-subtle)] hover:shadow-sm active:bg-[var(--bg-subtle-active)]',
         className,
       )}
       {...props}
@@ -167,7 +168,7 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)]',
+        'card-surface rounded-2xl border p-5',
         interactive && 'card-interactive cursor-pointer',
         className,
       )}
@@ -218,7 +219,7 @@ export function Input({
     <input
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
+        'h-10 w-full rounded-xl border bg-white/95 px-3.5 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
         invalid
           ? 'border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-2 focus-visible:ring-[var(--color-danger)]/25'
           : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]/20',
@@ -266,7 +267,7 @@ export function Select({
     <select
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] transition-colors duration-150 focus-visible:outline-none',
+        'h-10 w-full rounded-xl border bg-white/95 px-3.5 text-sm text-[var(--text-ink)] transition-colors duration-150 focus-visible:outline-none',
         invalid
           ? 'border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-2 focus-visible:ring-[var(--color-danger)]/25'
           : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]/20',
@@ -288,7 +289,7 @@ export const Textarea = forwardRef<
       ref={ref}
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'min-h-[5rem] w-full rounded-lg border bg-[var(--bg-surface)] p-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
+        'min-h-[5rem] w-full rounded-xl border bg-white/95 p-3.5 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-colors duration-150 focus-visible:outline-none',
         invalid
           ? 'border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-2 focus-visible:ring-[var(--color-danger)]/25'
           : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]/20',
@@ -421,7 +422,9 @@ export function Modal({
   const stackIndex = Math.max(0, modalStack.indexOf(modalId));
   const content = open ? { title, description, size, children } : cachedContentRef.current;
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       className="fixed inset-0 flex items-center justify-center p-3 sm:p-4"
       style={{ zIndex: 50 + stackIndex * 10 }}
@@ -432,7 +435,7 @@ export function Modal({
     >
       <div
         className={cn(
-          'fixed inset-0 bg-black/45 backdrop-blur-[1px]',
+          'fixed inset-0 bg-[#1E1B2E]/45 backdrop-blur-[2px]',
           closing ? 'modal-overlay-out pointer-events-none' : 'modal-overlay-in',
         )}
         onClick={() => {
@@ -441,13 +444,14 @@ export function Modal({
       />
       <div
         ref={dialogRef}
+        style={{ background: 'var(--card-glass-bg-strong)' }}
         className={cn(
-          'relative z-10 flex max-h-[90vh] w-full flex-col rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-modal)] sm:p-6',
+          'relative z-10 flex max-h-[90vh] w-full flex-col rounded-3xl border border-[var(--card-glass-border)] p-5 shadow-[var(--shadow-modal)] backdrop-blur-xl sm:p-6',
           closing ? 'modal-panel-out pointer-events-none' : 'modal-panel-in',
           MODAL_SIZE_CLASS[content.size],
         )}
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border-warm)] pb-3">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border-warm)] pb-3.5">
           <div className="min-w-0">
             <h2 id={titleId} className="text-lg font-semibold text-[var(--text-ink)]">
               {content.title}
@@ -472,7 +476,8 @@ export function Modal({
         </div>
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">{content.children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -486,9 +491,9 @@ export function DataTable({
   children: ReactNode;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] shadow-[var(--shadow-card)]">
+    <div className="card-surface overflow-x-auto rounded-2xl border">
       <table aria-label={label} className="w-full border-collapse text-left text-sm">
-        <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-subtle)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+        <thead className="border-b border-[var(--border-warm)] bg-[var(--bg-subtle)]/75 text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           <tr>
             {headers.map((h) => (
               <th key={h} scope="col" className="px-4 py-3">
@@ -565,7 +570,7 @@ export function Notice({
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={cn('flex items-start gap-2.5 rounded-lg border p-3 text-sm', styles)}
+      className={cn('flex items-start gap-2.5 rounded-xl border p-3.5 text-sm', styles)}
     >
       <Icon size={17} className="mt-0.5 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1">{children}</div>
@@ -573,7 +578,7 @@ export function Notice({
   );
 }
 
-export function Avatar({ name }: { name: string }) {
+export function Avatar({ name, className }: { name: string; className?: string }) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -583,7 +588,10 @@ export function Avatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent-soft-text)]"
+      className={cn(
+        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-warm)] bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent-soft-text)]',
+        className,
+      )}
     >
       {initials || 'U'}
     </span>
@@ -714,27 +722,62 @@ export function ProgressBar({
   label,
   className,
   barClassName,
+  onClick,
 }: {
   value: number | null;
   label: string;
   className?: string;
   barClassName?: string;
+  onClick?: () => void;
 }) {
   const animated = useAnimatedPercent(value);
+  const clamped = value === null ? null : Math.min(100, Math.max(0, value));
+  const barInner = (
+    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--progress-track)] shadow-[inset_0_1px_2px_rgba(30,27,46,0.08)]">
+      <div
+        className={cn(
+          'progress-fill-transition h-full rounded-full shadow-[0_1px_3px_rgba(30,27,46,0.16)]',
+          barClassName,
+        )}
+        style={{
+          width: `${clamped === null ? 0 : animated}%`,
+          background:
+            clamped === null
+              ? undefined
+              : 'linear-gradient(90deg, var(--ring-start) 0%, var(--ring-mid) 52%, var(--ring-end) 100%)',
+        }}
+      />
+    </div>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`${label}: ${clamped === null ? 'N/A' : `${Math.round(clamped)}%`} — View breakdown`}
+        title="View breakdown"
+        className={cn(
+          'block w-full cursor-pointer rounded-full py-1 text-left transition-transform duration-150 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2',
+          className,
+        )}
+      >
+        {barInner}
+      </button>
+    );
+  }
+
   return (
     <div
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={value === null ? undefined : Math.round(Math.min(100, Math.max(0, value)))}
-      aria-valuetext={value === null ? 'N/A' : `${Math.round(Math.min(100, Math.max(0, value)))}%`}
-      className={cn('h-2 w-full overflow-hidden rounded-full bg-[var(--progress-track)]', className)}
+      aria-valuenow={clamped === null ? undefined : Math.round(clamped)}
+      aria-valuetext={clamped === null ? 'N/A' : `${Math.round(clamped)}%`}
+      className={className}
     >
-      <div
-        className={cn('progress-fill-transition h-full rounded-full bg-[var(--accent-primary)]', barClassName)}
-        style={{ width: `${value === null ? 0 : animated}%` }}
-      />
+      {barInner}
     </div>
   );
 }
@@ -743,14 +786,64 @@ export function VerticalTickMeter({
   label,
   value,
   ticks = 10,
+  onClick,
 }: {
   label: string;
   value: number | null;
   ticks?: number;
+  onClick?: () => void;
 }) {
   const animated = useAnimatedPercent(value);
-  const filled = value === null ? 0 : Math.round((animated / 100) * ticks);
   const clampedValue = value === null ? null : Math.min(100, Math.max(0, value));
+  const filled = clampedValue === null ? 0 : Math.round((animated / 100) * ticks);
+
+  const content = (
+    <>
+      <div className="flex items-center justify-between text-xs">
+        <span className="font-medium text-[var(--text-muted)]">{label}</span>
+        <span className="tabular-nums font-semibold text-[var(--text-ink)]">
+          {clampedValue === null ? 'N/A' : `${clampedValue}%`}
+        </span>
+      </div>
+      <div className="flex gap-1.5" role="presentation">
+        {Array.from({ length: ticks }, (_, idx) => {
+          const pct = Math.round((idx / Math.max(1, ticks - 1)) * 100);
+          return (
+            <span
+              key={idx}
+              style={{
+                transitionDelay: `${idx * 22}ms`,
+                background:
+                  idx < filled
+                    ? pct < 50
+                      ? `color-mix(in srgb, var(--ring-start) ${100 - pct * 2}%, var(--ring-mid))`
+                      : `color-mix(in srgb, var(--ring-mid) ${100 - (pct - 50) * 2}%, var(--ring-end))`
+                    : undefined,
+              }}
+              className={cn(
+                'h-2.5 flex-1 rounded-full transition-colors duration-200 ease-out',
+                idx < filled ? 'shadow-[0_1px_2px_rgba(30,27,46,0.14)]' : 'bg-[var(--progress-track)]',
+              )}
+            />
+          );
+        })}
+      </div>
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`${label}: ${clampedValue === null ? 'N/A' : `${clampedValue}%`} — View breakdown`}
+        className="block w-full cursor-pointer space-y-1.5 rounded-xl p-1 text-left transition-colors hover:bg-[var(--bg-subtle)]/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2"
+      >
+        {content}
+      </button>
+    );
+  }
+
   return (
     <div
       role="progressbar"
@@ -761,32 +854,17 @@ export function VerticalTickMeter({
       aria-valuetext={clampedValue === null ? 'N/A' : `${clampedValue}%`}
       className="space-y-1.5"
     >
-      <div className="flex items-center justify-between text-xs">
-        <span className="font-medium text-[var(--text-muted)]">{label}</span>
-        <span className="tabular-nums font-semibold text-[var(--text-ink)]">
-          {value === null ? 'N/A' : `${value}%`}
-        </span>
-      </div>
-      <div className="flex gap-1" role="presentation">
-        {Array.from({ length: ticks }, (_, idx) => (
-          <span
-            key={idx}
-            style={{ transitionDelay: `${idx * 24}ms` }}
-            className={cn(
-              'h-3 flex-1 rounded-sm transition-colors duration-200 ease-out',
-              idx < filled ? 'bg-[var(--accent-primary)]' : 'bg-[var(--progress-track)]',
-            )}
-          />
-        ))}
-      </div>
+      {content}
     </div>
   );
 }
 
 export function WeightedCompositionBar({
   segments,
+  onClick,
 }: {
   segments: Array<{ key: string; label: string; weight: number; percent: number | null }>;
+  onClick?: () => void;
 }) {
   const [mounted, setMounted] = useState<boolean>(() => prefersReducedMotion());
 
@@ -805,31 +883,55 @@ export function WeightedCompositionBar({
     'bg-[var(--progress-seg-3)]',
   ];
 
+  const barLabel = segments
+    .map((s) => `${s.label} (${s.weight}% weight): ${s.percent === null ? 'N/A' : `${s.percent}%`}`)
+    .join(', ');
+
+  const barVisual = (
+    <div
+      className="flex h-3 w-full overflow-hidden rounded-full bg-[var(--progress-track)] shadow-[inset_0_1px_2px_rgba(30,27,46,0.08)]"
+      role="img"
+      aria-label={barLabel}
+    >
+      {segments.map((seg, idx) => {
+        const fillRatio = seg.percent === null ? 0 : Math.min(100, Math.max(0, seg.percent)) / 100;
+        const widthPct = mounted ? seg.weight * fillRatio : 0;
+        return (
+          <div
+            key={seg.key}
+            style={{ width: `${widthPct}%` }}
+            className={cn(
+              'progress-fill-transition h-full rounded-r-full shadow-[1px_0_3px_rgba(30,27,46,0.16)] first:rounded-l-full',
+              segColors[idx] ?? segColors[0],
+            )}
+            title={`${seg.label} (${seg.weight}% weight): ${seg.percent === null ? 'N/A' : `${seg.percent}%`}`}
+          />
+        );
+      })}
+    </div>
+  );
+
   return (
-    <div className="space-y-2">
-      <div
-        className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--progress-track)]"
-        role="img"
-        aria-label={segments
-          .map((s) => `${s.label} (${s.weight}% weight): ${s.percent === null ? 'N/A' : `${s.percent}%`}`)
-          .join(', ')}
-      >
-        {segments.map((seg, idx) => {
-          const fillRatio = seg.percent === null ? 0 : Math.min(100, Math.max(0, seg.percent)) / 100;
-          const widthPct = mounted ? seg.weight * fillRatio : 0;
-          return (
-            <div
-              key={seg.key}
-              style={{ width: `${widthPct}%` }}
-              className={cn('progress-fill-transition h-full', segColors[idx] ?? segColors[0])}
-              title={`${seg.label} (${seg.weight}% weight): ${seg.percent === null ? 'N/A' : `${seg.percent}%`}`}
-            />
-          );
-        })}
-      </div>
+    <div className="space-y-2.5">
+      {onClick ? (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-label={`Weighted progress breakdown (${barLabel}) — Click to view details`}
+          title="View breakdown"
+          className="block w-full cursor-pointer rounded-full py-0.5 text-left transition-transform duration-150 hover:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2"
+        >
+          {barVisual}
+        </button>
+      ) : (
+        barVisual
+      )}
       <div className="grid grid-cols-3 gap-2 text-xs">
         {segments.map((seg, idx) => (
-          <div key={seg.key} className="rounded-md bg-[var(--bg-canvas)] px-2 py-1.5">
+          <div
+            key={seg.key}
+            className="rounded-xl border border-[var(--border-warm)]/80 bg-[var(--bg-canvas)]/80 px-2.5 py-2"
+          >
             <p className="flex items-center gap-1.5 truncate text-[var(--text-muted)]">
               <span
                 aria-hidden

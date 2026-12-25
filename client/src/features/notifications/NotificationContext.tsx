@@ -200,8 +200,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           key={toastItem.id}
           role="status"
           aria-live="polite"
+          style={{ background: 'var(--card-glass-bg-strong)' }}
           className={cn(
-            'fixed right-4 top-16 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-dropdown)] sm:bottom-4 sm:top-auto',
+            'fixed right-4 top-16 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-[var(--card-glass-border)] p-3.5 shadow-[var(--shadow-dropdown)] backdrop-blur-xl sm:bottom-4 sm:top-auto',
             toastClosing ? 'toast-out pointer-events-none' : 'toast-in',
           )}
         >

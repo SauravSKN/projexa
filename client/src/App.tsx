@@ -31,10 +31,10 @@ import { LoadingState } from './components/ui';
 type AppTheme = 'auth' | 'student' | 'mentor' | 'admin';
 
 const THEME_META_COLORS: Record<AppTheme, string> = {
-  auth: '#610074',
-  student: '#173F3A',
-  mentor: '#146596',
-  admin: '#FED7BF',
+  auth: '#6D28D9',
+  student: '#6D28D9',
+  mentor: '#134E4A',
+  admin: '#172033',
 };
 
 const AUTH_PATHS = new Set(['/login', '/forgot-password', '/reset-password', '/change-password']);

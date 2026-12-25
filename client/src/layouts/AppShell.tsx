@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bell,
   CalendarDays,
@@ -23,6 +24,7 @@ import {
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { roleLabels, type NotificationItem, type Role } from '../../../packages/contracts';
 import { Avatar, Badge, Button, ProjexaMark, cn, prefersReducedMotion } from '../components/ui';
+import { VideoBackground } from '../components/VideoBackground';
 import { useSession } from '../features/auth/session';
 import { useNotifications } from '../features/notifications/NotificationContext';
 import { formatRelativeTime, NotificationEventIcon } from '../pages/NotificationsPage';
@@ -63,6 +65,12 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
   ],
 };
 
+interface TooltipState {
+  label: string;
+  top: number;
+  left: number;
+}
+
 function SidebarNav({
   items,
   roleLabel,
@@ -78,11 +86,18 @@ function SidebarNav({
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const [indicator, setIndicator] = useState<{ top: number; height: number; ready: boolean }>({
     top: 0,
-    height: 36,
+    height: 42,
     ready: false,
   });
+  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
 
   const activeItem = items.find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`));
+
+  useEffect(() => {
+    if (!isCompact) {
+      setTooltip(null);
+    }
+  }, [isCompact, pathname]);
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -106,53 +121,91 @@ function SidebarNav({
     return () => ro.disconnect();
   }, [activeItem, isCompact, pathname]);
 
-  return (
-    <nav
-      ref={navRef}
-      aria-label={`${roleLabel} navigation`}
-      className="relative min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 pb-3"
-    >
-      {/* Sliding active pill & edge indicator — adapts to expanded, collapsed, and mobile drawer */}
-      {indicator.ready && (
-        <div
-          aria-hidden="true"
-          style={{
-            transform: `translateY(${indicator.top}px)`,
-            height: `${indicator.height}px`,
-          }}
-          className="pointer-events-none absolute left-2.5 right-2.5 top-0 rounded-lg bg-[var(--sidebar-active-bg)] shadow-sm transition-[transform,height] duration-[240ms] ease-out"
-        >
-          <span className="absolute bottom-1.5 left-0 top-1.5 w-1 rounded-r-full bg-[var(--sidebar-active-indicator)]" />
-        </div>
-      )}
+  const showTooltip = (label: string, el: HTMLElement) => {
+    if (!isCompact) return;
+    const rect = el.getBoundingClientRect();
+    setTooltip({
+      label,
+      top: rect.top + rect.height / 2,
+      left: rect.right + 14,
+    });
+  };
 
-      {items.map((item) => {
-        const Icon = item.icon;
-        return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            ref={(el) => {
-              linkRefs.current[item.to] = el;
+  return (
+    <>
+      <nav
+        ref={navRef}
+        aria-label={`${roleLabel} navigation`}
+        onScroll={() => setTooltip(null)}
+        className="relative min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pb-4"
+      >
+        {/* Sliding active pill & edge indicator — adapts to expanded, collapsed, and mobile drawer */}
+        {indicator.ready && (
+          <div
+            aria-hidden="true"
+            style={{
+              transform: `translateY(${indicator.top}px)`,
+              height: `${indicator.height}px`,
             }}
-            title={isCompact ? item.label : undefined}
-            aria-label={isCompact ? item.label : undefined}
-            className={({ isActive }) =>
-              cn(
-                'relative z-10 flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ease-out active:scale-[0.98]',
-                isCompact && 'justify-center px-2',
-                isActive
-                  ? 'text-[var(--sidebar-active-text)]'
-                  : 'text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)]',
-              )
-            }
+            className="pointer-events-none absolute left-3 right-3 top-0 rounded-xl bg-[var(--sidebar-active-bg)] shadow-[0_6px_16px_rgba(0,0,0,0.16)] ring-1 ring-white/25 backdrop-blur-sm transition-[transform,height] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
           >
-            <Icon size={18} aria-hidden className="shrink-0" />
-            {!isCompact && <span className="truncate">{item.label}</span>}
-          </NavLink>
-        );
-      })}
-    </nav>
+            <span className="absolute bottom-2 left-0 top-2 w-1 rounded-r-full bg-[var(--sidebar-active-indicator)]" />
+          </div>
+        )}
+
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              ref={(el) => {
+                linkRefs.current[item.to] = el;
+              }}
+              aria-label={isCompact ? item.label : undefined}
+              onMouseEnter={(e) => showTooltip(item.label, e.currentTarget)}
+              onMouseLeave={() => setTooltip(null)}
+              onFocus={(e) => showTooltip(item.label, e.currentTarget)}
+              onBlur={() => setTooltip(null)}
+              className={({ isActive }) =>
+                cn(
+                  'group relative z-10 flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors duration-150 ease-out active:scale-[0.98]',
+                  isCompact && 'justify-center px-2.5',
+                  isActive
+                    ? 'font-semibold text-[var(--sidebar-active-text)]'
+                    : 'text-[var(--sidebar-muted)] hover:bg-[var(--sidebar-hover-bg)] hover:text-[var(--sidebar-text)]',
+                )
+              }
+            >
+              <Icon
+                size={19}
+                aria-hidden
+                className={cn(
+                  'shrink-0 transition-transform duration-150 ease-out',
+                  isCompact ? 'group-hover:scale-110' : 'group-hover:translate-x-0.5 group-hover:scale-105',
+                )}
+              />
+              {!isCompact && <span className="truncate">{item.label}</span>}
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {/* Portal tooltip avoids clipping and stacking-context overlap when sidebar is collapsed */}
+      {isCompact &&
+        tooltip &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{ top: tooltip.top, left: tooltip.left }}
+            className="pointer-events-none fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-lg border border-white/15 bg-[var(--text-ink)] px-3 py-1.5 text-xs font-medium text-white shadow-[var(--shadow-dropdown)]"
+          >
+            {tooltip.label}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
@@ -181,8 +234,13 @@ export function AppShell() {
   const [pulseKey, setPulseKey] = useState(0);
 
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+  const [userTooltip, setUserTooltip] = useState<TooltipState | null>(null);
   const bellRef = useRef<HTMLDivElement>(null);
   const mobileMenuBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!compact) setUserTooltip(null);
+  }, [compact, location.pathname]);
 
   useEffect(() => {
     if (unreadCount > prevUnreadRef.current) {
@@ -299,13 +357,41 @@ export function AppShell() {
 
   const sidebarContent = (isCompact: boolean) => (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={cn('shrink-0 flex items-center px-3.5 py-4', isCompact ? 'justify-center' : 'justify-between')}>
+      {/* Prominent logo tile */}
+      <div className={cn('shrink-0 px-3.5 pb-4 pt-5', isCompact && 'flex justify-center px-2')}>
         <Link
           to={`/${user.role}/home`}
-          className="flex items-center gap-2.5 rounded-lg text-lg font-bold tracking-tight text-[var(--sidebar-text)] transition-opacity hover:opacity-90"
+          aria-label={isCompact ? 'PROJEXA Home' : undefined}
+          onMouseEnter={(e) => {
+            if (!isCompact) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            setUserTooltip({ label: 'PROJEXA Home', top: rect.top + rect.height / 2, left: rect.right + 14 });
+          }}
+          onMouseLeave={() => setUserTooltip(null)}
+          onFocus={(e) => {
+            if (!isCompact) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            setUserTooltip({ label: 'PROJEXA Home', top: rect.top + rect.height / 2, left: rect.right + 14 });
+          }}
+          onBlur={() => setUserTooltip(null)}
+          className={cn(
+            'group flex items-center gap-3 rounded-2xl text-[var(--sidebar-text)] transition-opacity hover:opacity-95',
+            isCompact ? 'justify-center' : 'px-1',
+          )}
         >
-          <ProjexaMark size={30} className="shrink-0 shadow-sm ring-1 ring-white/15" />
-          {!isCompact && <span className="font-display tracking-wide">PROJEXA</span>}
+          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/25 bg-white/15 shadow-[0_8px_20px_rgba(0,0,0,0.18)] backdrop-blur-sm transition-transform duration-150 ease-out group-hover:scale-105">
+            <ProjexaMark size={30} className="shrink-0" />
+          </span>
+          {!isCompact && (
+            <div className="min-w-0">
+              <span className="block font-display text-lg font-bold leading-none tracking-wide text-white">
+                PROJEXA
+              </span>
+              <span className="mt-1 block text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--sidebar-muted)]">
+                {roleLabels[user.role]} Portal
+              </span>
+            </div>
+          )}
         </Link>
       </div>
 
@@ -316,19 +402,34 @@ export function AppShell() {
         pathname={location.pathname}
       />
 
+      {/* Bottom frosted user card */}
       <div data-testid="sidebar-user-footer" className="shrink-0 border-t border-[var(--sidebar-border)] p-3">
         <Link
           to={`/${user.role}/profile`}
+          aria-label={isCompact ? `${user.fullName} — Open profile` : undefined}
+          onMouseEnter={(e) => {
+            if (!isCompact) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            setUserTooltip({ label: `${user.fullName} · Profile`, top: rect.top + rect.height / 2, left: rect.right + 14 });
+          }}
+          onMouseLeave={() => setUserTooltip(null)}
+          onFocus={(e) => {
+            if (!isCompact) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            setUserTooltip({ label: `${user.fullName} · Profile`, top: rect.top + rect.height / 2, left: rect.right + 14 });
+          }}
+          onBlur={() => setUserTooltip(null)}
           className={cn(
-            'flex items-center gap-2.5 rounded-lg p-1.5 transition-colors hover:bg-[var(--sidebar-hover-bg)]',
-            isCompact && 'justify-center',
+            'group flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/10 p-2 backdrop-blur-sm transition-colors duration-150 hover:bg-white/20',
+            isCompact && 'justify-center p-1.5',
           )}
-          title={`${user.fullName} — Open profile`}
         >
-          {renderUserAvatar()}
+          <span className="shrink-0 rounded-full ring-2 ring-white/25 transition-transform duration-150 group-hover:scale-105">
+            {renderUserAvatar()}
+          </span>
           {!isCompact && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-[var(--sidebar-text)]">{user.fullName}</p>
+              <p className="truncate text-sm font-semibold text-white">{user.fullName}</p>
               <p className="truncate text-xs text-[var(--sidebar-muted)]">{user.email}</p>
             </div>
           )}
@@ -338,24 +439,45 @@ export function AppShell() {
   );
 
   return (
-    <div className="fixed inset-0 flex h-viewport w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-ink)]">
+    <div className="fixed inset-0 isolate flex h-viewport w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-ink)]">
+      <VideoBackground theme={user.role} className="-z-10" />
+
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--accent-primary)] focus:px-3 focus:py-2 focus:text-sm focus:text-[var(--accent-ink)] focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-[var(--accent-primary)] focus:px-3.5 focus:py-2 focus:text-sm focus:text-[var(--accent-ink)] focus:shadow-lg"
       >
         Skip to content
       </a>
 
-      {/* Desktop Sidebar */}
+      {/* Floating Desktop Sidebar */}
       <aside
         data-sidebar-surface=""
+        style={{ background: 'var(--sidebar-bg-gradient)' }}
         className={cn(
-          'hidden h-full shrink-0 border-r border-[var(--sidebar-border)] bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] transition-[width] duration-[240ms] ease-out md:flex md:flex-col',
-          compact ? 'w-16' : 'w-64',
+          'relative z-10 my-3 ml-3 hidden h-[calc(100%-1.5rem)] shrink-0 overflow-hidden rounded-3xl border border-white/15 text-[var(--sidebar-text)] shadow-[var(--shadow-sidebar)] transition-[width] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:flex md:flex-col',
+          compact ? 'w-[4.75rem]' : 'w-64',
         )}
       >
-        {sidebarContent(compact)}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-white/10 blur-2xl"
+        />
+        <div className="relative flex h-full min-h-0 flex-col">{sidebarContent(compact)}</div>
       </aside>
+
+      {compact &&
+        userTooltip &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{ top: userTooltip.top, left: userTooltip.left }}
+            className="pointer-events-none fixed z-50 hidden -translate-y-1/2 whitespace-nowrap rounded-lg border border-white/15 bg-[var(--text-ink)] px-3 py-1.5 text-xs font-medium text-white shadow-[var(--shadow-dropdown)] md:block"
+          >
+            {userTooltip.label}
+          </div>,
+          document.body,
+        )}
 
       {/* Mobile Drawer */}
       {drawerRendered && (
@@ -367,24 +489,25 @@ export function AppShell() {
         >
           <div
             className={cn(
-              'fixed inset-0 bg-black/40 backdrop-blur-[1px]',
+              'fixed inset-0 bg-[#1E1B2E]/45 backdrop-blur-[2px]',
               drawerClosing ? 'modal-overlay-out pointer-events-none' : 'modal-overlay-in',
             )}
             onClick={() => setMobileOpen(false)}
           />
           <aside
             data-sidebar-surface=""
+            style={{ background: 'var(--sidebar-bg-gradient)' }}
             className={cn(
-              'relative z-10 flex h-full w-72 max-w-[85vw] flex-col bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] shadow-2xl',
+              'relative z-10 flex h-full w-72 max-w-[85vw] flex-col overflow-hidden rounded-r-3xl border-r border-white/15 text-[var(--sidebar-text)] shadow-[var(--shadow-sidebar)]',
               drawerClosing ? 'drawer-out pointer-events-none' : 'drawer-in',
             )}
           >
-            <div className="shrink-0 flex justify-end p-2 pb-0">
+            <div className="shrink-0 flex justify-end p-2.5 pb-0">
               <button
                 type="button"
                 aria-label="Close navigation"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--sidebar-text)] hover:bg-[var(--sidebar-hover-bg)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-[var(--sidebar-text)] transition-colors hover:bg-[var(--sidebar-hover-bg)]"
               >
                 <X size={18} />
               </button>
@@ -396,7 +519,10 @@ export function AppShell() {
 
       {/* Main Content Area */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="shrink-0 z-20 flex h-14 items-center justify-between border-b border-[var(--border-warm)] bg-[var(--bg-surface)] px-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+        <header
+          style={{ background: 'var(--header-glass-bg)' }}
+          className="relative z-20 mx-3 mt-3 flex h-14 shrink-0 items-center justify-between rounded-2xl border border-[var(--card-glass-border)] px-3 shadow-[var(--shadow-card)] backdrop-blur-md sm:px-4 md:mx-5"
+        >
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"
@@ -412,7 +538,7 @@ export function AppShell() {
               type="button"
               aria-label="Open navigation"
               onClick={() => setMobileOpen(true)}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-[var(--text-ink)] hover:border-[var(--border-warm)] hover:bg-[var(--bg-subtle)] md:hidden"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-transparent text-[var(--text-ink)] hover:border-[var(--border-warm)] hover:bg-[var(--bg-subtle)] md:hidden"
             >
               <Menu size={20} />
             </button>
@@ -420,10 +546,10 @@ export function AppShell() {
               <ShieldCheck size={12} aria-hidden />
               {roleLabels[user.role]}
             </Badge>
-            {user.department && <span className="hidden text-xs text-[var(--text-muted)] sm:inline">{user.department}</span>}
+            {user.department && <span className="hidden text-xs font-medium text-[var(--text-muted)] sm:inline">{user.department}</span>}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <span className="hidden text-sm font-medium text-[var(--text-ink)] sm:inline">{user.fullName}</span>
 
             {/* Global Notification Bell */}
@@ -443,7 +569,7 @@ export function AppShell() {
                   <span
                     key={pulseKey}
                     className={cn(
-                      'absolute -right-0.5 -top-0.5 inline-flex min-w-[1.1rem] items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 text-[10px] font-bold leading-4 text-[var(--accent-ink)] tabular-nums',
+                      'absolute -right-0.5 -top-0.5 inline-flex min-w-[1.1rem] items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 text-[10px] font-bold leading-4 text-[var(--accent-ink)] shadow-sm ring-2 ring-white tabular-nums',
                       pulseKey > 0 && 'badge-pulse-once',
                     )}
                   >
@@ -456,8 +582,9 @@ export function AppShell() {
                 <div
                   role="dialog"
                   aria-label="Notifications"
+                  style={{ background: 'var(--card-glass-bg-strong)' }}
                   className={cn(
-                    'absolute right-0 top-11 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] shadow-[var(--shadow-dropdown)]',
+                    'absolute right-0 top-12 z-40 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[var(--card-glass-border)] shadow-[var(--shadow-dropdown)] backdrop-blur-xl',
                     bellClosing ? 'dropdown-out pointer-events-none' : 'dropdown-in',
                   )}
                 >
@@ -470,7 +597,7 @@ export function AppShell() {
                       type="button"
                       disabled={unreadCount === 0}
                       onClick={() => void markAllRead()}
-                      className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs font-medium text-[var(--accent-text)] hover:underline disabled:opacity-40"
+                      className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-medium text-[var(--accent-text)] hover:bg-[var(--accent-soft)] disabled:opacity-40"
                     >
                       <CheckCheck size={13} aria-hidden />
                       Mark all read
@@ -491,8 +618,8 @@ export function AppShell() {
                           type="button"
                           onClick={() => void handleNotificationClick(item)}
                           className={cn(
-                            'flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]',
-                            !item.readAt && 'bg-[var(--accent-soft)]/50',
+                            'flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-subtle)]/70',
+                            !item.readAt && 'bg-[var(--accent-soft)]/55',
                           )}
                         >
                           <span className="mt-0.5 shrink-0">
@@ -533,7 +660,7 @@ export function AppShell() {
               to={`/${user.role}/profile`}
               aria-label={`Open my ${roleLabels[user.role].toLowerCase()} profile`}
               title="Open my profile"
-              className="inline-flex rounded-full ring-offset-2 transition-transform duration-150 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]"
+              className="inline-flex rounded-full ring-2 ring-[var(--border-warm)] transition-all duration-150 hover:scale-105 hover:ring-[var(--accent-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-2"
             >
               {renderUserAvatar()}
             </Link>
@@ -546,7 +673,7 @@ export function AppShell() {
           className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden focus:outline-none"
         >
           {/* Keyed strictly on pathname so tab/filter/query changes never remount pages; animation ends with transform: none */}
-          <div key={location.pathname} className="page-enter mx-auto w-full max-w-6xl p-4 sm:p-6">
+          <div key={location.pathname} className="page-enter mx-auto w-full max-w-6xl px-3 pb-8 pt-5 sm:px-5 md:px-6">
             <Outlet />
           </div>
         </main>

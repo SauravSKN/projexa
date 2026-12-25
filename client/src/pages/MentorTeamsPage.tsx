@@ -37,6 +37,11 @@ import {
   Select,
   WeightedCompositionBar,
 } from '../components/ui';
+import {
+  ProgressBreakdownModal,
+  ProgressRing,
+  type ProgressBreakdownSpec,
+} from '../components/ProgressRing';
 import { api, messageFor } from '../services/api';
 
 const WILLINGNESS_DISPLAY: Record<string, { label: string; tone: 'success' | 'accent' | 'neutral' }> = {
@@ -61,6 +66,7 @@ export function MentorTeamsPage() {
   const [detailData, setDetailData] = useState<MentorTeamMonitoringDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
+  const [progressBreakdown, setProgressBreakdown] = useState<ProgressBreakdownSpec | null>(null);
   const [flash, setFlash] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -1234,9 +1240,75 @@ export function MentorTeamsPage() {
             </div>
 
             {/* Team Progress 40/40/20 */}
-            <div className="rounded-xl border border-[var(--border-warm)] p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-semibold text-[var(--text-ink)]">Team Progress (Provisional 40/40/20)</h4>
+            <div className="rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-canvas)]/60 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5">
+                  {detailData.teamProgress && (
+                    <ProgressRing
+                      value={
+                        detailData.teamProgress.calculationState === 'complete'
+                          ? detailData.teamProgress.overallPercent
+                          : null
+                      }
+                      label={`Team Progress: ${detailData.teamProgress.overallPercent != null ? `${detailData.teamProgress.overallPercent}%` : 'N/A'}`}
+                      size={62}
+                      strokeWidth={18}
+                      onClick={() => {
+                        const tp = detailData.teamProgress;
+                        if (!tp) return;
+                        const isComplete = tp.calculationState === 'complete' && tp.overallPercent !== null;
+                        setProgressBreakdown({
+                          title: `${detailData.team.name} — Team Progress`,
+                          subtitle: detailData.project?.title ?? 'Project pending',
+                          statusLabel:
+                            tp.calculationState === 'complete'
+                              ? 'Complete'
+                              : tp.calculationState === 'provisional'
+                                ? 'Provisional'
+                                : 'Unavailable (N/A)',
+                          statusTone: tp.calculationState === 'complete' ? 'success' : 'accent',
+                          overallValue: isComplete ? tp.overallPercent : null,
+                          overallLabel: isComplete
+                            ? `${tp.overallPercent}%`
+                            : tp.calculationState === 'provisional'
+                              ? `${tp.earnedAvailablePoints} / ${tp.assessableWeight} pts`
+                              : 'N/A',
+                          disclaimer: 'Provisional 40/40/20 model — not an official grade. N/A weights are never redistributed.',
+                          rows: [
+                            {
+                              label: 'Tasks (40%)',
+                              value: tp.components.task.percent != null ? `${tp.components.task.percent}%` : 'N/A',
+                              sublabel: `${tp.components.task.earned} / ${tp.components.task.possible} pts`,
+                              percent: tp.components.task.percent,
+                            },
+                            {
+                              label: 'Evidence (40%)',
+                              value: tp.components.evidence.percent != null ? `${tp.components.evidence.percent}%` : 'N/A',
+                              sublabel: `${tp.components.evidence.earned} / ${tp.components.evidence.possible} pts`,
+                              percent: tp.components.evidence.percent,
+                            },
+                            {
+                              label: 'Attendance (20%)',
+                              value: tp.components.attendance.percent != null ? `${tp.components.attendance.percent}%` : 'N/A',
+                              sublabel: `${tp.counts.presentMeetings} Present · ${tp.counts.absentMeetings} Absent`,
+                              percent: tp.components.attendance.percent,
+                            },
+                          ],
+                          note:
+                            tp.missingComponents.length > 0
+                              ? `Missing component(s): ${tp.missingComponents.join(', ')}.`
+                              : `Calculation version: ${tp.calculationVersion}.`,
+                          progressPageHref: '/mentor/progress',
+                          progressPageLabel: 'Open Progress Workspace',
+                        });
+                      }}
+                    />
+                  )}
+                  <div>
+                    <h4 className="font-semibold text-[var(--text-ink)]">Team Progress (Provisional 40/40/20)</h4>
+                    <p className="text-xs text-[var(--accent-text)]">Click ring or bar for full breakdown</p>
+                  </div>
+                </div>
                 <Badge tone={detailData.teamProgress?.calculationState === 'complete' ? 'success' : 'accent'}>
                   {detailData.teamProgress?.overallPercent != null
                     ? `${detailData.teamProgress.overallPercent}%`
@@ -1245,6 +1317,55 @@ export function MentorTeamsPage() {
               </div>
               {detailData.teamProgress && (
                 <WeightedCompositionBar
+                  onClick={() => {
+                    const tp = detailData.teamProgress;
+                    if (!tp) return;
+                    const isComplete = tp.calculationState === 'complete' && tp.overallPercent !== null;
+                    setProgressBreakdown({
+                      title: `${detailData.team.name} — Team Progress`,
+                      subtitle: detailData.project?.title ?? 'Project pending',
+                      statusLabel:
+                        tp.calculationState === 'complete'
+                          ? 'Complete'
+                          : tp.calculationState === 'provisional'
+                            ? 'Provisional'
+                            : 'Unavailable (N/A)',
+                      statusTone: tp.calculationState === 'complete' ? 'success' : 'accent',
+                      overallValue: isComplete ? tp.overallPercent : null,
+                      overallLabel: isComplete
+                        ? `${tp.overallPercent}%`
+                        : tp.calculationState === 'provisional'
+                          ? `${tp.earnedAvailablePoints} / ${tp.assessableWeight} pts`
+                          : 'N/A',
+                      disclaimer: 'Provisional 40/40/20 model — not an official grade. N/A weights are never redistributed.',
+                      rows: [
+                        {
+                          label: 'Tasks (40%)',
+                          value: tp.components.task.percent != null ? `${tp.components.task.percent}%` : 'N/A',
+                          sublabel: `${tp.components.task.earned} / ${tp.components.task.possible} pts`,
+                          percent: tp.components.task.percent,
+                        },
+                        {
+                          label: 'Evidence (40%)',
+                          value: tp.components.evidence.percent != null ? `${tp.components.evidence.percent}%` : 'N/A',
+                          sublabel: `${tp.components.evidence.earned} / ${tp.components.evidence.possible} pts`,
+                          percent: tp.components.evidence.percent,
+                        },
+                        {
+                          label: 'Attendance (20%)',
+                          value: tp.components.attendance.percent != null ? `${tp.components.attendance.percent}%` : 'N/A',
+                          sublabel: `${tp.counts.presentMeetings} Present · ${tp.counts.absentMeetings} Absent`,
+                          percent: tp.components.attendance.percent,
+                        },
+                      ],
+                      note:
+                        tp.missingComponents.length > 0
+                          ? `Missing component(s): ${tp.missingComponents.join(', ')}.`
+                          : `Calculation version: ${tp.calculationVersion}.`,
+                      progressPageHref: '/mentor/progress',
+                      progressPageLabel: 'Open Progress Workspace',
+                    });
+                  }}
                   segments={[
                     { key: 'task', label: 'Tasks', weight: 40, percent: detailData.teamProgress.components.task.percent },
                     { key: 'evidence', label: 'Evidence', weight: 40, percent: detailData.teamProgress.components.evidence.percent },
@@ -1252,6 +1373,11 @@ export function MentorTeamsPage() {
                   ]}
                 />
               )}
+              <ProgressBreakdownModal
+                open={Boolean(progressBreakdown)}
+                onClose={() => setProgressBreakdown(null)}
+                spec={progressBreakdown}
+              />
             </div>
 
             {/* Team Report Downloads */}

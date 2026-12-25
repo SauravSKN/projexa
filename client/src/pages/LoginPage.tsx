@@ -1,10 +1,28 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ChartNoAxesCombined, ShieldCheck, UsersRound } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Field, Input, Notice, PasswordInput } from '../components/ui';
 import { homePathFor, useSession } from '../features/auth/session';
-import { AuthLayout } from '../layouts/AuthLayout';
+import { AuthLayout, type AuthHighlight } from '../layouts/AuthLayout';
 import { api, messageFor } from '../services/api';
+
+const LOGIN_HIGHLIGHTS: AuthHighlight[] = [
+  {
+    icon: UsersRound,
+    title: 'Three Institutional Roles',
+    detail: 'Dedicated portals for Student, Mentor, and Admin',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Verified Submissions & Reviews',
+    detail: 'Faculty-supervised, audit-logged workflows',
+  },
+  {
+    icon: ChartNoAxesCombined,
+    title: 'Provisional Progress Tracking',
+    detail: 'Tasks, submissions, and attendance — never redistributed',
+  },
+];
 
 export function LoginPage() {
   const { current, setUser } = useSession();
@@ -41,9 +59,10 @@ export function LoginPage() {
 
   return (
     <AuthLayout
-      useWallpaper
       title="Sign in to PROJEXA"
       subtitle="Institutional accounts are provisioned by your Administrator."
+      heroDescription="Manage teams, tasks, verified submissions, meetings, and provisional progress tracking in one unified institutional portal."
+      highlights={LOGIN_HIGHLIGHTS}
     >
       <div className="space-y-4">
         {resetSuccess && <Notice tone="success">Password updated. Sign in with your new password.</Notice>}

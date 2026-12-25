@@ -23,7 +23,6 @@ import {
   Badge,
   Button,
   Card,
-  CircularProgress,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -34,6 +33,11 @@ import {
   VerticalTickMeter,
   WeightedCompositionBar,
 } from '../components/ui';
+import {
+  ProgressBreakdownModal,
+  ProgressRing,
+  type ProgressBreakdownSpec,
+} from '../components/ProgressRing';
 import { api, messageFor } from '../services/api';
 
 type ProgressTab = 'overview' | 'teammates' | 'history' | 'other_teams';
@@ -49,22 +53,87 @@ function formatProgressLabel(
   return 'N/A';
 }
 
+function buildAuthoritativeBreakdown(
+  title: string,
+  subtitle: string,
+  result: AuthoritativeProgressResult,
+  progressPageHref?: string,
+): ProgressBreakdownSpec {
+  const isComplete = result.calculationState === 'complete' && result.overallPercent !== null;
+  const overallLabel = isComplete
+    ? `${result.overallPercent}%`
+    : result.calculationState === 'provisional'
+      ? `${result.earnedAvailablePoints} / ${result.assessableWeight} pts`
+      : 'N/A';
+
+  return {
+    title,
+    subtitle,
+    statusLabel:
+      result.calculationState === 'complete'
+        ? 'Complete'
+        : result.calculationState === 'provisional'
+          ? 'Provisional (Partial)'
+          : 'Unavailable (N/A)',
+    statusTone:
+      result.calculationState === 'complete'
+        ? 'success'
+        : result.calculationState === 'provisional'
+          ? 'accent'
+          : 'neutral',
+    overallValue: isComplete ? result.overallPercent : null,
+    overallLabel,
+    disclaimer: 'Provisional 40/40/20 model — not an official grade. N/A weights are never redistributed.',
+    rows: [
+      {
+        label: 'Tasks (40%)',
+        value: result.components.task.percent != null ? `${result.components.task.percent}%` : 'N/A',
+        sublabel: `${result.components.task.earned} / ${result.components.task.possible} allocated pts · ${result.counts.certifiedTasks}/${result.counts.assignedTasks} certified · ${result.counts.unapprovedProposals} pending proposals · ${result.counts.overdueTasks} overdue`,
+        percent: result.components.task.percent,
+      },
+      {
+        label: 'Evidence (40%)',
+        value: result.components.evidence.percent != null ? `${result.components.evidence.percent}%` : 'N/A',
+        sublabel: `${result.components.evidence.earned} / ${result.components.evidence.possible} eligible pts · ${result.counts.pendingEvidence} pending review · ${result.counts.reverificationEvidence} needs reverification`,
+        percent: result.components.evidence.percent,
+      },
+      {
+        label: 'Attendance (20%)',
+        value: result.components.attendance.percent != null ? `${result.components.attendance.percent}%` : 'N/A',
+        sublabel: `${result.counts.presentMeetings} Present · ${result.counts.absentMeetings} Absent · ${result.counts.unrecordedMeetings} Unrecorded · ${result.counts.pendingCorrections} pending corrections`,
+        percent: result.components.attendance.percent,
+      },
+    ],
+    note:
+      result.missingComponents.length > 0
+        ? `Missing component(s): ${result.missingComponents.join(', ')}. Earned so far: ${result.earnedAvailablePoints} out of ${result.assessableWeight} assessable weight.`
+        : `Calculation version: ${result.calculationVersion}.`,
+    progressPageHref,
+    progressPageLabel: 'Open Progress Workspace',
+  };
+}
+
 function ProgressSummaryCard({
   title,
   subtitle,
   result,
+  onInspect,
 }: {
   title: string;
   subtitle: string;
   result: AuthoritativeProgressResult | null;
+  onInspect?: (spec: ProgressBreakdownSpec) => void;
 }) {
   if (!result || result.calculationState === 'unavailable') {
     return (
       <Card className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--text-ink)]">{title}</h2>
-            <p className="text-xs text-[var(--text-muted)]">{subtitle}</p>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <ProgressRing value={null} label={`${title}: N/A`} size={70} strokeWidth={17} />
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-[var(--text-ink)]">{title}</h2>
+              <p className="text-xs text-[var(--text-muted)]">{subtitle}</p>
+            </div>
           </div>
           <Badge tone="neutral">N/A</Badge>
         </div>
@@ -75,27 +144,28 @@ function ProgressSummaryCard({
     );
   }
 
-  const displayVal = result.overallPercent ?? result.earnedAvailablePoints;
+  const isComplete = result.calculationState === 'complete' && result.overallPercent !== null;
+  const ringValue = isComplete ? result.overallPercent : null;
+  const barVal = result.overallPercent ?? result.earnedAvailablePoints;
+  const spec = buildAuthoritativeBreakdown(title, subtitle, result);
+  const trigger = onInspect ? () => onInspect(spec) : undefined;
 
   return (
     <Card className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3.5">
-          <CircularProgress
-            value={displayVal}
-            label={`${title}: ${result.calculationState === 'complete' && result.overallPercent !== null ? `${result.overallPercent}%` : `${result.earnedAvailablePoints} of ${result.assessableWeight} assessable points (provisional)`}`}
-            displayText={
-              result.calculationState === 'complete' && result.overallPercent !== null
-                ? `${Math.round(result.overallPercent)}%`
-                : 'N/A'
-            }
-            size={64}
-            strokeWidth={6}
-            color={result.calculationState === 'complete' ? 'var(--color-success-solid)' : 'var(--accent-primary)'}
+        <div className="flex min-w-0 items-center gap-4">
+          <ProgressRing
+            value={ringValue}
+            label={`${title}: ${isComplete ? `${result.overallPercent}%` : 'N/A (provisional)'}`}
+            displayText={isComplete && result.overallPercent !== null ? undefined : 'N/A'}
+            size={76}
+            strokeWidth={17}
+            onClick={trigger}
           />
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-[var(--text-ink)]">{title}</h2>
             <p className="text-xs text-[var(--text-muted)]">{subtitle}</p>
+            <p className="mt-1 text-[11px] font-medium text-[var(--accent-text)]">Click ring or bar for breakdown</p>
           </div>
         </div>
         <Badge tone={result.calculationState === 'complete' ? 'success' : 'accent'}>
@@ -114,14 +184,16 @@ function ProgressSummaryCard({
             ? 'Overall project progress'
             : `${result.earnedAvailablePoints} earned out of 100 (${result.assessableWeight} assessable)`
         }
-        value={displayVal}
+        value={barVal}
+        onClick={trigger}
       />
 
       <WeightedCompositionBar
+        onClick={trigger}
         segments={[
-          { key: 'task', label: 'Tasks (40%)', weight: 40, percent: result.components.task.percent },
-          { key: 'evidence', label: 'Evidence (40%)', weight: 40, percent: result.components.evidence.percent },
-          { key: 'attendance', label: 'Attendance (20%)', weight: 20, percent: result.components.attendance.percent },
+          { key: 'task', label: 'Tasks', weight: 40, percent: result.components.task.percent },
+          { key: 'evidence', label: 'Evidence', weight: 40, percent: result.components.evidence.percent },
+          { key: 'attendance', label: 'Attendance', weight: 20, percent: result.components.attendance.percent },
         ]}
       />
 
@@ -134,9 +206,64 @@ function ProgressSummaryCard({
   );
 }
 
-export function OtherTeamsProgressSection({ items }: { items: OtherTeamProgressItem[] }) {
+export function OtherTeamsProgressSection({
+  items,
+  progressPageHref,
+  progressPageLabel = 'Open Progress Workspace',
+}: {
+  items: OtherTeamProgressItem[];
+  progressPageHref?: string;
+  progressPageLabel?: string;
+}) {
+  const [selectedTeam, setSelectedTeam] = useState<ProgressBreakdownSpec | null>(null);
+
+  const openTeamBreakdown = (t: OtherTeamProgressItem) => {
+    const isComplete = t.calculationState === 'complete' && t.overallPercent !== null;
+    const label = isComplete
+      ? `${t.overallPercent}%`
+      : t.calculationState === 'provisional'
+        ? `${t.partialEarned ?? 0} / ${t.assessableWeight} pts`
+        : 'N/A';
+
+    setSelectedTeam({
+      title: t.teamName,
+      subtitle: t.projectTitle ?? 'Project not yet approved',
+      statusLabel:
+        t.calculationState === 'complete'
+          ? 'Complete'
+          : t.calculationState === 'provisional'
+            ? 'Provisional'
+            : 'Unavailable (N/A)',
+      statusTone:
+        t.calculationState === 'complete'
+          ? 'success'
+          : t.calculationState === 'provisional'
+            ? 'accent'
+            : 'neutral',
+      overallValue: isComplete ? t.overallPercent : null,
+      overallLabel: label,
+      disclaimer: 'Read-only overall team progress (no member or private breakdowns exposed).',
+      rows: [
+        {
+          label: 'Calculation State',
+          value: t.calculationState.charAt(0).toUpperCase() + t.calculationState.slice(1),
+        },
+        {
+          label: 'Assessable Weight Covered',
+          value: `${t.assessableWeight}%`,
+        },
+        ...(t.partialEarned !== null
+          ? [{ label: 'Partial Earned Points', value: `${t.partialEarned} / ${t.assessableWeight}` }]
+          : []),
+      ],
+      note: 'PROJEXA never redistributes weights on N/A components.',
+      progressPageHref,
+      progressPageLabel,
+    });
+  };
+
   return (
-    <Card className="space-y-3">
+    <Card className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-[var(--text-ink)]">Other Teams Progress</h2>
@@ -149,22 +276,43 @@ export function OtherTeamsProgressSection({ items }: { items: OtherTeamProgressI
       {items.length === 0 ? (
         <p className="text-sm text-[var(--text-muted)]">No other active teams to display.</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((t) => {
+            const isComplete = t.calculationState === 'complete' && t.overallPercent !== null;
+            const ringValue = isComplete ? t.overallPercent : null;
             const barVal =
-              t.calculationState === 'complete' && t.overallPercent !== null
+              isComplete && t.overallPercent !== null
                 ? t.overallPercent
                 : t.calculationState === 'provisional' && t.partialEarned !== null
                   ? t.partialEarned
-                  : 0;
+                  : null;
+            const badgeText = isComplete
+              ? `${t.overallPercent}%`
+              : t.calculationState === 'provisional'
+                ? `${t.partialEarned ?? 0}/${t.assessableWeight}`
+                : 'N/A';
+
             return (
-              <div key={t.teamId} className="rounded-xl border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-[var(--text-ink)]">{t.teamName}</p>
-                    <p className="truncate text-xs text-[var(--text-muted)]">
-                      {t.projectTitle ?? 'Project not yet approved'}
-                    </p>
+              <div
+                key={t.teamId}
+                className="card-interactive rounded-2xl border border-[var(--border-warm)] bg-[var(--bg-canvas)]/75 p-3.5"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ProgressRing
+                      value={ringValue}
+                      label={`${t.teamName}: ${badgeText}`}
+                      displayText={isComplete ? undefined : 'N/A'}
+                      size={52}
+                      strokeWidth={18}
+                      onClick={() => openTeamBreakdown(t)}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[var(--text-ink)]">{t.teamName}</p>
+                      <p className="truncate text-xs text-[var(--text-muted)]">
+                        {t.projectTitle ?? 'Project not yet approved'}
+                      </p>
+                    </div>
                   </div>
                   <Badge
                     tone={
@@ -175,23 +323,25 @@ export function OtherTeamsProgressSection({ items }: { items: OtherTeamProgressI
                           : 'neutral'
                     }
                   >
-                    {t.calculationState === 'complete' && t.overallPercent !== null
-                      ? `${t.overallPercent}%`
-                      : t.calculationState === 'provisional'
-                        ? `${t.partialEarned ?? 0}/${t.assessableWeight}`
-                        : 'N/A'}
+                    {badgeText}
                   </Badge>
                 </div>
                 <ProgressBar
-                  value={t.calculationState === 'unavailable' ? null : barVal}
+                  value={barVal}
                   label={`${t.teamName} overall progress`}
-                  className="mt-2"
+                  className="mt-2.5"
+                  onClick={() => openTeamBreakdown(t)}
                 />
               </div>
             );
           })}
         </div>
       )}
+      <ProgressBreakdownModal
+        open={Boolean(selectedTeam)}
+        onClose={() => setSelectedTeam(null)}
+        spec={selectedTeam}
+      />
     </Card>
   );
 }
@@ -211,6 +361,7 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
     history: ProgressSnapshotItem[];
   } | null>(null);
   const [memberLoading, setMemberLoading] = useState(false);
+  const [breakdownSpec, setBreakdownSpec] = useState<ProgressBreakdownSpec | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -322,86 +473,143 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               />
             ) : (
               <>
-                <div className="grid gap-4 lg:grid-cols-2">
+                <div className="stagger-grid grid gap-4 lg:grid-cols-2">
                   <ProgressSummaryCard
                     title="My Individual Progress"
                     subtitle={`${activeTeam.teamName} · Stage: ${activeTeam.stage.replace('_', ' ')}`}
                     result={ws.individual}
+                    onInspect={setBreakdownSpec}
                   />
                   <ProgressSummaryCard
                     title="Overall Team Progress"
                     subtitle={activeTeam.projectTitle ?? 'Project proposal pending'}
                     result={activeTeam.teamProgress}
+                    onInspect={setBreakdownSpec}
                   />
                 </div>
 
                 {/* Component Details + Remaining & Pending */}
                 {ws.individual && (
-                  <div className="grid gap-4 md:grid-cols-3">
-                    <Card className="space-y-2">
-                      <div className="flex items-center justify-between">
+                  <div className="stagger-grid grid gap-4 md:grid-cols-3">
+                    <Card className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
                         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-ink)]">
                           <ClipboardCheck className="h-4 w-4 text-[var(--accent)]" /> Tasks (40%)
                         </h3>
-                        <Link to="/student/work" className="text-xs font-medium text-[var(--accent)] hover:underline">
-                          Open Tasks <ArrowUpRight className="inline h-3 w-3" />
+                        <Link to="/student/work" className="arrow-cta inline-flex items-center gap-0.5 text-xs font-medium text-[var(--accent)] hover:underline">
+                          Open Tasks <ArrowUpRight className="arrow-slide-up-right inline h-3 w-3" />
                         </Link>
                       </div>
-                      <p className="text-lg font-bold tabular-nums text-[var(--text-ink)]">
-                        {ws.individual.components.task.percent != null ? `${ws.individual.components.task.percent}%` : 'N/A'}
-                      </p>
+                      <div className="flex items-center gap-3.5">
+                        <ProgressRing
+                          value={ws.individual.components.task.percent}
+                          label={`Tasks (40%): ${ws.individual.components.task.percent != null ? `${ws.individual.components.task.percent}%` : 'N/A'}`}
+                          size={58}
+                          strokeWidth={18}
+                          onClick={() =>
+                            setBreakdownSpec(
+                              buildAuthoritativeBreakdown(
+                                'My Individual Progress',
+                                `${activeTeam.teamName} · Stage: ${activeTeam.stage.replace('_', ' ')}`,
+                                ws.individual!,
+                              ),
+                            )
+                          }
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-display text-lg font-bold tabular-nums text-[var(--text-ink)]">
+                            {ws.individual.components.task.percent != null ? `${ws.individual.components.task.percent}%` : 'N/A'}
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {ws.individual.components.task.earned} / {ws.individual.components.task.possible} allocated pts
+                          </p>
+                        </div>
+                      </div>
                       <p className="text-xs text-[var(--text-muted)]">
-                        {ws.individual.components.task.earned} / {ws.individual.components.task.possible} allocated pts ·{' '}
-                        {ws.individual.counts.certifiedTasks}/{ws.individual.counts.assignedTasks} tasks certified
-                      </p>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        Pending proposals: {ws.individual.counts.unapprovedProposals} · Overdue: {ws.individual.counts.overdueTasks}
+                        {ws.individual.counts.certifiedTasks}/{ws.individual.counts.assignedTasks} certified · Pending proposals: {ws.individual.counts.unapprovedProposals} · Overdue: {ws.individual.counts.overdueTasks}
                       </p>
                     </Card>
 
-                    <Card className="space-y-2">
-                      <div className="flex items-center justify-between">
+                    <Card className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
                         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-ink)]">
                           <FileCheck2 className="h-4 w-4 text-[var(--accent)]" /> Evidence (40%)
                         </h3>
-                        <Link to="/student/work" className="text-xs font-medium text-[var(--accent)] hover:underline">
-                          Open Evidence <ArrowUpRight className="inline h-3 w-3" />
+                        <Link to="/student/work" className="arrow-cta inline-flex items-center gap-0.5 text-xs font-medium text-[var(--accent)] hover:underline">
+                          Open Evidence <ArrowUpRight className="arrow-slide-up-right inline h-3 w-3" />
                         </Link>
                       </div>
-                      <p className="text-lg font-bold tabular-nums text-[var(--text-ink)]">
-                        {ws.individual.components.evidence.percent != null
-                          ? `${ws.individual.components.evidence.percent}%`
-                          : 'N/A'}
-                      </p>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        {ws.individual.components.evidence.earned} / {ws.individual.components.evidence.possible} eligible pts
-                      </p>
+                      <div className="flex items-center gap-3.5">
+                        <ProgressRing
+                          value={ws.individual.components.evidence.percent}
+                          label={`Evidence (40%): ${ws.individual.components.evidence.percent != null ? `${ws.individual.components.evidence.percent}%` : 'N/A'}`}
+                          size={58}
+                          strokeWidth={18}
+                          onClick={() =>
+                            setBreakdownSpec(
+                              buildAuthoritativeBreakdown(
+                                'My Individual Progress',
+                                `${activeTeam.teamName} · Stage: ${activeTeam.stage.replace('_', ' ')}`,
+                                ws.individual!,
+                              ),
+                            )
+                          }
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-display text-lg font-bold tabular-nums text-[var(--text-ink)]">
+                            {ws.individual.components.evidence.percent != null
+                              ? `${ws.individual.components.evidence.percent}%`
+                              : 'N/A'}
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {ws.individual.components.evidence.earned} / {ws.individual.components.evidence.possible} eligible pts
+                          </p>
+                        </div>
+                      </div>
                       <p className="text-xs text-[var(--text-muted)]">
                         Pending review: {ws.individual.counts.pendingEvidence} · Needs reverification:{' '}
                         {ws.individual.counts.reverificationEvidence}
                       </p>
                     </Card>
 
-                    <Card className="space-y-2">
-                      <div className="flex items-center justify-between">
+                    <Card className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
                         <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-ink)]">
                           <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" /> Attendance (20%)
                         </h3>
-                        <Link to="/student/meetings" className="text-xs font-medium text-[var(--accent)] hover:underline">
-                          Open Meetings <ArrowUpRight className="inline h-3 w-3" />
+                        <Link to="/student/meetings" className="arrow-cta inline-flex items-center gap-0.5 text-xs font-medium text-[var(--accent)] hover:underline">
+                          Open Meetings <ArrowUpRight className="arrow-slide-up-right inline h-3 w-3" />
                         </Link>
                       </div>
-                      <p className="text-lg font-bold tabular-nums text-[var(--text-ink)]">
-                        {ws.individual.components.attendance.percent != null
-                          ? `${ws.individual.components.attendance.percent}%`
-                          : 'N/A'}
-                      </p>
+                      <div className="flex items-center gap-3.5">
+                        <ProgressRing
+                          value={ws.individual.components.attendance.percent}
+                          label={`Attendance (20%): ${ws.individual.components.attendance.percent != null ? `${ws.individual.components.attendance.percent}%` : 'N/A'}`}
+                          size={58}
+                          strokeWidth={18}
+                          onClick={() =>
+                            setBreakdownSpec(
+                              buildAuthoritativeBreakdown(
+                                'My Individual Progress',
+                                `${activeTeam.teamName} · Stage: ${activeTeam.stage.replace('_', ' ')}`,
+                                ws.individual!,
+                              ),
+                            )
+                          }
+                        />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-display text-lg font-bold tabular-nums text-[var(--text-ink)]">
+                            {ws.individual.components.attendance.percent != null
+                              ? `${ws.individual.components.attendance.percent}%`
+                              : 'N/A'}
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {ws.individual.counts.presentMeetings} Present · {ws.individual.counts.absentMeetings} Absent
+                          </p>
+                        </div>
+                      </div>
                       <p className="text-xs text-[var(--text-muted)]">
-                        {ws.individual.counts.presentMeetings} Present · {ws.individual.counts.absentMeetings} Absent ·{' '}
-                        {ws.individual.counts.unrecordedMeetings} Unrecorded
-                      </p>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        Pending corrections: {ws.individual.counts.pendingCorrections}
+                        Unrecorded: {ws.individual.counts.unrecordedMeetings} · Pending corrections: {ws.individual.counts.pendingCorrections}
                       </p>
                     </Card>
                   </div>
@@ -450,13 +658,14 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
           ) : ws.assignedTeams.length === 0 ? (
             <EmptyState title="No assigned teams" description="Assigned teams and their progress will appear here." />
           ) : (
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="stagger-grid grid gap-4 lg:grid-cols-2">
               {ws.assignedTeams.map((team) => (
                 <ProgressSummaryCard
                   key={team.teamId}
                   title={team.teamName}
                   subtitle={team.projectTitle ?? 'No approved project'}
                   result={team.teamProgress}
+                  onInspect={setBreakdownSpec}
                 />
               ))}
             </div>
@@ -634,6 +843,12 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
       {/* TAB 4: OTHER TEAMS PROGRESS */}
       {tab === 'other_teams' && <OtherTeamsProgressSection items={ws.otherTeamsProgress} />}
 
+      <ProgressBreakdownModal
+        open={Boolean(breakdownSpec)}
+        onClose={() => setBreakdownSpec(null)}
+        spec={breakdownSpec}
+      />
+
       {/* MENTOR INDIVIDUAL MEMBER INSPECTION MODAL */}
       <Modal
         open={Boolean(memberModal)}
@@ -646,6 +861,7 @@ export function ProgressWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               title="Authoritative Individual Progress"
               subtitle={`Version ${memberModal.progress.calculationVersion}`}
               result={memberModal.progress}
+              onInspect={setBreakdownSpec}
             />
             <div className="max-h-60 overflow-y-auto rounded-xl border border-[var(--border-warm)] p-3 text-xs">
               <p className="mb-2 font-semibold text-[var(--text-ink)]">Task &amp; Evidence Allocations</p>
