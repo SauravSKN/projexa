@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Bell, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { NotificationItem } from '../../../../packages/contracts';
+import { cn, prefersReducedMotion } from '../../components/ui';
 import { useSession } from '../auth/session';
 import { api, messageFor } from '../../services/api';
 
@@ -19,6 +20,7 @@ interface NotificationContextValue {
 const NotificationContext = createContext<NotificationContextValue | null>(null);
 const POLL_INTERVAL_MS = 20_000;
 const TOAST_DURATION_MS = 6_000;
+const TOAST_EXIT_MS = 200;
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { current } = useSession();
@@ -31,29 +33,63 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [panelLoading, setPanelLoading] = useState(false);
   const [panelError, setPanelError] = useState('');
   const [toastItem, setToastItem] = useState<NotificationItem | null>(null);
+  const [toastClosing, setToastClosing] = useState(false);
 
   const initializedUserRef = useRef<string | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const toastTimerRef = useRef<number | null>(null);
+  const toastExitTimerRef = useRef<number | null>(null);
 
-  const dismissToast = useCallback(() => {
-    setToastItem(null);
+  const clearTimers = useCallback(() => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
     }
+    if (toastExitTimerRef.current !== null) {
+      window.clearTimeout(toastExitTimerRef.current);
+      toastExitTimerRef.current = null;
+    }
   }, []);
 
-  const showToast = useCallback((item: NotificationItem) => {
-    setToastItem(item);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastItem(null);
-      toastTimerRef.current = null;
-    }, TOAST_DURATION_MS);
-  }, []);
+  const dismissToast = useCallback(
+    (immediate = false) => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      if (immediate || prefersReducedMotion()) {
+        if (toastExitTimerRef.current !== null) {
+          window.clearTimeout(toastExitTimerRef.current);
+          toastExitTimerRef.current = null;
+        }
+        setToastClosing(false);
+        setToastItem(null);
+        return;
+      }
+      setToastClosing(true);
+      if (toastExitTimerRef.current !== null) {
+        window.clearTimeout(toastExitTimerRef.current);
+      }
+      toastExitTimerRef.current = window.setTimeout(() => {
+        setToastItem(null);
+        setToastClosing(false);
+        toastExitTimerRef.current = null;
+      }, TOAST_EXIT_MS);
+    },
+    [],
+  );
+
+  const showToast = useCallback(
+    (item: NotificationItem) => {
+      clearTimers();
+      setToastClosing(false);
+      setToastItem(item);
+      toastTimerRef.current = window.setTimeout(() => {
+        dismissToast(false);
+      }, TOAST_DURATION_MS);
+    },
+    [clearTimers, dismissToast],
+  );
 
   const refreshUnread = useCallback(async () => {
     if (!enabled || !activeUserId) return;
@@ -102,11 +138,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
   }, [enabled]);
 
-  const markRead = useCallback(async (id: string) => {
-    const res = await api.markNotificationRead(id);
-    setRecent((prev) => prev.map((item) => (item.id === id ? { ...item, readAt: res.readAt } : item)));
-    await refreshUnread();
-  }, [refreshUnread]);
+  const markRead = useCallback(
+    async (id: string) => {
+      const res = await api.markNotificationRead(id);
+      setRecent((prev) => prev.map((item) => (item.id === id ? { ...item, readAt: res.readAt } : item)));
+      await refreshUnread();
+    },
+    [refreshUnread],
+  );
 
   const markAllRead = useCallback(async () => {
     await api.markAllNotificationsRead();
@@ -121,13 +160,13 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       setRecent([]);
       initializedUserRef.current = null;
       seenIdsRef.current.clear();
-      dismissToast();
+      dismissToast(true);
       return;
     }
     if (initializedUserRef.current && initializedUserRef.current !== activeUserId) {
       initializedUserRef.current = null;
       seenIdsRef.current.clear();
-      dismissToast();
+      dismissToast(true);
     }
     void refreshUnread();
     const timer = window.setInterval(() => void refreshUnread(), POLL_INTERVAL_MS);
@@ -138,6 +177,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', onFocus);
     };
   }, [enabled, activeUserId, refreshUnread, dismissToast]);
+
+  useEffect(() => () => clearTimers(), [clearTimers]);
 
   return (
     <NotificationContext.Provider
@@ -156,12 +197,17 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
       {toastItem && (
         <div
+          key={toastItem.id}
           role="status"
           aria-live="polite"
-          className="fixed right-4 top-16 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3.5 shadow-lg sm:bottom-4 sm:top-auto"
+          style={{ background: 'var(--card-glass-bg-strong)' }}
+          className={cn(
+            'fixed right-4 top-16 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-[var(--card-glass-border)] p-3.5 shadow-[var(--shadow-dropdown)] backdrop-blur-xl sm:bottom-4 sm:top-auto',
+            toastClosing ? 'toast-out pointer-events-none' : 'toast-in',
+          )}
         >
           <div className="flex items-start gap-2.5">
-            <span className="mt-0.5 rounded-lg bg-[var(--bg-cream)] p-1.5 text-[var(--accent-primary)]">
+            <span className="mt-0.5 rounded-lg bg-[var(--accent-soft)] p-1.5 text-[var(--accent-text)]">
               <Bell size={15} aria-hidden />
             </span>
             <button
@@ -179,7 +225,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               aria-label="Dismiss notification toast"
-              onClick={dismissToast}
+              onClick={() => dismissToast()}
               className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-ink)]"
             >
               <X size={14} aria-hidden />

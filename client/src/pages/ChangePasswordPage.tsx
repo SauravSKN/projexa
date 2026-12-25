@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { Button, Card, Field, LoadingState, Notice, PasswordInput } from '../components/ui';
+import { Button, Field, LoadingState, Notice, PasswordInput } from '../components/ui';
 import { homePathFor, useSession } from '../features/auth/session';
+import { AuthLayout } from '../layouts/AuthLayout';
 import { api, messageFor } from '../services/api';
 
 export function ChangePasswordPage() {
@@ -37,15 +39,11 @@ export function ChangePasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] p-4">
-      <Card className="w-full max-w-md space-y-5 p-6">
-        <div>
-          <h1 className="text-xl font-bold text-[var(--text-ink)]">Set your password</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">
-            Replace your temporary password (minimum 12 characters) before entering the workspace.
-          </p>
-        </div>
-
+    <AuthLayout
+      title="Set your password"
+      subtitle="Replace your temporary password (minimum 12 characters) before entering the workspace."
+    >
+      <div className="space-y-4">
         {error && <Notice tone="error">{error}</Notice>}
 
         <form onSubmit={onSubmit} className="space-y-4">
@@ -78,11 +76,12 @@ export function ChangePasswordPage() {
             />
           </Field>
 
-          <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? 'Updating password...' : 'Update password'}
+          <Button type="submit" className="w-full" loading={busy}>
+            <span>{busy ? 'Updating password...' : 'Update password'}</span>
+            {!busy && <ArrowRight size={16} className="arrow-slide-right shrink-0" aria-hidden />}
           </Button>
         </form>
-      </Card>
-    </div>
+      </div>
+    </AuthLayout>
   );
 }

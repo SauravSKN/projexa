@@ -12,9 +12,15 @@ import {
   Input,
   LoadingState,
   Notice,
+  ProgressBar,
   Select,
   Textarea,
 } from '../components/ui';
+import {
+  ProgressBreakdownModal,
+  ProgressRing,
+  type ProgressBreakdownSpec,
+} from '../components/ProgressRing';
 import { useSession } from '../features/auth/session';
 import { api, messageFor } from '../services/api';
 
@@ -56,6 +62,7 @@ export function StudentProfilePage() {
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState('');
+  const [completionModal, setCompletionModal] = useState<ProgressBreakdownSpec | null>(null);
   const [avatarVersion, setAvatarVersion] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -226,10 +233,10 @@ export function StudentProfilePage() {
             type="button"
             variant="secondary"
             size="sm"
-            disabled={avatarBusy}
+            loading={avatarBusy}
             onClick={() => fileInputRef.current?.click()}
           >
-            <Camera size={15} aria-hidden />
+            {!avatarBusy && <Camera size={15} aria-hidden />}
             {avatarBusy ? 'Uploading...' : studentProfile?.hasAvatar ? 'Change photo' : 'Upload photo (optional)'}
           </Button>
           {studentProfile?.hasAvatar && (
@@ -237,10 +244,10 @@ export function StudentProfilePage() {
               type="button"
               variant="ghost"
               size="sm"
-              disabled={avatarBusy}
+              loading={avatarBusy}
               onClick={() => void handleAvatarRemove()}
             >
-              <Trash2 size={15} aria-hidden />
+              {!avatarBusy && <Trash2 size={15} aria-hidden />}
               Remove
             </Button>
           )}
@@ -248,32 +255,77 @@ export function StudentProfilePage() {
       </Card>
 
       {/* Profile Completion Progress */}
-      {studentProfile?.completion && (
-        <Card className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--text-ink)]">Personal Profile Completion</h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Calculated from your 8 optional personal sections (profile photo and official academic fields are not counted).
-              </p>
+      {studentProfile?.completion && (() => {
+        const comp = studentProfile.completion;
+        const openCompletion = () =>
+          setCompletionModal({
+            title: 'Personal Profile Completion',
+            subtitle: 'Calculated from your 8 optional personal sections',
+            statusLabel: comp.percentage === 100 ? 'Complete' : `${comp.percentage}% complete`,
+            statusTone: comp.percentage === 100 ? 'success' : 'accent',
+            overallValue: comp.percentage,
+            disclaimer: 'Profile photo and official academic fields are excluded from this percentage.',
+            rows: [
+              {
+                label: 'Completed Sections',
+                value: String(comp.completedSections.length),
+                sublabel:
+                  comp.completedSections.length > 0
+                    ? comp.completedSections.join(', ')
+                    : 'None completed yet',
+              },
+              {
+                label: 'Missing Optional Sections',
+                value: String(comp.missingSections.length),
+                sublabel:
+                  comp.missingSections.length > 0
+                    ? comp.missingSections.join(', ')
+                    : 'All optional sections completed',
+              },
+            ],
+          });
+
+        return (
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-4">
+                <ProgressRing
+                  value={comp.percentage}
+                  label={`Personal profile completion: ${comp.percentage}%`}
+                  size={68}
+                  strokeWidth={18}
+                  onClick={openCompletion}
+                />
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--text-ink)]">Personal Profile Completion</h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Calculated from your 8 optional personal sections (profile photo and official academic fields are not counted).
+                  </p>
+                  <p className="mt-1 text-[11px] font-medium text-[var(--accent-text)]">Click ring or bar for section details</p>
+                </div>
+              </div>
+              <Badge tone={comp.percentage === 100 ? 'success' : 'accent'}>
+                {comp.percentage}% complete
+              </Badge>
             </div>
-            <Badge tone={studentProfile.completion.percentage === 100 ? 'success' : 'accent'}>
-              {studentProfile.completion.percentage}% complete
-            </Badge>
-          </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-canvas)] border border-[var(--border-warm)]">
-            <div
-              className="h-full bg-[var(--accent-primary)] transition-all"
-              style={{ width: `${studentProfile.completion.percentage}%` }}
+            <ProgressBar
+              value={comp.percentage}
+              label="Personal profile completion bar"
+              onClick={openCompletion}
             />
-          </div>
-          {studentProfile.completion.missingSections.length > 0 && (
-            <p className="text-xs text-[var(--text-muted)]">
-              Missing optional sections: {studentProfile.completion.missingSections.join(', ')}.
-            </p>
-          )}
-        </Card>
-      )}
+            {comp.missingSections.length > 0 && (
+              <p className="text-xs text-[var(--text-muted)]">
+                Missing optional sections: {comp.missingSections.join(', ')}.
+              </p>
+            )}
+            <ProgressBreakdownModal
+              open={Boolean(completionModal)}
+              onClose={() => setCompletionModal(null)}
+              spec={completionModal}
+            />
+          </Card>
+        );
+      })()}
 
       {/* Official Academic Information (Read-only) */}
       <Card className="space-y-4">
@@ -522,7 +574,7 @@ export function StudentProfilePage() {
             <Button type="button" variant="secondary" disabled={saving} onClick={handleCancel}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" loading={saving}>
               {saving ? 'Saving profile...' : 'Save profile'}
             </Button>
           </div>
@@ -537,8 +589,8 @@ export function StudentProfilePage() {
             End your authenticated PROJEXA session on this browser.
           </p>
         </div>
-        <Button variant="secondary" disabled={signingOut} onClick={() => void handleLogout()}>
-          <LogOut size={16} aria-hidden />
+        <Button variant="secondary" loading={signingOut} onClick={() => void handleLogout()}>
+          {!signingOut && <LogOut size={16} aria-hidden />}
           {signingOut ? 'Signing out...' : 'Sign out'}
         </Button>
       </Card>

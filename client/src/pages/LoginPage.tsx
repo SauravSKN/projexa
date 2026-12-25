@@ -1,8 +1,28 @@
 import { useState, type FormEvent } from 'react';
+import { ArrowRight, ChartNoAxesCombined, ShieldCheck, UsersRound } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Button, Card, Field, Input, Notice, PasswordInput } from '../components/ui';
+import { Button, Field, Input, Notice, PasswordInput } from '../components/ui';
 import { homePathFor, useSession } from '../features/auth/session';
+import { AuthLayout, type AuthHighlight } from '../layouts/AuthLayout';
 import { api, messageFor } from '../services/api';
+
+const LOGIN_HIGHLIGHTS: AuthHighlight[] = [
+  {
+    icon: UsersRound,
+    title: 'Three Institutional Roles',
+    detail: 'Dedicated portals for Student, Mentor, and Admin',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Verified Submissions & Reviews',
+    detail: 'Faculty-supervised, audit-logged workflows',
+  },
+  {
+    icon: ChartNoAxesCombined,
+    title: 'Provisional Progress Tracking',
+    detail: 'Tasks, submissions, and attendance — never redistributed',
+  },
+];
 
 export function LoginPage() {
   const { current, setUser } = useSession();
@@ -38,16 +58,13 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] p-4">
-      <Card className="w-full max-w-md space-y-5 p-6">
-        <div className="flex items-center gap-3">
-          <img src="/projexa-mark.svg" alt="" className="h-9 w-9 rounded-lg" />
-          <div>
-            <h1 className="text-xl font-bold text-[var(--text-ink)]">Sign in to PROJEXA</h1>
-            <p className="text-xs text-[var(--text-muted)]">Institutional accounts are provisioned by your Administrator.</p>
-          </div>
-        </div>
-
+    <AuthLayout
+      title="Sign in to PROJEXA"
+      subtitle="Institutional accounts are provisioned by your Administrator."
+      heroDescription="Manage teams, tasks, verified submissions, meetings, and provisional progress tracking in one unified institutional portal."
+      highlights={LOGIN_HIGHLIGHTS}
+    >
+      <div className="space-y-4">
         {resetSuccess && <Notice tone="success">Password updated. Sign in with your new password.</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
 
@@ -75,16 +92,17 @@ export function LoginPage() {
           </Field>
 
           <div className="flex justify-end">
-            <Link to="/forgot-password" className="text-xs font-medium text-[var(--accent-primary)] hover:underline">
+            <Link to="/forgot-password" className="text-xs font-medium text-[var(--accent-text)] hover:underline">
               Forgot password?
             </Link>
           </div>
 
-          <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? 'Signing in...' : 'Sign in'}
+          <Button type="submit" className="w-full" loading={busy}>
+            <span>{busy ? 'Signing in...' : 'Sign in'}</span>
+            {!busy && <ArrowRight size={16} className="arrow-slide-right shrink-0" aria-hidden />}
           </Button>
         </form>
-      </Card>
-    </div>
+      </div>
+    </AuthLayout>
   );
 }

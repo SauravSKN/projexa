@@ -238,7 +238,7 @@ export function AccountProfilePage() {
 
         {isMentor && (
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-1.5 text-sm font-medium text-[var(--text-ink)] transition-colors hover:border-[#B9A590] hover:bg-[var(--bg-subtle-hover)]">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--secondary-border)] bg-[var(--secondary-bg)] px-3 py-1.5 text-sm font-medium text-[var(--secondary-text)] transition-[color,background-color,border-color,box-shadow,transform] duration-150 hover:-translate-y-[1px] hover:border-[var(--accent-border)] hover:bg-[var(--secondary-hover)] hover:shadow-sm">
               <Upload size={14} aria-hidden />
               <span>{mentorData?.mentorProfile.hasAvatar ? 'Replace photo' : 'Upload photo'}</span>
               <input
@@ -254,10 +254,10 @@ export function AccountProfilePage() {
                 type="button"
                 variant="secondary"
                 size="sm"
-                disabled={avatarBusy}
+                loading={avatarBusy}
                 onClick={() => void handleRemoveAvatar()}
               >
-                <Trash2 size={14} aria-hidden />
+                {!avatarBusy && <Trash2 size={14} aria-hidden />}
                 Remove photo
               </Button>
             )}
@@ -443,7 +443,7 @@ export function AccountProfilePage() {
               </div>
             )}
             <div className="flex justify-end">
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" loading={saving}>
                 {saving ? 'Saving...' : 'Save Professional Profile'}
               </Button>
             </div>
@@ -458,8 +458,8 @@ export function AccountProfilePage() {
             End your authenticated PROJEXA session on this browser.
           </p>
         </div>
-        <Button variant="secondary" disabled={signingOut} onClick={() => void handleLogout()}>
-          <LogOut size={16} aria-hidden />
+        <Button variant="secondary" loading={signingOut} onClick={() => void handleLogout()}>
+          {!signingOut && <LogOut size={16} aria-hidden />}
           {signingOut ? 'Signing out...' : 'Sign out'}
         </Button>
       </Card>

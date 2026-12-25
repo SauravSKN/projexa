@@ -459,13 +459,13 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
 
           {/* Approved Banner */}
           {ws.approvedVersion && (
-            <Card className="flex flex-wrap items-center justify-between gap-3 border-[#B7DFC5] bg-[var(--bg-mint)]">
+            <Card className="flex flex-wrap items-center justify-between gap-3 border-[var(--color-success-border)] bg-[var(--color-success-bg)]">
               <div className="space-y-0.5 text-sm">
-                <div className="flex items-center gap-2 font-semibold text-[#1D5B36]">
+                <div className="flex items-center gap-2 font-semibold text-[var(--color-success)]">
                   <CheckCircle2 size={17} aria-hidden />
                   Approved Version v{ws.approvedVersion.versionNumber}
                 </div>
-                <p className="text-xs text-[#1D5B36]">
+                <p className="text-xs text-[var(--color-success)]">
                   Approved by {ws.approvedVersion.reviewedByName ?? ws.project.mentorName}
                   {ws.approvedVersion.reviewedAt ? ` on ${new Date(ws.approvedVersion.reviewedAt).toLocaleDateString()}` : ''}
                   {ws.approvedVersion.reviewFeedback ? ` · "${ws.approvedVersion.reviewFeedback}"` : ''}
@@ -633,7 +633,7 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
                 <Button variant="secondary" disabled={busy} onClick={() => void handleReview('corrections')}>
                   Request Corrections
                 </Button>
-                <Button disabled={busy} onClick={() => void handleReview('approved')}>
+                <Button loading={busy} onClick={() => void handleReview('approved')}>
                   Approve Submission
                 </Button>
               </div>
@@ -699,7 +699,7 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
                         />
                       ) : attached ? (
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-ink)]">
-                          <FileCheck2 size={14} className="text-[#1D5B36]" aria-hidden />
+                          <FileCheck2 size={14} className="text-[var(--color-success)]" aria-hidden />
                           <span className="font-medium">{attached.filename}</span>
                           <span className="text-[var(--text-muted)]">({formatBytes(attached.bytes)})</span>
                           <a
@@ -712,7 +712,7 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
                             <button
                               type="button"
                               onClick={() => void handleRemoveFile(attached.id)}
-                              className="inline-flex items-center gap-1 text-[#9B2C2C] hover:underline"
+                              className="inline-flex items-center gap-1 text-[var(--color-danger-text)] hover:underline"
                             >
                               <Trash2 size={12} aria-hidden /> Remove
                             </button>
@@ -828,7 +828,7 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
                             <button
                               type="button"
                               onClick={() => void handleRemoveFile(f.id)}
-                              className="text-[#9B2C2C] hover:underline"
+                              className="text-[var(--color-danger-text)] hover:underline"
                             >
                               Remove
                             </button>
@@ -843,10 +843,10 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
 
             {ws.permissions.canEditDraft && (
               <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border-warm)] pt-3">
-                <Button variant="secondary" disabled={busy} onClick={() => void handleSaveDraft()}>
+                <Button variant="secondary" loading={busy} onClick={() => void handleSaveDraft()}>
                   Save Draft
                 </Button>
-                <Button disabled={busy || !ws.permissions.canSubmit} onClick={() => void handleSubmit()}>
+                <Button loading={busy} disabled={busy || !ws.permissions.canSubmit} onClick={() => void handleSubmit()}>
                   {ws.submission.state === 'corrections'
                     ? 'Resubmit'
                     : ws.approvedVersion
@@ -1000,7 +1000,7 @@ export function FinalSubmissionPage({ role }: { role: Role }) {
             <Button variant="secondary" onClick={() => setReqModalOpen(false)}>
               Cancel
             </Button>
-            <Button disabled={busy} onClick={() => void handleSaveReq()}>
+            <Button loading={busy} onClick={() => void handleSaveReq()}>
               Save Requirement
             </Button>
           </div>

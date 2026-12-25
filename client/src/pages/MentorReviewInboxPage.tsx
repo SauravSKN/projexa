@@ -403,7 +403,7 @@ export function MentorReviewInboxPage() {
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setReviewing(null)}>
                 Cancel
               </Button>
-              <Button type="submit" variant={reviewing.decision === 'rejected' ? 'danger' : 'primary'} disabled={busy}>
+              <Button type="submit" variant={reviewing.decision === 'rejected' ? 'danger' : 'primary'} loading={busy}>
                 {busy ? 'Submitting...' : 'Confirm Decision'}
               </Button>
             </div>
