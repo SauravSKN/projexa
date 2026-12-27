@@ -68,6 +68,9 @@ export function adminTeamsRoutes(service, access, governance = null, operations 
     router.post('/admin/teams', ...signed, asyncRoute(async (req, res) => {
       return ok(res, await operations.createTeamAsAdmin(req.user, req.body), 201);
     }));
+    router.post('/admin/teams/:id/disband', ...signed, asyncRoute(async (req, res) => {
+      return ok(res, await operations.disbandTeamAsAdmin(req.user, req.params.id, req.body));
+    }));
     router.post('/admin/teams/:id/mentor', ...signed, asyncRoute(async (req, res) => {
       return ok(res, await operations.assignOrReassignMentor(req.user, req.params.id, req.body));
     }));

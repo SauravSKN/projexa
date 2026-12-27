@@ -38,14 +38,14 @@ test('profile general responsibility preferences, completion %, directory stats,
     // Empty profile has 0% completion (8 optional sections; avatar is excluded)
     const emptyProf = await s1.get('/api/v1/me/profile').expect(200);
     assert.equal(emptyProf.body.data.studentProfile.completion.percentage, 0);
-    assert.equal(emptyProf.body.data.studentProfile.completion.missingSections.length, 8);
+    assert.equal(emptyProf.body.data.studentProfile.completion.missingSections.length, 7);
 
-    // Save 4 of 8 sections -> 50%
+    // Save 4 of 7 sections (including mandatory mobileNumber) -> 57%
     const updatedProf = await s1
       .patch('/api/v1/me/profile')
       .send({
-        technicalSkills: ['PostgreSQL'],
-        programmingLanguages: ['TypeScript'],
+        mobileNumber: '+91 9876543210',
+        skills: ['PostgreSQL', 'TypeScript'],
         leadershipPreference: 'prefer_leader',
         preferredResponsibilities: ['Backend Development', 'Database Management'],
       })
@@ -54,16 +54,15 @@ test('profile general responsibility preferences, completion %, directory stats,
       'Backend Development',
       'Database Management',
     ]);
-    assert.equal(updatedProf.body.data.studentProfile.completion.percentage, 50);
+    assert.equal(updatedProf.body.data.studentProfile.completion.percentage, 57);
 
-    // Complete all 8 sections without uploading an avatar -> 100%
+    // Complete all 7 sections without uploading an avatar -> 100%
     const fullNoAvatar = await s1
       .patch('/api/v1/me/profile')
       .send({
-        softSkills: ['Communication'],
         experience: 'Built full-stack academic apps.',
         interests: 'Distributed databases',
-        githubUrl: 'https://github.com/aarav-dev',
+        professionalLinks: ['https://github.com/aarav-dev', 'https://aarav.example.com'],
       })
       .expect(200);
     assert.equal(fullNoAvatar.body.data.studentProfile.hasAvatar, false);

@@ -119,10 +119,10 @@ export function Input({
     <input
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] focus-visible:outline-none',
+        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-shadow focus-visible:outline-none focus-visible:ring-2',
         invalid
-          ? 'border-[#B42318] focus-visible:border-[#B42318]'
-          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)]',
+          ? 'border-[#B42318] focus-visible:border-[#B42318] focus-visible:ring-[#B42318]/20'
+          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-[var(--accent-primary)]/20',
         className,
       )}
       {...props}
@@ -167,10 +167,10 @@ export function Select({
     <select
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] focus-visible:outline-none',
+        'h-10 w-full rounded-lg border bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-ink)] transition-shadow focus-visible:outline-none focus-visible:ring-2',
         invalid
-          ? 'border-[#B42318] focus-visible:border-[#B42318]'
-          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)]',
+          ? 'border-[#B42318] focus-visible:border-[#B42318] focus-visible:ring-[#B42318]/20'
+          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-[var(--accent-primary)]/20',
         className,
       )}
       {...props}
@@ -189,10 +189,10 @@ export const Textarea = forwardRef<
       ref={ref}
       aria-invalid={invalid || props['aria-invalid'] || undefined}
       className={cn(
-        'min-h-[5rem] w-full rounded-lg border bg-[var(--bg-surface)] p-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] focus-visible:outline-none',
+        'min-h-[5rem] w-full rounded-lg border bg-[var(--bg-surface)] p-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-muted)] transition-shadow focus-visible:outline-none focus-visible:ring-2',
         invalid
-          ? 'border-[#B42318] focus-visible:border-[#B42318]'
-          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)]',
+          ? 'border-[#B42318] focus-visible:border-[#B42318] focus-visible:ring-[#B42318]/20'
+          : 'border-[var(--border-strong)] focus-visible:border-[var(--accent-primary)] focus-visible:ring-[var(--accent-primary)]/20',
         className,
       )}
       {...props}

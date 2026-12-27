@@ -151,7 +151,7 @@ export function createAdminOperationsService(pool) {
         for (const sid of studentIds) {
           const stRes = await db.query(
             `select p.id, p.full_name as "fullName", p.role::text as role, p.status::text as status,
-                    sa.academic_session_id as "sessionId", sa.department, sa.batch,
+                    sa.academic_session_id as "sessionId", sa.department, sa.batch, sa.division,
                     coalesce(sa.semester, $2) as semester,
                     projexa.student_matches_session(s, sa.department, sa.batch, coalesce(sa.semester, s.semester)) as matches
              from projexa.profiles p
@@ -176,11 +176,34 @@ export function createAdminOperationsService(pool) {
           students.push(st);
         }
 
+        let teamDept = null;
+        let teamDiv = null;
+        if (students.length > 0) {
+          const normD = (v) => {
+            const c = String(v ?? '').trim().toUpperCase();
+            if (c === 'CO' || c === 'COMPUTER ENGINEERING') return 'CO';
+            if (c === 'IT' || c === 'INFORMATION TECHNOLOGY') return 'IT';
+            if (c === 'EJ' || c === 'ELECTRONICS ENGINEERING') return 'EJ';
+            if (c === 'COMPUTER SCIENCE') return 'CS';
+            return c.replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'TM';
+          };
+          teamDept = normD(students[0].department);
+          teamDiv = (students[0].division ?? '').trim().toUpperCase() || null;
+          for (const st of students) {
+            if (normD(st.department) !== teamDept) {
+              throw conflict('All selected students must belong to the same department.');
+            }
+            if (((st.division ?? '').trim().toUpperCase() || null) !== teamDiv) {
+              throw conflict('All selected students must belong to the same division.');
+            }
+          }
+        }
+
         const teamRes = await db.query(
-          `insert into projexa.teams(session_id, name, state, mentor_id)
-           values($1, $2, 'forming', $3)
-           returning id, name, session_id as "sessionId", state, mentor_id as "mentorId", created_at::text as "createdAt"`,
-          [sessionId, name, mentorId],
+          `insert into projexa.teams(session_id, name, state, mentor_id, department, division)
+           values($1, $2, 'forming', $3, $4, $5)
+           returning id, name, session_id as "sessionId", state, mentor_id as "mentorId", department, division, created_at::text as "createdAt"`,
+          [sessionId, name, mentorId, teamDept, teamDiv],
         );
         const team = teamRes.rows[0];
 
@@ -235,6 +258,78 @@ export function createAdminOperationsService(pool) {
         });
 
         return team;
+      });
+    },
+
+    async disbandTeamAsAdmin(actor, teamIdRaw, body = {}) {
+      requireAdmin(actor);
+      const teamId = uuidParam(teamIdRaw, 'Team ID');
+      const reason = field(body.reason, 'Disband reason', 3, 500);
+      return withTx(async (db) => {
+        await assertTeamSessionMutable(db, teamId);
+        const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [teamId]);
+        const team = tRes.rows[0];
+        if (!team) throw notFound('Team not found.');
+        if (team.state === 'disbanded') throw conflict('This team has already been disbanded.');
+
+        const memRes = await db.query(
+          `select student_id from projexa.team_memberships where team_id = $1 and ended_at is null`,
+          [team.id],
+        );
+        const affectedIds = memRes.rows.map((r) => r.student_id);
+
+        await db.query(
+          `update projexa.team_memberships
+           set ended_at = now(), ended_reason = $2, removed_by = $3
+           where team_id = $1 and ended_at is null`,
+          [team.id, reason, actor.id],
+        );
+        await db.query(
+          `update projexa.team_invitations
+           set state = 'cancelled', decided_at = now()
+           where team_id = $1 and state in ('pending', 'accepted') and consumed_at is null`,
+          [team.id],
+        );
+        await db.query(
+          `update projexa.teams
+           set state = 'disbanded',
+               disbanded_at = now(),
+               disbanded_by = $2,
+               disband_reason = $3,
+               updated_at = now()
+           where id = $1`,
+          [team.id, actor.id, reason],
+        );
+        await db.query(
+          `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
+           values($1, $2, 'TEAM_DISBANDED', $3)`,
+          [
+            team.id,
+            actor.id,
+            `Administrator ${actor.fullName} disbanded team ${team.name}${team.group_number ? ` (${team.group_number})` : ''}: ${reason}`,
+          ],
+        );
+        await recordAuditEvent(db, {
+          actorId: actor.id,
+          action: 'TEAM_DISBANDED',
+          entityType: 'team',
+          entityId: team.id,
+          reason,
+          details: { teamId: team.id, historicalGroupNumber: team.group_number ?? null },
+        });
+        for (const sid of affectedIds) {
+          await notify(db, {
+            recipientId: sid,
+            eventType: 'TEAM_DISBANDED',
+            title: 'Team disbanded',
+            message: `${team.name}${team.group_number ? ` (${team.group_number})` : ''} was disbanded by Admin. Reason: ${reason}`,
+            entityType: 'team',
+            entityId: team.id,
+            href: '/student/team',
+            dedupKey: `team-disband:${team.id}`,
+          });
+        }
+        return { id: team.id, state: 'disbanded', groupNumber: team.group_number ?? null };
       });
     },
 

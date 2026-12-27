@@ -11,6 +11,8 @@ import { createAdminOperationsService } from './modules/admin/adminOperationsSer
 import { createAdminTeamsService } from './modules/admin/adminTeamsService.js';
 import { notificationRoutes } from './modules/notifications/notificationRoutes.js';
 import { createNotificationService } from './modules/notifications/notificationService.js';
+import { createCommunicationService } from './modules/notifications/communicationService.js';
+import { createEmailService } from './modules/notifications/emailService.js';
 import { projectRoutes } from './modules/projects/projectRoutes.js';
 import { createProjectService } from './modules/projects/projectService.js';
 import { studentDashboardRoutes } from './modules/studentDashboard/dashboardRoutes.js';
@@ -36,7 +38,7 @@ import { finalSubmissionFilePolicy } from './modules/finalSubmissions/finalSubmi
 import { createMentorReportService } from './modules/reports/mentorReportService.js';
 import { reportRoutes } from './modules/reports/reportRoutes.js';
 
-export function createApp({ pool, identity, config, storage = null }) {
+export function createApp({ pool, identity, config, storage = null, emailTransport = null }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
@@ -75,6 +77,9 @@ export function createApp({ pool, identity, config, storage = null }) {
       return next();
     }
     if (/^\/final-submissions\/[^/]+\/files$/.test(req.path) && req.method === 'PUT') {
+      return next();
+    }
+    if (/^\/communications\/[^/]+\/uploads$/.test(req.path) && req.method === 'POST') {
       return next();
     }
     if (!req.is('application/json') && req.headers['content-length'] && req.headers['content-length'] !== '0') {
@@ -122,8 +127,11 @@ export function createApp({ pool, identity, config, storage = null }) {
   const mentorMonitoring = createMentorMonitoringService(pool);
   app.use('/api/v1', teamRoutes(studentDirectory, teamService, access, mentorMonitoring));
 
+  const evPolicy = evidenceFilePolicy(config);
+  const emailService = createEmailService(process.env, emailTransport);
   const notificationService = createNotificationService(pool);
-  app.use('/api/v1', notificationRoutes(notificationService, access));
+  const communicationService = createCommunicationService(pool, storage, evPolicy, emailService);
+  app.use('/api/v1', notificationRoutes(notificationService, access, communicationService));
 
   const adminTeamsService = createAdminTeamsService(pool);
   const adminGovernanceService = createAdminGovernanceService(pool);
@@ -136,7 +144,6 @@ export function createApp({ pool, identity, config, storage = null }) {
   const taskService = createTaskService(pool);
   app.use('/api/v1', taskRoutes(taskService, access));
 
-  const evPolicy = evidenceFilePolicy(config);
   const evidenceService = createEvidenceService(pool, storage, evPolicy);
   app.use('/api/v1', evidenceRoutes(evidenceService, access, evPolicy));
 

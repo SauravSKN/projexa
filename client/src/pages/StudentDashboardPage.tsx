@@ -97,11 +97,8 @@ function ProgressCard({
           <Badge tone="neutral">Unavailable</Badge>
         </div>
         <p className="text-sm text-[var(--text-muted)]">
-          Provisional 40/40/20 metrics will calculate automatically once certified tasks and attendance records are active.
+          Calculates automatically once certified tasks, verified evidence, or attendance records are active.
         </p>
-        <div className="rounded-lg bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-muted)]">
-          Model: 40% certified tasks · 40% verified evidence · 20% eligible attendance (N/A never redistributed).
-        </div>
       </Card>
     );
   }
@@ -271,7 +268,7 @@ export function StudentDashboardPage() {
                 <dd className="font-medium text-[var(--text-ink)]">{team.data.name}</dd>
               </div>
               <div>
-                <dt className="text-xs text-[var(--text-muted)]">Group ID</dt>
+                <dt className="text-xs text-[var(--text-muted)]">Team Code</dt>
                 <dd className="font-medium text-[var(--text-ink)]">{team.data.groupNumber ?? 'Unassigned'}</dd>
               </div>
               <div>
@@ -361,16 +358,26 @@ export function StudentDashboardPage() {
       {/* Tasks, Deadlines & Pending Approvals */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--text-ink)]">
               <Clock size={17} aria-hidden className="text-[var(--accent-primary)]" />
               My To-Do Tasks
             </h2>
-            {tasks.available ? (
-              <Badge tone="success">{tasks.total} assigned</Badge>
-            ) : (
-              <Badge tone="neutral">Unavailable</Badge>
-            )}
+            <div className="flex items-center gap-2">
+              {project.data?.state === 'approved' && (
+                <Link
+                  to="/student/work?tab=proposals"
+                  className="inline-flex items-center rounded-lg border border-[var(--border-warm)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-ink)] hover:border-[var(--accent-primary)]"
+                >
+                  Propose Task
+                </Link>
+              )}
+              {tasks.available ? (
+                <Badge tone="success">{tasks.total} assigned</Badge>
+              ) : (
+                <Badge tone="neutral">Unavailable</Badge>
+              )}
+            </div>
           </div>
 
           {!tasks.available ? (

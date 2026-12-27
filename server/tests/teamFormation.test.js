@@ -14,7 +14,7 @@ async function setup() {
   const config = loadConfig({ NODE_ENV: 'test', WEB_ORIGIN: 'http://localhost:5173' });
   const identity = createLocalIdentity(pool);
   const app = createApp({ pool, identity, config });
-  return { pool, app };
+  return { pool, app, identity, config };
 }
 
 test('mentor directory enforces mentor role, includes students without profiles, and exposes safe fields only', async () => {
@@ -234,6 +234,171 @@ test('concurrent acceptance and max 4 capacity constraints prevent conflicting m
 
     // Inviting 5th student to already full 4-accepted team is rejected
     await m1.post(`/api/v1/mentor/teams/${team1}/invitations`).send({ studentId: s5Id }).expect(409);
+  } finally {
+    await pool.end();
+  }
+});
+
+test('department/division filtering, automatic team codes (COA1/COB1/ITA1), disbandment reuse, concurrency, and mixed cohort rejection', async () => {
+  const { pool, app, identity, config } = await setup();
+  const app2 = createApp({ pool, identity, config });
+  try {
+    const admin = request.agent(app);
+    await admin.post('/api/v1/auth/login').send({ email: 'admin@projexa.local', password: 'AdminDev!2026#Change' }).expect(200);
+    const m1 = request.agent(app);
+    await m1.post('/api/v1/auth/login').send({ email: 'mentor1@projexa.local', password: 'MentorDev!2026#Change' }).expect(200);
+
+    // Create two independent active sessions supporting CO, IT, EJ
+    const s1Res = await admin
+      .post('/api/v1/admin/academic-sessions')
+      .send({
+        code: 'POLY-2026-S1',
+        label: 'Polytechnic 2026 S1',
+        academicYear: '2026-27',
+        semester: '5',
+        department: 'CO',
+        eligibleDepartments: ['CO', 'IT', 'EJ'],
+        eligibleBatches: ['2026-A'],
+        startsOn: '2026-07-01',
+        endsOn: '2027-06-30',
+        state: 'active',
+      })
+      .expect(201);
+    const sess1Id = s1Res.body.data.id;
+
+    const s2Res = await admin
+      .post('/api/v1/admin/academic-sessions')
+      .send({
+        code: 'POLY-2027-S2',
+        label: 'Polytechnic 2027 S2',
+        academicYear: '2027-28',
+        semester: '6',
+        department: 'CO',
+        eligibleDepartments: ['CO', 'IT', 'EJ'],
+        eligibleBatches: ['2026-A'],
+        startsOn: '2027-07-01',
+        endsOn: '2028-06-30',
+        state: 'active',
+      })
+      .expect(201);
+    const sess2Id = s2Res.body.data.id;
+
+    async function mkStudent(email, name, enr, dept, div, sessId, sem = '5', useApp2 = false) {
+      const created = await admin
+        .post('/api/v1/admin/users')
+        .send({
+          role: 'student',
+          email,
+          fullName: name,
+          enrollment: enr,
+          department: dept,
+          division: div,
+          semester: sem,
+          batch: '2026-A',
+          academicSessionId: sessId,
+        })
+        .expect(201);
+      const ag = request.agent(useApp2 ? app2 : app);
+      await ag.post('/api/v1/auth/login').send({ email, password: created.body.data.temporaryPassword }).expect(200);
+      await ag
+        .post('/api/v1/auth/password/change')
+        .send({ currentPassword: created.body.data.temporaryPassword, password: 'CampusPass!2026#99' })
+        .expect(200);
+      return { id: created.body.data.user.id, agent: ag };
+    }
+
+    // Session 1: 4 students in CO-A, 2 in CO-B, 2 in IT-A, plus 1 in Session 2 CO-A
+    const coA1 = await mkStudent('coa1@projexa.local', 'CO A One', 'CO26A01', 'CO', 'A', sess1Id);
+    const coA2 = await mkStudent('coa2@projexa.local', 'CO A Two', 'CO26A02', 'CO', 'A', sess1Id);
+    const coA3 = await mkStudent('coa3@projexa.local', 'CO A Three', 'CO26A03', 'CO', 'A', sess1Id);
+    const coA4 = await mkStudent('coa4@projexa.local', 'CO A Four', 'CO26A04', 'CO', 'A', sess1Id);
+    const coB1 = await mkStudent('cob1@projexa.local', 'CO B One', 'CO26B01', 'CO', 'B', sess1Id);
+    const coB2 = await mkStudent('cob2@projexa.local', 'CO B Two', 'CO26B02', 'CO', 'B', sess1Id);
+    const itA1 = await mkStudent('ita1@projexa.local', 'IT A One', 'IT26A01', 'IT', 'A', sess1Id);
+    const itA2 = await mkStudent('ita2@projexa.local', 'IT A Two', 'IT26A02', 'IT', 'A', sess1Id);
+    const s2CoA1 = await mkStudent('s2coa1@projexa.local', 'S2 CO A One', 'S2CO26A01', 'CO', 'A', sess2Id, '6', true);
+    const s2CoA2 = await mkStudent('s2coa2@projexa.local', 'S2 CO A Two', 'S2CO26A02', 'CO', 'A', sess2Id, '6', true);
+
+    // Mentor directory combined filters (session + department + division)
+    const dirCoA = await m1.get(`/api/v1/mentor/directory?sessionId=${sess1Id}&department=CO&division=A`).expect(200);
+    assert.equal(dirCoA.body.data.items.length, 4);
+    const dirCoB = await m1.get(`/api/v1/mentor/directory?sessionId=${sess1Id}&department=CO&division=B`).expect(200);
+    assert.equal(dirCoB.body.data.items.length, 2);
+
+    // Mixed department (CO + IT), mixed division (A + B), and session mismatch rejected
+    await m1
+      .post('/api/v1/mentor/teams')
+      .send({ sessionId: sess1Id, name: 'Mixed Dept', studentIds: [coA1.id, itA1.id] })
+      .expect(409);
+    await m1
+      .post('/api/v1/mentor/teams')
+      .send({ sessionId: sess1Id, name: 'Mixed Div', studentIds: [coA1.id, coB1.id] })
+      .expect(409);
+    await m1
+      .post('/api/v1/mentor/teams')
+      .send({ sessionId: sess1Id, name: 'Wrong Sess', studentIds: [coA1.id, s2CoA1.id] })
+      .expect(409);
+
+    async function acceptAndPrepare(sess, name, st1, st2) {
+      const tId = (await m1.post('/api/v1/mentor/teams').send({ sessionId: sess, name, studentIds: [st1.id, st2.id] }).expect(201)).body.data.id;
+      for (const st of [st1, st2]) {
+        const tm = await st.agent.get('/api/v1/student/team').expect(200);
+        await st.agent
+          .post(`/api/v1/student/invitations/${tm.body.data.invitations[0].id}/respond`)
+          .send({ decision: 'accepted', leadershipWillingness: 'yes' })
+          .expect(200);
+      }
+      await m1.post(`/api/v1/mentor/teams/${tId}/leader`).send({ studentId: st1.id }).expect(200);
+      return tId;
+    }
+
+    // Concurrent finalization of two CO-A teams in sess1 -> distinct COA1 and COA2!
+    const tCoA1 = await acceptAndPrepare(sess1Id, 'CO-A First', coA1, coA2);
+    const tCoA2 = await acceptAndPrepare(sess1Id, 'CO-A Second', coA3, coA4);
+    const [fin1, fin2] = await Promise.all([
+      m1.post(`/api/v1/mentor/teams/${tCoA1}/finalize`).send({}),
+      m1.post(`/api/v1/mentor/teams/${tCoA2}/finalize`).send({}),
+    ]);
+    assert.equal(fin1.status, 200);
+    assert.equal(fin2.status, 200);
+    const coaCodes = [fin1.body.data.groupNumber, fin2.body.data.groupNumber].sort();
+    assert.deepEqual(coaCodes, ['COA1', 'COA2']);
+
+    // Student dashboard displays generated team code
+    const dash = await coA1.agent.get('/api/v1/student/dashboard').expect(200);
+    assert.equal(dash.body.data.team.data.groupNumber, fin1.body.data.groupNumber);
+
+    // CO-B -> COB1, IT-A -> ITA1, Session 2 CO-A -> COA1 (independent per session/dept/div)
+    const tCoB = await acceptAndPrepare(sess1Id, 'CO-B First', coB1, coB2);
+    const finCoB = await m1.post(`/api/v1/mentor/teams/${tCoB}/finalize`).send({}).expect(200);
+    assert.equal(finCoB.body.data.groupNumber, 'COB1');
+
+    const tItA = await acceptAndPrepare(sess1Id, 'IT-A First', itA1, itA2);
+    const finItA = await m1.post(`/api/v1/mentor/teams/${tItA}/finalize`).send({}).expect(200);
+    assert.equal(finItA.body.data.groupNumber, 'ITA1');
+
+    const tS2CoA = await acceptAndPrepare(sess2Id, 'S2 CO-A First', s2CoA1, s2CoA2);
+    const finS2 = await m1.post(`/api/v1/mentor/teams/${tS2CoA}/finalize`).send({}).expect(200);
+    assert.equal(finS2.body.data.groupNumber, 'COA1');
+
+    // Disband COA1 team -> historical row retains UUID + COA1, and new CO-A team reuses lowest available COA1!
+    const coa1TeamId = fin1.body.data.groupNumber === 'COA1' ? tCoA1 : tCoA2;
+    const freedStudents = fin1.body.data.groupNumber === 'COA1' ? [coA1, coA2] : [coA3, coA4];
+    await admin
+      .post(`/api/v1/admin/teams/${coa1TeamId}/disband`)
+      .send({ reason: 'Restructuring division cohort' })
+      .expect(200);
+
+    const tReused = await acceptAndPrepare(sess1Id, 'CO-A Reused', freedStudents[0], freedStudents[1]);
+    const finReused = await m1.post(`/api/v1/mentor/teams/${tReused}/finalize`).send({}).expect(200);
+    assert.equal(finReused.body.data.groupNumber, 'COA1');
+    assert.notEqual(tReused, coa1TeamId);
+
+    // Admin monitoring filters by session, department, division, and team code
+    const adminDisbanded = await admin.get(`/api/v1/admin/teams?sessionId=${sess1Id}&department=CO&division=A&state=disbanded`).expect(200);
+    assert.equal(adminDisbanded.body.data.teams.length, 1);
+    assert.equal(adminDisbanded.body.data.teams[0].id, coa1TeamId);
+    assert.equal(adminDisbanded.body.data.teams[0].groupNumber, 'COA1');
   } finally {
     await pool.end();
   }

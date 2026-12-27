@@ -375,6 +375,7 @@ export function MentorTeamsPage() {
                     </div>
                     <p className="mt-1 text-xs text-[var(--text-muted)]">
                       {team.sessionLabel} · {team.department}
+                      {team.division ? ` · Div ${team.division}` : ''}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">

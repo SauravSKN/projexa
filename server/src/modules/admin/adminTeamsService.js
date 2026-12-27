@@ -8,6 +8,7 @@ export function createAdminTeamsService(pool) {
       const mentorId = query.mentorId ? uuidParam(query.mentorId, 'Mentor ID') : null;
       const sessionId = query.sessionId ? uuidParam(query.sessionId, 'Session ID') : null;
       const department = optionalText(query.department, 'Department', 100);
+      const division = optionalText(query.division, 'Division', 12).toUpperCase();
       const batch = optionalText(query.batch, 'Batch', 30);
       const state = optionalText(query.state, 'Team state', 20);
       const search = optionalText(query.search, 'Search', 100).toLowerCase();
@@ -19,25 +20,49 @@ export function createAdminTeamsService(pool) {
              t.name,
              t.group_number as "groupNumber",
              t.state,
-             s.department,
+             coalesce(t.department, s.department) as department,
+             t.division,
              s.id as "sessionId",
              s.label as "sessionLabel",
              t.mentor_id as "mentorId",
              m.full_name as "mentorName",
              l.full_name as "leaderName",
              t.created_at::text as "createdAt",
-             t.finalized_at::text as "finalizedAt"
+             t.finalized_at::text as "finalizedAt",
+             t.disbanded_at::text as "disbandedAt",
+             t.disband_reason as "disbandReason"
            from projexa.teams t
            join projexa.academic_sessions s on s.id = t.session_id
            join projexa.profiles m on m.id = t.mentor_id
            left join projexa.profiles l on l.id = t.leader_id
            where ($1::uuid is null or t.mentor_id = $1::uuid)
              and ($2::uuid is null or t.session_id = $2::uuid)
-             and ($3 = '' or lower(btrim(s.department)) = lower(btrim($3)))
+             and ($3 = '' or (
+               case upper(btrim(coalesce(t.department, s.department, '')))
+                 when 'CO' then 'CO'
+                 when 'COMPUTER ENGINEERING' then 'CO'
+                 when 'IT' then 'IT'
+                 when 'INFORMATION TECHNOLOGY' then 'IT'
+                 when 'EJ' then 'EJ'
+                 when 'ELECTRONICS ENGINEERING' then 'EJ'
+                 else upper(btrim(coalesce(t.department, s.department, '')))
+               end
+             ) = (
+               case upper(btrim($3))
+                 when 'CO' then 'CO'
+                 when 'COMPUTER ENGINEERING' then 'CO'
+                 when 'IT' then 'IT'
+                 when 'INFORMATION TECHNOLOGY' then 'IT'
+                 when 'EJ' then 'EJ'
+                 when 'ELECTRONICS ENGINEERING' then 'EJ'
+                 else upper(btrim($3))
+               end
+             ))
              and ($4 = '' or t.state = $4)
              and ($5 = '' or strpos(lower(t.name), $5) > 0 or strpos(lower(coalesce(t.group_number, '')), $5) > 0)
+             and ($6 = '' or upper(btrim(coalesce(t.division, ''))) = $6)
            order by (t.state = 'approved') desc, t.created_at desc`,
-          [mentorId, sessionId, department, state, search],
+          [mentorId, sessionId, department, state, search, division],
         ),
         pool.query(
           `select
@@ -47,6 +72,7 @@ export function createAdminTeamsService(pool) {
              sa.enrollment,
              sa.roll_number as "rollNumber",
              sa.batch,
+             sa.division,
              (t.leader_id = tm.student_id) as "isLeader",
              tm.responsibilities as "assignedResponsibilities"
            from projexa.team_memberships tm
@@ -66,6 +92,7 @@ export function createAdminTeamsService(pool) {
              sa.department,
              coalesce(sa.semester, s.semester) as semester,
              sa.batch,
+             sa.division,
              sa.academic_session_id as "sessionId",
              s.label as "sessionLabel",
              case
@@ -92,10 +119,31 @@ export function createAdminTeamsService(pool) {
            left join projexa.academic_sessions s on s.id = sa.academic_session_id
            where p.role = 'student' and p.status = 'active'
              and ($1::uuid is null or sa.academic_session_id = $1::uuid)
-             and ($2 = '' or lower(btrim(coalesce(sa.department, ''))) = lower(btrim($2)))
+             and ($2 = '' or (
+               case upper(btrim(coalesce(sa.department, '')))
+                 when 'CO' then 'CO'
+                 when 'COMPUTER ENGINEERING' then 'CO'
+                 when 'IT' then 'IT'
+                 when 'INFORMATION TECHNOLOGY' then 'IT'
+                 when 'EJ' then 'EJ'
+                 when 'ELECTRONICS ENGINEERING' then 'EJ'
+                 else upper(btrim(coalesce(sa.department, '')))
+               end
+             ) = (
+               case upper(btrim($2))
+                 when 'CO' then 'CO'
+                 when 'COMPUTER ENGINEERING' then 'CO'
+                 when 'IT' then 'IT'
+                 when 'INFORMATION TECHNOLOGY' then 'IT'
+                 when 'EJ' then 'EJ'
+                 when 'ELECTRONICS ENGINEERING' then 'EJ'
+                 else upper(btrim($2))
+               end
+             ))
              and ($3 = '' or lower(btrim(coalesce(sa.batch, ''))) = lower(btrim($3)))
+             and ($4 = '' or upper(btrim(coalesce(sa.division, ''))) = $4)
            order by lower(p.full_name) asc`,
-          [sessionId, department, batch],
+          [sessionId, department, batch, division],
         ),
         pool.query(`select id, full_name as "fullName" from projexa.profiles where role = 'mentor' and status = 'active' order by full_name`),
         pool.query(`select id, code, label, academic_year as "academicYear", semester, department, eligible_batches as "eligibleBatches", state from projexa.academic_sessions order by starts_on desc`),
@@ -154,6 +202,10 @@ export function createAdminTeamsService(pool) {
 
       const deptSet = new Set(sessionsRes.rows.map((s) => s.department).filter(Boolean));
       const batchSet = new Set(studentsRes.rows.map((s) => s.batch).filter(Boolean));
+      const divSet = new Set([
+        ...studentsRes.rows.map((s) => s.division).filter(Boolean),
+        ...teamsRes.rows.map((t) => t.division).filter(Boolean),
+      ]);
 
       return {
         stats,
@@ -163,6 +215,7 @@ export function createAdminTeamsService(pool) {
         facets: {
           mentors: mentorsRes.rows,
           departments: Array.from(deptSet).sort(),
+          divisions: Array.from(divSet).sort(),
           sessions: sessionsRes.rows,
           batches: Array.from(batchSet).sort(),
         },
