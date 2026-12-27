@@ -879,7 +879,7 @@ export interface StudentTeamWorkspaceResponse {
   } | null;
 }
 
-export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence' | 'milestone' | 'meeting' | 'final_submission';
+export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence' | 'milestone' | 'meeting' | 'final_submission' | 'announcement' | 'task_instruction' | 'document_request';
 export type NotificationPriority = 'normal' | 'important' | 'urgent';
 
 export interface NotificationItem {
@@ -2572,6 +2572,123 @@ export interface AdminFinalSubmissionsMonitoringResponse {
     approvedAt: string | null;
     requiredCount: number;
   }>;
+}
+
+export type CommunicationCategory =
+  | 'general_announcement'
+  | 'important_announcement'
+  | 'task_instruction'
+  | 'document_request'
+  | 'institutional_message';
+
+export type CommunicationTargetScope =
+  | 'all_students'
+  | 'all_mentors'
+  | 'selected_students'
+  | 'academic_session'
+  | 'department'
+  | 'division'
+  | 'teams'
+  | 'assigned_students'
+  | 'assigned_teams';
+
+export type CommunicationEmailStatus =
+  | 'not_required'
+  | 'pending'
+  | 'sent'
+  | 'failed'
+  | 'unconfigured';
+
+export interface CommunicationUploadItem {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  studentId: string;
+  studentName?: string;
+}
+
+export interface CommunicationInboxItem {
+  broadcastId: string;
+  deliveryId: string;
+  category: CommunicationCategory;
+  title: string;
+  message: string;
+  isImportant: boolean;
+  externalLink: string | null;
+  submissionInstructions: string | null;
+  submissionDeadline: string | null;
+  requiresAcknowledgement: boolean;
+  requiresUpload: boolean;
+  senderId: string;
+  senderName: string;
+  senderRole: 'admin' | 'mentor';
+  readAt: string | null;
+  acknowledgedAt: string | null;
+  emailStatus: CommunicationEmailStatus;
+  createdAt: string;
+  uploads: CommunicationUploadItem[];
+}
+
+export interface CommunicationRecipientStatus {
+  deliveryId: string;
+  recipientId: string;
+  recipientName: string;
+  recipientRole: Role;
+  department: string | null;
+  division: string | null;
+  readAt: string | null;
+  acknowledgedAt: string | null;
+  emailStatus: CommunicationEmailStatus;
+  emailError: string | null;
+  emailAttempts: number;
+  uploads: CommunicationUploadItem[];
+}
+
+export interface CommunicationSentItem {
+  id: string;
+  category: CommunicationCategory;
+  title: string;
+  message: string;
+  isImportant: boolean;
+  externalLink: string | null;
+  submissionInstructions: string | null;
+  submissionDeadline: string | null;
+  requiresAcknowledgement: boolean;
+  requiresUpload: boolean;
+  targetScope: CommunicationTargetScope;
+  targetFilters: Record<string, unknown>;
+  senderId: string;
+  senderName: string;
+  senderRole: 'admin' | 'mentor';
+  createdAt: string;
+  totalRecipients: number;
+  readCount: number;
+  acknowledgedCount: number;
+  uploadedRecipientCount: number;
+  emailSentCount: number;
+  emailFailedCount: number;
+  emailUnconfiguredCount: number;
+  recipients: CommunicationRecipientStatus[];
+}
+
+export interface CommunicationAudienceOptions {
+  sessions: Array<{ id: string; code: string; label: string; department: string }>;
+  departments: string[];
+  divisions: string[];
+  teams: Array<{ id: string; name: string; groupNumber: string | null; department: string | null; division: string | null; sessionLabel: string }>;
+  students: Array<{ id: string; fullName: string; enrollmentNumber: string | null; department: string | null; division: string | null; sessionId: string | null }>;
+}
+
+export interface CommunicationWorkspaceResponse {
+  emailService: {
+    configured: boolean;
+    importantOnly: boolean;
+  };
+  inbox: CommunicationInboxItem[];
+  sent: CommunicationSentItem[];
+  audienceOptions: CommunicationAudienceOptions | null;
 }
 
 export type ApiEnvelope<T> =

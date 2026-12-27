@@ -41,6 +41,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Meetings & Attendance', to: '/student/meetings', icon: CalendarDays },
     { label: 'Progress & Reports', to: '/student/progress', icon: ChartNoAxesCombined },
     { label: 'Final Submission', to: '/student/final-submission', icon: FileCheck2 },
+    { label: 'Notifications', to: '/student/notifications', icon: Bell },
     { label: 'Profile', to: '/student/profile', icon: UserRound },
   ],
   mentor: [
@@ -52,6 +53,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Meetings & Attendance', to: '/mentor/meetings', icon: CalendarDays },
     { label: 'Progress & Evaluation', to: '/mentor/progress', icon: ChartNoAxesCombined },
     { label: 'Final Submissions', to: '/mentor/final-submissions', icon: FileCheck2 },
+    { label: 'Notifications', to: '/mentor/notifications', icon: Bell },
   ],
   admin: [
     { label: 'Overview', to: '/admin/home', icon: Home },
@@ -59,6 +61,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Academic Sessions', to: '/admin/sessions', icon: CalendarDays },
     { label: 'Teams & Projects', to: '/admin/projects', icon: FolderOpen },
     { label: 'Policies & Reports', to: '/admin/reports', icon: FileText },
+    { label: 'Notifications', to: '/admin/notifications', icon: Bell },
     { label: 'Audit & Settings', to: '/admin/settings', icon: Settings },
   ],
 };
