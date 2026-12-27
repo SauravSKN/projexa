@@ -186,6 +186,8 @@ test('mobile number privacy: visible to self, mentor, and admin; hidden from tea
     await admin.post('/api/v1/auth/login').send({ email: 'admin@projexa.local', password: 'AdminDev!2026#Change' }).expect(200);
     const m1 = request.agent(app);
     await m1.post('/api/v1/auth/login').send({ email: 'mentor1@projexa.local', password: 'MentorDev!2026#Change' }).expect(200);
+    const m2 = request.agent(app);
+    await m2.post('/api/v1/auth/login').send({ email: 'mentor2@projexa.local', password: 'MentorDev!2026#Change' }).expect(200);
     const s1 = request.agent(app);
     const s1Login = await s1.post('/api/v1/auth/login').send({ email: 'student1@projexa.local', password: 'StudentDev!2026#Change' }).expect(200);
     const s1Id = s1Login.body.data.id;
@@ -197,18 +199,18 @@ test('mobile number privacy: visible to self, mentor, and admin; hidden from tea
 
     await s1.patch('/api/v1/me/profile').send({ mobileNumber: '+91 9812345678', skills: ['Node.js'] }).expect(200);
 
-    // Mentor sees mobileNumber in directory
-    const dir = await m1.get('/api/v1/mentor/directory').expect(200);
-    const s1Dir = dir.body.data.items.find((i) => i.id === s1Id);
-    assert.equal(s1Dir.mobileNumber, '+91 9812345678');
+    // Before student is on an active team, neither mentor1 nor mentor2 sees mobileNumber in general directory
+    const dirBefore = await m1.get('/api/v1/mentor/directory').expect(200);
+    const s1DirBefore = dirBefore.body.data.items.find((i) => i.id === s1Id);
+    assert.equal(s1DirBefore.mobileNumber, null);
 
     // Admin sees mobileNumber in users list
     const users = await admin.get('/api/v1/admin/users?role=student').expect(200);
     const s1Admin = users.body.data.users.find((u) => u.id === s1Id);
     assert.equal(s1Admin.mobileNumber, '+91 9812345678');
 
-    // Form finalized team with s1 & s2; teammate s2 must NOT see s1's mobileNumber
-    const sessionId = dir.body.data.sessions[0].id;
+    // Form finalized team with s1 & s2 under mentor1; teammate s2 must NOT see s1's mobileNumber
+    const sessionId = dirBefore.body.data.sessions[0].id;
     const teamId = (
       await m1.post('/api/v1/mentor/teams').send({ sessionId, name: 'Privacy Alpha', studentIds: [s1Id, s2Id] }).expect(201)
     ).body.data.id;
@@ -221,6 +223,17 @@ test('mobile number privacy: visible to self, mentor, and admin; hidden from tea
     }
     await m1.post(`/api/v1/mentor/teams/${teamId}/leader`).send({ studentId: s1Id }).expect(200);
     await m1.post(`/api/v1/mentor/teams/${teamId}/finalize`).expect(200);
+
+    // Assigned mentor m1 now sees mobileNumber; unassigned mentor m2 still sees null
+    const dirM1After = await m1.get('/api/v1/mentor/directory').expect(200);
+    assert.equal(dirM1After.body.data.items.find((i) => i.id === s1Id).mobileNumber, '+91 9812345678');
+    const detailM1 = await m1.get(`/api/v1/mentor/directory/${s1Id}`).expect(200);
+    assert.equal(detailM1.body.data.mobileNumber, '+91 9812345678');
+
+    const dirM2After = await m2.get('/api/v1/mentor/directory').expect(200);
+    assert.equal(dirM2After.body.data.items.find((i) => i.id === s1Id).mobileNumber, null);
+    const detailM2 = await m2.get(`/api/v1/mentor/directory/${s1Id}`).expect(200);
+    assert.equal(detailM2.body.data.mobileNumber, null);
 
     const s2Team = await s2.get('/api/v1/student/team').expect(200);
     const s1InTeam = s2Team.body.data.activeTeam.members.find((m) => m.studentId === s1Id);

@@ -91,7 +91,14 @@ const BASE_DIRECTORY_SQL = `
         order by ti.decided_at desc
         limit 1
       )
-    ) as "currentTeam"
+    ) as "currentTeam",
+    (
+      select t.mentor_id
+      from projexa.team_memberships tm
+      join projexa.teams t on t.id = tm.team_id
+      where tm.student_id = p.id and tm.session_id = s.id and tm.ended_at is null
+      limit 1
+    ) as "activeTeamMentorId"
   from projexa.profiles p
   left join projexa.student_academics sa on sa.profile_id = p.id
   left join projexa.academic_sessions s on s.id = sa.academic_session_id
@@ -102,7 +109,7 @@ const BASE_DIRECTORY_SQL = `
 const PAGE_SIZE = 24;
 
 export function createStudentDirectory(pool, storage = null) {
-  function withAvatarUrl(row) {
+  function withAvatarUrl(row, actorId = null) {
     const reasons = [];
     let eligibilityLabel = 'Eligible';
     if (row.availability === 'on_team') {
@@ -147,6 +154,7 @@ export function createStudentDirectory(pool, storage = null) {
       eligibilityLabel = reasons[0];
     }
 
+    const isAssignedMentor = Boolean(actorId && row.activeTeamMentorId && row.activeTeamMentorId === actorId);
     const clean = { ...row };
     delete clean.accountStatus;
     delete clean.sessionDepartment;
@@ -155,9 +163,11 @@ export function createStudentDirectory(pool, storage = null) {
     delete clean.sessionEligibleSemesters;
     delete clean.sessionSemester;
     delete clean.sessionState;
+    delete clean.activeTeamMentorId;
 
     return {
       ...clean,
+      mobileNumber: isAssignedMentor ? (row.mobileNumber || '') : null,
       avatarUrl: row.hasAvatar ? `/api/v1/mentor/directory/${row.id}/avatar` : null,
       eligibilityLabel,
       ineligibilityReason: reasons[0] ?? null,
@@ -274,7 +284,7 @@ export function createStudentDirectory(pool, storage = null) {
         ]);
 
       return {
-        items: rowsRes.rows.slice(0, PAGE_SIZE).map(withAvatarUrl),
+        items: rowsRes.rows.slice(0, PAGE_SIZE).map((r) => withAvatarUrl(r, actor.id)),
         total: countRes.rows[0]?.total ?? 0,
         page,
         hasNext: rowsRes.rows.length > PAGE_SIZE,
@@ -301,7 +311,7 @@ export function createStudentDirectory(pool, storage = null) {
       const id = uuidParam(studentId, 'Student ID');
       const res = await pool.query(`select * from (${BASE_DIRECTORY_SQL}) d where id = $1`, [id]);
       if (!res.rows[0]) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
-      return withAvatarUrl(res.rows[0]);
+      return withAvatarUrl(res.rows[0], actor.id);
     },
 
     async getStudentAvatar(actor, studentId) {
