@@ -25,12 +25,27 @@ const EMPTY_PROPOSAL: ProposalContent = {
   domain: '',
   abstract: '',
   problem: '',
-  objectives: '',
   solution: '',
-  technology: '',
   scope: '',
-  outcomes: '',
+  technology: '',
 };
+
+function renderProposalSections(p: ProposalContent): Array<[string, string]> {
+  const rows: Array<[string, string]> = [
+    ['Abstract', p.abstract || '—'],
+    ['Problem Statement', p.problem || '—'],
+    ['Proposed Solution & Objectives', p.solution || '—'],
+    ['Project Scope & Expected Outcomes', p.scope || '—'],
+    ['Technology Stack', p.technology || '—'],
+  ];
+  if (p.objectives) {
+    rows.push(['Objectives (Historical)', p.objectives]);
+  }
+  if (p.outcomes) {
+    rows.push(['Expected Outcomes (Historical)', p.outcomes]);
+  }
+  return rows;
+}
 
 const STATE_META: Record<ProjectLifecycleState, { label: string; tone: 'neutral' | 'accent' | 'success' | 'danger' }> = {
   draft: { label: 'Draft', tone: 'neutral' },
@@ -329,15 +344,7 @@ export function StudentProjectSection() {
           )}
 
           <div className="grid gap-4 md:grid-cols-2">
-            {[
-              ['Abstract', project.approvedVersion.proposal.abstract],
-              ['Problem Statement', project.approvedVersion.proposal.problem],
-              ['Objectives', project.approvedVersion.proposal.objectives],
-              ['Proposed Solution', project.approvedVersion.proposal.solution],
-              ['Technology Stack', project.approvedVersion.proposal.technology],
-              ['Project Scope', project.approvedVersion.proposal.scope],
-              ['Expected Outcomes', project.approvedVersion.proposal.outcomes],
-            ].map(([label, val]) => (
+            {renderProposalSections(project.approvedVersion.proposal).map(([label, val]) => (
               <div key={label} className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-canvas)] p-3.5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{label}</p>
                 <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-ink)]">{val}</p>
@@ -467,7 +474,7 @@ export function StudentProjectSection() {
             )}
 
             <div className="grid gap-4 md:grid-cols-2">
-              <Field label="Abstract" htmlFor="prop-abstract" hint="Min 15 chars for submission">
+              <Field label="Abstract" htmlFor="prop-abstract" required hint="Min 15 chars for submission">
                 <Textarea
                   id="prop-abstract"
                   rows={3}
@@ -476,7 +483,7 @@ export function StudentProjectSection() {
                   onChange={(e) => updateField('abstract', e.target.value)}
                 />
               </Field>
-              <Field label="Problem Statement" htmlFor="prop-problem" hint="Min 15 chars for submission">
+              <Field label="Problem Statement" htmlFor="prop-problem" required hint="Min 15 chars for submission">
                 <Textarea
                   id="prop-problem"
                   rows={3}
@@ -485,16 +492,7 @@ export function StudentProjectSection() {
                   onChange={(e) => updateField('problem', e.target.value)}
                 />
               </Field>
-              <Field label="Objectives" htmlFor="prop-objectives" hint="Min 10 chars for submission">
-                <Textarea
-                  id="prop-objectives"
-                  rows={3}
-                  disabled={!isEditable}
-                  value={form.objectives}
-                  onChange={(e) => updateField('objectives', e.target.value)}
-                />
-              </Field>
-              <Field label="Proposed Solution" htmlFor="prop-solution" hint="Min 10 chars for submission">
+              <Field label="Proposed Solution & Objectives" htmlFor="prop-solution" required hint="Min 10 chars for submission">
                 <Textarea
                   id="prop-solution"
                   rows={3}
@@ -503,18 +501,10 @@ export function StudentProjectSection() {
                   onChange={(e) => updateField('solution', e.target.value)}
                 />
               </Field>
-              <Field label="Technology Stack" htmlFor="prop-tech" hint="Min 2 chars for submission">
-                <Input
-                  id="prop-tech"
-                  disabled={!isEditable}
-                  value={form.technology}
-                  onChange={(e) => updateField('technology', e.target.value)}
-                  placeholder="React, Node.js, PostgreSQL"
-                />
-              </Field>
-              <Field label="Project Scope" htmlFor="prop-scope" hint="Min 10 chars for submission">
-                <Input
+              <Field label="Project Scope & Expected Outcomes" htmlFor="prop-scope" required hint="Min 10 chars for submission">
+                <Textarea
                   id="prop-scope"
+                  rows={3}
                   disabled={!isEditable}
                   value={form.scope}
                   onChange={(e) => updateField('scope', e.target.value)}
@@ -522,13 +512,13 @@ export function StudentProjectSection() {
               </Field>
             </div>
 
-            <Field label="Expected Outcomes" htmlFor="prop-outcomes" hint="Min 10 chars for submission">
-              <Textarea
-                id="prop-outcomes"
-                rows={2}
+            <Field label="Technology Stack (optional)" htmlFor="prop-tech" hint="Optional · e.g. React, Node.js, PostgreSQL">
+              <Input
+                id="prop-tech"
                 disabled={!isEditable}
-                value={form.outcomes}
-                onChange={(e) => updateField('outcomes', e.target.value)}
+                value={form.technology}
+                onChange={(e) => updateField('technology', e.target.value)}
+                placeholder="React, Node.js, PostgreSQL"
               />
             </Field>
 
@@ -697,13 +687,7 @@ export function StudentProjectSection() {
             )}
             {[
               ['Domain', inspectingVersion.proposal.domain],
-              ['Abstract', inspectingVersion.proposal.abstract],
-              ['Problem', inspectingVersion.proposal.problem],
-              ['Objectives', inspectingVersion.proposal.objectives],
-              ['Solution', inspectingVersion.proposal.solution],
-              ['Technology', inspectingVersion.proposal.technology],
-              ['Scope', inspectingVersion.proposal.scope],
-              ['Outcomes', inspectingVersion.proposal.outcomes],
+              ...renderProposalSections(inspectingVersion.proposal),
             ].map(([label, val]) => (
               <div key={label}>
                 <p className="font-semibold text-[var(--text-muted)]">{label}</p>
@@ -756,14 +740,14 @@ export function StudentProjectSection() {
               }}
             />
           </Field>
-          <Field label="Technology Stack" htmlFor="mod-tech">
+          <Field label="Technology Stack (optional)" htmlFor="mod-tech">
             <Input
               id="mod-tech"
               value={modForm.technology}
               onChange={(e) => setModForm((prev) => ({ ...prev, technology: e.target.value }))}
             />
           </Field>
-          <Field label="Project Scope" htmlFor="mod-scope">
+          <Field label="Project Scope & Expected Outcomes" htmlFor="mod-scope">
             <Textarea
               id="mod-scope"
               rows={2}

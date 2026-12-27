@@ -173,6 +173,7 @@ test('removing non-leader preserves history, revokes access, restores availabili
     await s2
       .patch('/api/v1/me/profile')
       .send({
+        mobileNumber: '+91 9876543212',
         technicalSkills: ['PostgreSQL'],
         programmingLanguages: ['TypeScript'],
         softSkills: ['Teamwork'],

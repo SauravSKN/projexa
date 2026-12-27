@@ -314,6 +314,8 @@ export interface ProfileCompletionSummary {
 }
 
 export interface StudentProfileDetails {
+  mobileNumber: string;
+  skills: string[];
   technicalSkills: string[];
   programmingLanguages: string[];
   softSkills: string[];
@@ -321,6 +323,7 @@ export interface StudentProfileDetails {
   interests: string;
   leadershipPreference: LeadershipPreference | null;
   preferredResponsibilities: string[];
+  professionalLinks: string[];
   githubUrl: string;
   portfolioUrl: string;
   hasAvatar: boolean;
@@ -330,6 +333,8 @@ export interface StudentProfileDetails {
 }
 
 export interface UpdateStudentProfileInput {
+  mobileNumber?: string;
+  skills?: string[];
   technicalSkills?: string[];
   programmingLanguages?: string[];
   softSkills?: string[];
@@ -337,6 +342,7 @@ export interface UpdateStudentProfileInput {
   interests?: string;
   leadershipPreference?: LeadershipPreference | null;
   preferredResponsibilities?: string[];
+  professionalLinks?: string[];
   githubUrl?: string;
   portfolioUrl?: string;
 }
@@ -375,12 +381,15 @@ export interface DirectoryStudentItem {
   sessionLabel: string | null;
   academicYear: string | null;
   semester: string | null;
+  mobileNumber?: string | null;
+  skills?: string[];
   technicalSkills: string[];
   programmingLanguages: string[];
   softSkills: string[];
   experience: string;
   interests: string;
   leadershipPreference: LeadershipPreference | null;
+  professionalLinks?: string[];
   githubUrl: string;
   portfolioUrl: string;
   hasAvatar: boolean;
@@ -986,11 +995,11 @@ export interface ProposalContent {
   domain: string;
   abstract: string;
   problem: string;
-  objectives: string;
+  objectives?: string;
   solution: string;
   technology: string;
   scope: string;
-  outcomes: string;
+  outcomes?: string;
 }
 
 export interface ProjectAttachmentItem {

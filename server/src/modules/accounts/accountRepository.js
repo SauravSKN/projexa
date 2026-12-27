@@ -19,6 +19,7 @@ const PROFILE_SELECT = `
     s.academic_year as "academicYear",
     coalesce(sa.semester, s.semester) as "semester",
     sa.batch,
+    coalesce(sp.mobile_number, '') as "mobileNumber",
     case
       when p.must_change_password = false then 'changed'
       when p.status <> 'active' then 'revoked'
@@ -32,6 +33,7 @@ const PROFILE_SELECT = `
   from projexa.profiles p
   left join projexa.student_academics sa on sa.profile_id = p.id
   left join projexa.academic_sessions s on s.id = sa.academic_session_id
+  left join projexa.student_profiles sp on sp.student_id = p.id
 `;
 
 function mapStore(db) {

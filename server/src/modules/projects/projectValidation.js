@@ -7,11 +7,14 @@ export const PROPOSAL_FIELDS = {
   domain: ['Project domain', 2, 100],
   abstract: ['Abstract', 15, 4000],
   problem: ['Problem statement', 15, 4000],
-  objectives: ['Objectives', 10, 4000],
-  solution: ['Proposed solution', 10, 4000],
-  technology: ['Technology stack', 2, 1500],
-  scope: ['Project scope', 10, 4000],
-  outcomes: ['Expected outcomes', 10, 4000],
+  solution: ['Proposed solution & objectives', 10, 4000],
+  scope: ['Project scope & expected outcomes', 10, 4000],
+  technology: ['Technology stack', 0, 1500],
+};
+
+const OPTIONAL_LEGACY_FIELDS = {
+  objectives: ['Objectives', 0, 4000],
+  outcomes: ['Expected outcomes', 0, 4000],
 };
 
 function cleanText(input, label, max) {
@@ -31,13 +34,24 @@ export function normalizeProposal(input = {}, complete = false) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw invalid('Supply proposal fields.');
   }
+  const normalizedInput = {
+    ...input,
+    solution: input.solution ?? input.solutionAndObjectives,
+    scope: input.scope ?? input.scopeAndOutcomes,
+  };
   const values = {};
   for (const [key, [label, min, max]] of Object.entries(PROPOSAL_FIELDS)) {
-    const value = cleanText(input[key], label, max);
-    if (complete && value.length < min) {
+    const value = cleanText(normalizedInput[key], label, max);
+    if (complete && min > 0 && value.length < min) {
       throw invalid(`${label} requires at least ${min} characters.`);
     }
     values[key] = value;
+  }
+  for (const [key, [label, , max]] of Object.entries(OPTIONAL_LEGACY_FIELDS)) {
+    if (normalizedInput[key] !== undefined && normalizedInput[key] !== null) {
+      const value = cleanText(normalizedInput[key], label, max);
+      if (value) values[key] = value;
+    }
   }
   return values;
 }
