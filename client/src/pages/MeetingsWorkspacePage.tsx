@@ -63,7 +63,7 @@ function stateBadge(m: OfficialMeeting) {
   if (m.verificationStatus === 'verified') return <Badge tone="success">Verified</Badge>;
   if (m.verificationStatus === 'awaiting_verification') return <Badge tone="accent">Awaiting Verification</Badge>;
   if (m.state === 'completed') return <Badge tone="success">Completed</Badge>;
-  return <Badge tone="accent">Confirmed</Badge>;
+  return <Badge className="border-[#B6D7F2] bg-[var(--bg-sky)] text-[#1D4E78]">Confirmed</Badge>;
 }
 
 function requestBadge(state: MeetingRequest['state']) {

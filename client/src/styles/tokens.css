@@ -17,12 +17,15 @@
 
   --text-ink: #2D211C;
   --text-muted: #61524B;
+  --ink: #2D211C;
   --border-warm: #E5DCD0;
+  --border-subtle: #E5DCD0;
   --border-strong: #CBBBA8;
 
   --accent-primary: #A54D39;
   --accent-hover: #893B29;
   --accent-ink: #FFFEFA;
+  --accent-soft: #FFEAC5;
 
   --font-display: 'Plus Jakarta Sans Variable', system-ui, -apple-system, sans-serif;
   --font-body: 'DM Sans Variable', system-ui, -apple-system, sans-serif;

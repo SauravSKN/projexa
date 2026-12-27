@@ -555,9 +555,9 @@ export function NotificationsPage() {
                     key={item.deliveryId}
                     className={
                       item.isImportant
-                        ? 'border-[var(--accent-primary)]/40 bg-[#FFF9F4]'
+                        ? 'border-[var(--accent-primary)]/40 border-l-4 border-l-[var(--accent-primary)] bg-[#FFF9F4]'
                         : !item.readAt
-                          ? 'border-[var(--accent-primary)]/25'
+                          ? 'border-[var(--accent-primary)]/30 border-l-4 border-l-[var(--accent-primary)]/70'
                           : undefined
                     }
                   >

@@ -156,6 +156,7 @@ export function AppShell() {
       <nav aria-label={`${roleLabels[user.role]} navigation`} className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2">
         {items.map((item) => {
           const Icon = item.icon;
+          const isNotifications = item.to.endsWith('/notifications');
           return (
             <NavLink
               key={item.to}
@@ -164,13 +165,29 @@ export function AppShell() {
                 cn(
                   'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                   isActive
-                    ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)]'
+                    ? 'bg-[var(--accent-primary)] text-[var(--accent-ink)] shadow-sm'
                     : 'text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-ink)]',
                 )
               }
             >
-              <Icon size={18} aria-hidden className="shrink-0" />
-              {!isCompact && <span className="truncate">{item.label}</span>}
+              {({ isActive }) => (
+                <>
+                  <Icon size={18} aria-hidden className="shrink-0" />
+                  {!isCompact && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+                  {!isCompact && isNotifications && unreadCount > 0 && (
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums',
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[var(--bg-cream)] text-[#6C321E]',
+                      )}
+                    >
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
+                  )}
+                </>
+              )}
             </NavLink>
           );
         })}

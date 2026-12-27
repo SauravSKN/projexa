@@ -175,7 +175,7 @@ export function MentorDashboardPage() {
                   <div
                     className={`flex items-center justify-between rounded-xl border p-3 transition ${
                       item.count > 0
-                        ? 'border-[var(--accent-primary)]/40 bg-[var(--bg-cream)]/35 hover:border-[var(--accent-primary)]'
+                        ? 'border-[var(--accent-primary)]/40 border-l-4 border-l-[var(--accent-primary)] bg-[var(--bg-cream)]/40 hover:border-[var(--accent-primary)]'
                         : 'border-[var(--border-warm)] bg-[var(--bg-canvas)] opacity-75 hover:border-[var(--border-strong)]'
                     }`}
                   >

@@ -97,11 +97,8 @@ function ProgressCard({
           <Badge tone="neutral">Unavailable</Badge>
         </div>
         <p className="text-sm text-[var(--text-muted)]">
-          Provisional 40/40/20 metrics will calculate automatically once certified tasks and attendance records are active.
+          Calculates automatically once certified tasks, verified evidence, or attendance records are active.
         </p>
-        <div className="rounded-lg bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-muted)]">
-          Model: 40% certified tasks · 40% verified evidence · 20% eligible attendance (N/A never redistributed).
-        </div>
       </Card>
     );
   }
