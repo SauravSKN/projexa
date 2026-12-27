@@ -12,6 +12,7 @@ const BASE_DIRECTORY_SQL = `
     sa.roll_number as "rollNumber",
     sa.department,
     sa.batch,
+    sa.division,
     coalesce(sa.semester, s.semester) as semester,
     s.id as "sessionId",
     s.code as "sessionCode",
@@ -184,6 +185,7 @@ export function createStudentDirectory(pool, storage = null) {
       const language = optionalText(query.language, 'Programming language', 50).toLowerCase();
       const semester = optionalText(query.semester, 'Semester', 30);
       const batch = optionalText(query.batch, 'Batch', 30);
+      const division = optionalText(query.division, 'Division', 12).toUpperCase();
       const rawLeadership = optionalText(query.leadership, 'Leadership preference', 30).toLowerCase();
       const leadershipMap = {
         yes: 'prefer_leader',
@@ -208,7 +210,27 @@ export function createStudentDirectory(pool, storage = null) {
             select 1 from unnest("technicalSkills" || "programmingLanguages" || "softSkills") t
             where strpos(lower(t), $1) > 0
           ))
-          and ($2 = '' or lower(btrim(coalesce(department, ''))) = lower(btrim($2)))
+          and ($2 = '' or (
+            case upper(btrim(coalesce(department, '')))
+              when 'CO' then 'CO'
+              when 'COMPUTER ENGINEERING' then 'CO'
+              when 'IT' then 'IT'
+              when 'INFORMATION TECHNOLOGY' then 'IT'
+              when 'EJ' then 'EJ'
+              when 'ELECTRONICS ENGINEERING' then 'EJ'
+              else upper(btrim(coalesce(department, '')))
+            end
+          ) = (
+            case upper(btrim($2))
+              when 'CO' then 'CO'
+              when 'COMPUTER ENGINEERING' then 'CO'
+              when 'IT' then 'IT'
+              when 'INFORMATION TECHNOLOGY' then 'IT'
+              when 'EJ' then 'EJ'
+              when 'ELECTRONICS ENGINEERING' then 'EJ'
+              else upper(btrim($2))
+            end
+          ))
           and ($3 = '' or exists (
             select 1 from unnest("technicalSkills" || "programmingLanguages") sk
             where strpos(lower(sk), $3) > 0
@@ -222,17 +244,18 @@ export function createStudentDirectory(pool, storage = null) {
             where strpos(lower(lg), $8) > 0
           ))
           and ($9 = '' or "leadershipPreference" = $9)
+          and ($10 = '' or upper(btrim(coalesce(division, ''))) = $10)
       `;
-      const params = [search, department, skill, availability, sessionId, semester, batch, language, leadership];
+      const params = [search, department, skill, availability, sessionId, semester, batch, language, leadership, division];
 
-      const [rowsRes, countRes, statsRes, sessionsRes, deptRes, skillsRes, langsRes, semRes, batchRes] =
+      const [rowsRes, countRes, statsRes, sessionsRes, deptRes, skillsRes, langsRes, semRes, batchRes, divRes] =
         await Promise.all([
           pool.query(
             `select * from (${BASE_DIRECTORY_SQL}) d ${where}
              order by
                case availability when 'available' then 0 when 'pending_invite' then 1 when 'accepted_invite' then 2 when 'on_team' then 3 else 4 end asc,
                lower("fullName") asc, id asc
-             limit $10 offset $11`,
+             limit $11 offset $12`,
             [...params, PAGE_SIZE + 1, offset],
           ),
           pool.query(`select count(*)::int as total from (${BASE_DIRECTORY_SQL}) d ${where}`, params),
@@ -281,6 +304,10 @@ export function createStudentDirectory(pool, storage = null) {
             `select distinct btrim(batch) as value from (${BASE_DIRECTORY_SQL}) d
              where batch is not null and btrim(batch) <> '' order by value`,
           ),
+          pool.query(
+            `select distinct upper(btrim(division)) as value from (${BASE_DIRECTORY_SQL}) d
+             where division is not null and btrim(division) <> '' order by value`,
+          ),
         ]);
 
       return {
@@ -302,6 +329,7 @@ export function createStudentDirectory(pool, storage = null) {
           languages: langsRes.rows.map((r) => r.value),
           semesters: semRes.rows.map((r) => r.value),
           batches: batchRes.rows.map((r) => r.value),
+          divisions: divRes.rows.map((r) => r.value),
         },
       };
     },

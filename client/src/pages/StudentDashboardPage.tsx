@@ -271,7 +271,7 @@ export function StudentDashboardPage() {
                 <dd className="font-medium text-[var(--text-ink)]">{team.data.name}</dd>
               </div>
               <div>
-                <dt className="text-xs text-[var(--text-muted)]">Group ID</dt>
+                <dt className="text-xs text-[var(--text-muted)]">Team Code</dt>
                 <dd className="font-medium text-[var(--text-ink)]">{team.data.groupNumber ?? 'Unassigned'}</dd>
               </div>
               <div>

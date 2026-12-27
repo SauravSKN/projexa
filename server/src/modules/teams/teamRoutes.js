@@ -57,6 +57,9 @@ export function teamRoutes(directory, teams, access, monitoring = null) {
   router.post('/mentor/teams/:id/finalize', ...signed, asyncRoute(async (req, res) => {
     return ok(res, await teams.finalizeTeam(req.user, req.params.id, req.body));
   }));
+  router.post('/mentor/teams/:id/disband', ...signed, asyncRoute(async (req, res) => {
+    return ok(res, await teams.disbandTeam(req.user, req.params.id, req.body));
+  }));
 
   // Student Team Workspace & Invitation Responses
   router.get('/student/team', ...signed, asyncRoute(async (req, res) => {

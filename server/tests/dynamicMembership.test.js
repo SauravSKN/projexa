@@ -62,6 +62,7 @@ test('adding students to draft and finalized teams, decline replacement, 4-membe
         department: 'Computer Science',
         semester: '7',
         batch: '2026-A',
+        division: 'A',
         academicSessionId: sessionId,
       })
       .expect(201);
@@ -140,6 +141,7 @@ test('adding students to draft and finalized teams, decline replacement, 4-membe
         department: 'Computer Science',
         semester: '7',
         batch: '2026-A',
+        division: 'A',
         academicSessionId: sessionId,
       })
       .expect(201);

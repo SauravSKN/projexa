@@ -236,7 +236,8 @@ export function createStudentProfileService(pool, storage = null) {
         s.label as "academicSession",
         s.academic_year as "academicYear",
         coalesce(sa.semester, s.semester) as "semester",
-        sa.batch
+        sa.batch,
+        sa.division
        from projexa.profiles p
        left join projexa.student_academics sa on sa.profile_id = p.id
        left join projexa.academic_sessions s on s.id = sa.academic_session_id

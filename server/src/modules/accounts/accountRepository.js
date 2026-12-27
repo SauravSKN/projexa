@@ -19,6 +19,7 @@ const PROFILE_SELECT = `
     s.academic_year as "academicYear",
     coalesce(sa.semester, s.semester) as "semester",
     sa.batch,
+    sa.division,
     coalesce(sp.mobile_number, '') as "mobileNumber",
     case
       when p.must_change_password = false then 'changed'
@@ -139,8 +140,8 @@ function mapStore(db) {
       if (input.role === 'student') {
         await db.query(
           `insert into projexa.student_academics(
-             profile_id, enrollment, roll_number, department, academic_session_id, semester, batch
-           ) values($1, $2, $3, $4, $5, $6, $7)`,
+             profile_id, enrollment, roll_number, department, academic_session_id, semester, batch, division
+           ) values($1, $2, $3, $4, $5, $6, $7, $8)`,
           [
             input.id,
             input.enrollment,
@@ -149,6 +150,7 @@ function mapStore(db) {
             input.academicSessionId ?? null,
             input.semester ?? null,
             input.batch ?? null,
+            input.division ?? null,
           ],
         );
       }
@@ -158,8 +160,8 @@ function mapStore(db) {
     async updateStudentAcademics(profileId, input) {
       await db.query(
         `insert into projexa.student_academics(
-           profile_id, enrollment, roll_number, department, academic_session_id, semester, batch
-         ) values($1, $2, $3, $4, $5, $6, $7)
+           profile_id, enrollment, roll_number, department, academic_session_id, semester, batch, division
+         ) values($1, $2, $3, $4, $5, $6, $7, $8)
          on conflict (profile_id) do update set
            enrollment = excluded.enrollment,
            roll_number = excluded.roll_number,
@@ -167,6 +169,7 @@ function mapStore(db) {
            academic_session_id = excluded.academic_session_id,
            semester = excluded.semester,
            batch = excluded.batch,
+           division = excluded.division,
            updated_at = now()`,
         [
           profileId,
@@ -176,6 +179,7 @@ function mapStore(db) {
           input.academicSessionId ?? null,
           input.semester ?? null,
           input.batch ?? null,
+          input.division ?? null,
         ],
       );
       const updated = await db.query(`${PROFILE_SELECT} where p.id = $1`, [profileId]);

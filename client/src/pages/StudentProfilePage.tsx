@@ -337,7 +337,11 @@ export function StudentProfilePage() {
             <dd className="font-medium text-[var(--text-ink)]">{profile.semester ?? 'Not assigned'}</dd>
           </div>
           <div>
-            <dt className="text-xs text-[var(--text-muted)]">Division / Batch</dt>
+            <dt className="text-xs text-[var(--text-muted)]">Division</dt>
+            <dd className="font-medium text-[var(--text-ink)]">{profile.division ?? 'Not assigned'}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">Batch</dt>
             <dd className="font-medium text-[var(--text-ink)]">{profile.batch ?? 'Not assigned'}</dd>
           </div>
         </dl>

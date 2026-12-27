@@ -43,6 +43,9 @@ export function MentorStudentDirectoryPage() {
 
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('');
+  const [division, setDivision] = useState('');
+  const [sessionFilter, setSessionFilter] = useState('');
+  const [availability, setAvailability] = useState('');
   const [skill, setSkill] = useState('');
   const [leadership, setLeadership] = useState('');
   const [page, setPage] = useState(1);
@@ -71,6 +74,9 @@ export function MentorStudentDirectoryPage() {
     const params = new URLSearchParams({
       search,
       department,
+      division,
+      sessionId: sessionFilter,
+      availability,
       skill,
       leadership,
       page: String(page),
@@ -98,7 +104,7 @@ export function MentorStudentDirectoryPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [search, department, skill, leadership, page, revision, targetSessionId]);
+  }, [search, department, division, sessionFilter, availability, skill, leadership, page, revision, targetSessionId]);
 
   useEffect(() => {
     if (!targetTeamId) {
@@ -278,11 +284,55 @@ export function MentorStudentDirectoryPage() {
             }}
           >
             <option value="">All departments</option>
-            {data?.facets.departments.map((d) => (
+            {Array.from(new Set(['CO', 'IT', 'EJ', ...(data?.facets.departments ?? [])])).map((d) => (
               <option key={d} value={d}>
                 {d}
               </option>
             ))}
+          </Select>
+          <Select
+            aria-label="Filter by division"
+            value={division}
+            onChange={(e) => {
+              setDivision(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All divisions</option>
+            {Array.from(new Set(['A', 'B', 'C', ...(data?.facets.divisions ?? [])])).map((dv) => (
+              <option key={dv} value={dv}>
+                Division {dv}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Filter by session"
+            value={sessionFilter}
+            onChange={(e) => {
+              setSessionFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All sessions</option>
+            {data?.sessions.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label="Filter by availability"
+            value={availability}
+            onChange={(e) => {
+              setAvailability(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All availability</option>
+            <option value="available">Available</option>
+            <option value="on_team">On a team</option>
+            <option value="pending_invite">Pending invite</option>
+            <option value="ineligible">Ineligible</option>
           </Select>
           <Select
             aria-label="Filter by technical skill"
@@ -316,7 +366,7 @@ export function MentorStudentDirectoryPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
           <div className="flex flex-wrap items-center gap-2">
-            {(search || department || skill || leadership) && (
+            {(search || department || division || sessionFilter || availability || skill || leadership) && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -389,7 +439,12 @@ export function MentorStudentDirectoryPage() {
                     </div>
 
                     <p className="text-xs text-[var(--text-muted)]">
-                      {[student.department, student.semester ? `Sem ${student.semester}` : null, student.batch]
+                      {[
+                        student.department,
+                        student.division ? `Div ${student.division}` : null,
+                        student.semester ? `Sem ${student.semester}` : null,
+                        student.batch,
+                      ]
                         .filter(Boolean)
                         .join(' · ') || 'Academic info pending'}
                     </p>

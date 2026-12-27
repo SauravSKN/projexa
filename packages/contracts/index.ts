@@ -27,6 +27,7 @@ export interface Profile {
   academicYear: string | null;
   semester: string | null;
   batch: string | null;
+  division?: string | null;
 }
 
 export interface NewAccountInput {
@@ -39,6 +40,7 @@ export interface NewAccountInput {
   academicSessionId?: string;
   semester?: string;
   batch?: string;
+  division?: string;
 }
 
 export interface UpdateStudentAcademicsInput {
@@ -48,6 +50,7 @@ export interface UpdateStudentAcademicsInput {
   academicSessionId?: string | null;
   semester?: string;
   batch?: string;
+  division?: string;
 }
 
 export interface ProvisionedAccount {
@@ -376,6 +379,7 @@ export interface DirectoryStudentItem {
   rollNumber: string | null;
   department: string | null;
   batch: string | null;
+  division?: string | null;
   sessionId: string | null;
   sessionCode: string | null;
   sessionLabel: string | null;
@@ -428,6 +432,7 @@ export interface DirectoryListResponse {
     languages: string[];
     semesters: string[];
     batches: string[];
+    divisions?: string[];
   };
 }
 
@@ -532,8 +537,9 @@ export interface MentorTeamDetail {
   sessionId: string;
   sessionLabel: string;
   department: string;
+  division?: string | null;
   mentorName?: string;
-  state: 'forming' | 'approved' | 'rejected';
+  state: 'forming' | 'approved' | 'rejected' | 'disbanded';
   groupNumber: string | null;
   leaderId: string | null;
   createdAt: string;
@@ -658,6 +664,7 @@ export interface MentorTeamMonitoringDetail {
     enrollment: string | null;
     rollNumber: string | null;
     batch: string | null;
+    division?: string | null;
     isLeader: boolean;
     assignedResponsibilities: string[];
   }>;
@@ -893,8 +900,9 @@ export interface AdminTeamOverviewItem {
   id: string;
   name: string;
   groupNumber: string | null;
-  state: 'forming' | 'approved' | 'rejected';
+  state: 'forming' | 'approved' | 'rejected' | 'disbanded';
   department: string;
+  division?: string | null;
   sessionId: string;
   sessionLabel: string;
   mentorId: string;
@@ -911,6 +919,7 @@ export interface AdminTeamOverviewItem {
     enrollment: string | null;
     rollNumber: string | null;
     batch: string | null;
+    division?: string | null;
     isLeader: boolean;
     assignedResponsibilities: string[];
   }>;
@@ -925,6 +934,7 @@ export interface AdminUnassignedStudentItem {
   department: string | null;
   semester: string | null;
   batch: string | null;
+  division?: string | null;
   sessionId?: string | null;
   sessionLabel: string | null;
   allocationStatus: 'no_team' | 'pending_invite' | 'accepted_draft' | 'removed_previously' | 'on_team';
@@ -949,6 +959,7 @@ export interface AdminTeamsMonitoringResponse {
   facets: {
     mentors: Array<{ id: string; fullName: string }>;
     departments: string[];
+    divisions?: string[];
     sessions: AcademicSessionOption[];
     batches: string[];
   };
