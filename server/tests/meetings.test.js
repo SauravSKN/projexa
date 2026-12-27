@@ -1009,6 +1009,51 @@ test('Checkpoint 4: meeting-driven tasks (Held/Not-Held, leader/substitute share
     const mtgView = wsM1.meetings.find((m) => m.id === mtgId);
     assert.equal(mtgView.report.versions.length, 4);
     assert.equal(mtgView.nextMeetingId !== null, true);
+
+    // 7. Held meetings do NOT require individual student summaries (canSubmitSummary=false, submitMeetingSummary=409)
+    const wsS2Held = (await ctx.s2.get('/api/v1/meetings').expect(200)).body.data;
+    const mtgS2View = wsS2Held.meetings.find((m) => m.id === mtgId);
+    assert.equal(mtgS2View.canSubmitSummary, false);
+    await ctx.s2
+      .post('/api/v1/meetings/actions')
+      .send({ action: 'submitMeetingSummary', id: mtgId, description: 'Should not be allowed on held meeting' })
+      .expect(409);
+
+    // 8. Independent student task proposal between meetings (not tied to a meeting report)
+    const draftRes = await ctx.s2
+      .post(`/api/v1/tasks/${ctx.projectId}/actions`)
+      .send({ action: 'create', body: { title: 'Add Integration Logging' } })
+      .expect(200);
+    const propId = draftRes.body.data.id;
+    await ctx.s2
+      .post(`/api/v1/tasks/${ctx.projectId}/actions`)
+      .send({
+        action: 'submit',
+        id: propId,
+        revision: 1,
+        body: {
+          title: 'Add Integration Logging',
+          description: 'Structured request logging between meetings for debugging.',
+          owners: [{ id: ctx.s2Id, share: 100 }],
+          dependencies: [],
+        },
+      })
+      .expect(200);
+
+    // Student cannot self-approve; mentor approves with points -> enters official_tasks
+    const wsTasksBefore = (await ctx.m1.get(`/api/v1/tasks/${ctx.projectId}`).expect(200)).body.data;
+    const propItem = wsTasksBefore.proposals.find((p) => p.id === propId);
+    const propVersionId = wsTasksBefore.versions.find((v) => v.proposal_id === propId).id;
+    await ctx.s2
+      .post(`/api/v1/tasks/${ctx.projectId}/actions`)
+      .send({ action: 'review', id: propId, revision: propItem.revision, versionId: propVersionId, decision: 'approve', points: 10 })
+      .expect(403);
+    await ctx.m1
+      .post(`/api/v1/tasks/${ctx.projectId}/actions`)
+      .send({ action: 'review', id: propId, revision: propItem.revision, versionId: propVersionId, decision: 'approve', points: 10 })
+      .expect(200);
+    const finalTasks = (await ctx.s2.get(`/api/v1/tasks/${ctx.projectId}`).expect(200)).body.data;
+    assert.equal(finalTasks.tasks.length, 3);
   } finally {
     await cleanupScenario(ctx);
   }

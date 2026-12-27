@@ -560,6 +560,7 @@ export function createMeetingService(pool, storage = null) {
       const canSubmitSummary =
         actor.role === 'student' &&
         m.state === 'completed' &&
+        !m.outcome &&
         hasCompletionDesc &&
         myParticipant?.attendanceStatus === 'present' &&
         !mySummarySubmitted;
@@ -1796,6 +1797,9 @@ export function createMeetingService(pool, storage = null) {
         if (action === 'submitMeetingSummary') {
           if (actor.role !== 'student') {
             throw forbidden('Only present students can submit an individual meeting summary.');
+          }
+          if (mtg.outcome === 'held') {
+            throw conflict('Individual student summaries are not required for Held meetings; use the shared team meeting report.');
           }
           if (mtg.state !== 'completed' || !mtg.completion_description?.trim()) {
             throw conflict('Meeting summary verification is only open after the mentor completes the meeting.');
