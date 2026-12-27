@@ -1890,6 +1890,42 @@ export interface MeetingScheduleHistoryItem {
   createdAt: string;
 }
 
+export interface MeetingReportProposedTask {
+  clientKey: string;
+  title: string;
+  description: string;
+  assigneeIds: string[];
+  assigneeNames?: string[];
+  points?: number | null;
+}
+
+export interface MeetingReportVersionItem {
+  id: string;
+  version: number;
+  actorName: string;
+  action: 'submitted' | 'minor_edit' | 'changes_requested' | 'approved';
+  feedback: string | null;
+  createdAt: string;
+}
+
+export interface MeetingReportItem {
+  id: string;
+  meetingId: string;
+  authorId: string;
+  authorName: string;
+  state: 'draft' | 'submitted' | 'changes_requested' | 'approved';
+  revision: number;
+  accomplishedTaskIds: string[];
+  proposedTasks: MeetingReportProposedTask[];
+  meetingNotes: string;
+  mentorFeedback: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  approvedTaskIds: string[];
+  versions: MeetingReportVersionItem[];
+  updatedAt: string;
+}
+
 export interface OfficialMeeting {
   id: string;
   sessionId: string;
@@ -1943,6 +1979,12 @@ export interface OfficialMeeting {
     attendanceStatus: AttendanceStatus | null;
   }>;
   pendingSummaryStudentNames: string[];
+  outcome: 'held' | 'not_held' | null;
+  authorizedReporterId: string | null;
+  authorizedReporterName: string | null;
+  nextMeetingId: string | null;
+  canEditReport: boolean;
+  report: MeetingReportItem | null;
   revision: number;
   participants: MeetingParticipant[];
   presentCount: number;
@@ -2013,6 +2055,7 @@ export interface MeetingsWorkspace {
   teams: Array<{
     id: string;
     name: string;
+    leaderId?: string | null;
     mentorId: string;
     mentorName: string;
     sessionId: string;
@@ -2022,6 +2065,14 @@ export interface MeetingsWorkspace {
     projectApproved: boolean;
     members: Array<{ id: string; name: string; enrollment: string | null; rollNumber: string | null }>;
     milestones: Array<{ id: string; title: string; projectId: string; progressPercent: number | null }>;
+    projectTasks?: Array<{
+      id: string;
+      title: string;
+      state: string;
+      points: number;
+      dueOn: string | null;
+      assigneeNames: string[];
+    }>;
   }>;
   meetings: OfficialMeeting[];
   requests: MeetingRequest[];
