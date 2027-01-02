@@ -1905,6 +1905,24 @@ export interface OfficialMeeting {
   completedByName: string | null;
   completedAt: string | null;
   attendanceFinalizedAt: string | null;
+  completionDescription: string | null;
+  verificationStatus: 'confirmed' | 'awaiting_verification' | 'verified' | 'legacy' | 'cancelled';
+  verificationProgress: {
+    submitted: number;
+    total: number;
+  };
+  mySummarySubmitted: boolean;
+  canSubmitSummary: boolean;
+  studentSummaries: Array<{
+    id: string;
+    studentId: string;
+    studentName: string;
+    role: 'student';
+    description: string;
+    submittedAt: string;
+    attendanceStatus: AttendanceStatus | null;
+  }>;
+  pendingSummaryStudentNames: string[];
   revision: number;
   participants: MeetingParticipant[];
   presentCount: number;
@@ -2039,6 +2057,21 @@ export interface AdminMeetingsMonitoringResponse {
     unrecordedCount: number;
     attendancePending: boolean;
     teamAttendancePercent: number | null;
+    verificationStatus: 'confirmed' | 'awaiting_verification' | 'verified' | 'legacy' | 'cancelled';
+    verificationProgress: {
+      submitted: number;
+      total: number;
+    };
+    completionDescription: string | null;
+    studentSummaries: Array<{
+      id: string;
+      studentId: string;
+      studentName: string;
+      role: 'student';
+      description: string;
+      submittedAt: string;
+      attendanceStatus: AttendanceStatus | null;
+    }>;
   }>;
   total: number;
   page: number;

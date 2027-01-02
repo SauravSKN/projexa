@@ -259,7 +259,7 @@ export function createMeetingService(pool, storage = null) {
     if (!meetingRows.length) return [];
     const ids = meetingRows.map((m) => m.id);
 
-    const [partRes, attRes, corrRes, histRes, schedHistRes, journalRes, jVerRes, notesRes, actionRes, attachRes] =
+    const [partRes, attRes, corrRes, histRes, schedHistRes, journalRes, jVerRes, notesRes, actionRes, attachRes, verifRes] =
       await Promise.all([
         db.query(
           `select mp.meeting_id, mp.student_id as "studentId", p.full_name as name,
@@ -361,6 +361,16 @@ export function createMeetingService(pool, storage = null) {
            join projexa.profiles up on up.id = at.uploaded_by
            where at.meeting_id = any($1::uuid[])
            order by at.created_at desc`,
+          [ids],
+        ),
+        db.query(
+          `select mv.id, mv.meeting_id as "meetingId", mv.student_id as "studentId",
+                  mv.description, mv.submitted_at::text as "submittedAt",
+                  p.full_name as "studentName"
+           from projexa.meeting_verifications mv
+           join projexa.profiles p on p.id = mv.student_id
+           where mv.meeting_id = any($1::uuid[])
+           order by mv.submitted_at asc`,
           [ids],
         ),
       ]);
@@ -489,6 +499,56 @@ export function createMeetingService(pool, storage = null) {
         (c) => actor.role !== 'student' || c.studentId === actor.id,
       );
 
+      const completionDescription = m.completion_description ?? null;
+      const hasCompletionDesc = Boolean(completionDescription && completionDescription.trim());
+      const rawVerifs = verifRes.rows.filter((v) => v.meetingId === m.id);
+      const verifStudentSet = new Set(rawVerifs.map((v) => v.studentId));
+      const presentParticipants = activeParticipants.filter((p) => p.attendanceStatus === 'present');
+      const submittedPresentCount = presentParticipants.filter((p) => verifStudentSet.has(p.studentId)).length;
+      const presentTotal = presentParticipants.length;
+
+      let verificationStatus = 'confirmed';
+      if (m.state === 'cancelled') {
+        verificationStatus = 'cancelled';
+      } else if (m.state === 'scheduled') {
+        verificationStatus = 'confirmed';
+      } else if (m.state === 'completed') {
+        if (!hasCompletionDesc) {
+          verificationStatus = 'legacy';
+        } else {
+          verificationStatus = submittedPresentCount >= presentTotal ? 'verified' : 'awaiting_verification';
+        }
+      }
+
+      const myParticipant = activeParticipants.find((p) => p.studentId === actor.id);
+      const mySummarySubmitted = actor.role === 'student' && verifStudentSet.has(actor.id);
+      const canSubmitSummary =
+        actor.role === 'student' &&
+        m.state === 'completed' &&
+        hasCompletionDesc &&
+        myParticipant?.attendanceStatus === 'present' &&
+        !mySummarySubmitted;
+
+      const attStatusByStudent = new Map(participants.map((p) => [p.studentId, p.attendanceStatus]));
+      const canViewAllSummaries = actor.role === 'mentor' || actor.role === 'admin' || mySummarySubmitted;
+      const studentSummaries = canViewAllSummaries
+        ? rawVerifs.map((v) => {
+            const st = attStatusByStudent.get(v.studentId);
+            return {
+              id: v.id,
+              studentId: v.studentId,
+              studentName: v.studentName,
+              role: 'student',
+              description: v.description,
+              submittedAt: v.submittedAt,
+              attendanceStatus: st === 'present' || st === 'absent' ? st : null,
+            };
+          })
+        : [];
+      const pendingSummaryStudentNames = canViewAllSummaries
+        ? presentParticipants.filter((p) => !verifStudentSet.has(p.studentId)).map((p) => p.name)
+        : [];
+
       return {
         id: m.id,
         sessionId: m.session_id,
@@ -524,6 +584,16 @@ export function createMeetingService(pool, storage = null) {
         completedByName: m.completedByName ?? null,
         completedAt: m.completedAt ?? null,
         attendanceFinalizedAt: m.attendanceFinalizedAt ?? null,
+        completionDescription: canViewAllSummaries ? completionDescription : null,
+        verificationStatus,
+        verificationProgress: {
+          submitted: submittedPresentCount,
+          total: presentTotal,
+        },
+        mySummarySubmitted,
+        canSubmitSummary,
+        studentSummaries,
+        pendingSummaryStudentNames,
         revision: m.revision,
         participants,
         presentCount,
@@ -1464,13 +1534,223 @@ export function createMeetingService(pool, storage = null) {
           return { id: mtg.id, state: 'cancelled' };
         }
 
+        if (action === 'completeMeeting') {
+          requireMentor('Only the assigned mentor can complete a meeting.');
+          if (mtg.state === 'cancelled') {
+            throw conflict('A cancelled meeting cannot be completed.');
+          }
+          if (mtg.state === 'completed') {
+            throw conflict('This meeting is already completed.');
+          }
+          const description = cleanText(input.description, 3000);
+          if (description.length < 5) {
+            throw invalid('Enter a short meeting description (minimum 5 characters).');
+          }
+          const entries = attendanceEntriesInput(input.entries);
+          const rosterRes = await db.query(
+            `select student_id from projexa.meeting_participants where meeting_id = $1 and removed_at is null`,
+            [mtg.id],
+          );
+          const expectedIds = rosterRes.rows.map((r) => r.student_id);
+          const expectedSet = new Set(expectedIds);
+          if (entries.some((e) => !expectedSet.has(e.studentId))) {
+            throw invalid('Attendance can only be marked for expected meeting participants.');
+          }
+          if (entries.length !== expectedIds.length) {
+            throw invalid('Mark Present or Absent for every meeting participant before completing.');
+          }
+
+          const curAttRes = await db.query(
+            `select student_id, status from projexa.meeting_attendance where meeting_id = $1`,
+            [mtg.id],
+          );
+          const prevMap = new Map(curAttRes.rows.map((r) => [r.student_id, r.status]));
+
+          for (const e of entries) {
+            const prevStatus = prevMap.get(e.studentId) ?? null;
+            await db.query(
+              `insert into projexa.meeting_attendance(meeting_id, student_id, status, remarks, recorded_by)
+               values($1, $2, $3, $4, $5)
+               on conflict (meeting_id, student_id) do update
+               set status = excluded.status, remarks = excluded.remarks, recorded_by = excluded.recorded_by,
+                   recorded_at = now(), revision = projexa.meeting_attendance.revision + 1`,
+              [mtg.id, e.studentId, e.status, e.remarks, actor.id],
+            );
+            if (prevStatus !== e.status) {
+              await db.query(
+                `insert into projexa.attendance_history(meeting_id, student_id, previous_status, new_status, actor_id, reason, remarks)
+                 values($1, $2, $3, $4, $5, $6, $7)`,
+                [
+                  mtg.id,
+                  e.studentId,
+                  prevStatus,
+                  e.status,
+                  actor.id,
+                  prevStatus ? 'Mentor attendance update' : 'Meeting completion attendance',
+                  e.remarks,
+                ],
+              );
+            }
+          }
+
+          await db.query(
+            `update projexa.meetings
+             set state = 'completed',
+                 completed_by = coalesce(completed_by, $2),
+                 completed_at = coalesce(completed_at, now()),
+                 attendance_finalized_by = $2,
+                 attendance_finalized_at = now(),
+                 completion_description = $3,
+                 revision = revision + 1,
+                 updated_at = now()
+             where id = $1`,
+            [mtg.id, actor.id, description],
+          );
+
+          const presentIds = entries.filter((e) => e.status === 'present').map((e) => e.studentId);
+          const absentIds = entries.filter((e) => e.status === 'absent').map((e) => e.studentId);
+
+          await recordMeetingEvent(db, actor, ctx, {
+            meetingId: mtg.id,
+            kind: 'MEETING_COMPLETED',
+            summary: `Meeting completed · ${mtg.title} (${presentIds.length}/${entries.length} present)`,
+          });
+          await recordAuditEvent(db, {
+            actorId: actor.id,
+            actorRole: actor.role,
+            teamId: ctx.id,
+            action: 'MEETING_COMPLETED_WITH_ATTENDANCE',
+            reason: `Completed meeting "${mtg.title}" with attendance and description.`,
+            metadata: {
+              meetingId: mtg.id,
+              teamId: ctx.id,
+              presentCount: presentIds.length,
+              absentCount: absentIds.length,
+            },
+          });
+
+          if (presentIds.length > 0) {
+            await notifyMeetingUsers(db, presentIds, {
+              eventType: 'MEETING_VERIFICATION_REQUIRED',
+              title: 'Submit meeting summary',
+              message: `${actor.fullName} completed "${mtg.title}". Submit your individual meeting description to verify this meeting.`,
+              meetingId: mtg.id,
+              priority: 'important',
+              dedupKey: `mtg-verif-req:${mtg.id}:${mtg.revision + 1}`,
+            });
+          }
+          if (absentIds.length > 0) {
+            await notifyMeetingUsers(db, absentIds, {
+              eventType: 'ATTENDANCE_FINALIZED',
+              title: 'Meeting completed (marked Absent)',
+              message: `${actor.fullName} completed "${mtg.title}" and recorded your attendance as Absent.`,
+              meetingId: mtg.id,
+              dedupKey: `mtg-att-abs:${mtg.id}:${mtg.revision + 1}`,
+            });
+          }
+
+          teamIdForSnapshot = ctx.id;
+          return {
+            id: mtg.id,
+            state: 'completed',
+            verificationStatus: presentIds.length === 0 ? 'verified' : 'awaiting_verification',
+          };
+        }
+
+        if (action === 'submitMeetingSummary') {
+          if (actor.role !== 'student') {
+            throw forbidden('Only present students can submit an individual meeting summary.');
+          }
+          if (mtg.state !== 'completed' || !mtg.completion_description?.trim()) {
+            throw conflict('Meeting summary verification is only open after the mentor completes the meeting.');
+          }
+          const partRes = await db.query(
+            `select mp.student_id, ma.status
+             from projexa.meeting_participants mp
+             left join projexa.meeting_attendance ma
+               on ma.meeting_id = mp.meeting_id and ma.student_id = mp.student_id
+             where mp.meeting_id = $1 and mp.student_id = $2 and mp.removed_at is null`,
+            [mtg.id, actor.id],
+          );
+          if (!partRes.rows[0] || partRes.rows[0].status !== 'present') {
+            throw forbidden('Only students marked Present by the mentor can submit a meeting summary.');
+          }
+
+          const description = cleanText(input.description, 3000);
+          if (description.length < 5) {
+            throw invalid('Enter a meeting description (minimum 5 characters).');
+          }
+
+          const dupRes = await db.query(
+            `select id from projexa.meeting_verifications where meeting_id = $1 and student_id = $2`,
+            [mtg.id, actor.id],
+          );
+          if (dupRes.rows[0]) {
+            throw conflict('You have already submitted your meeting summary.');
+          }
+
+          const insRes = await db.query(
+            `insert into projexa.meeting_verifications(meeting_id, student_id, description)
+             values($1, $2, $3)
+             returning id, submitted_at::text as "submittedAt"`,
+            [mtg.id, actor.id, description],
+          );
+
+          const countsRes = await db.query(
+            `select
+               count(*) filter (where ma.status = 'present')::int as "presentTotal",
+               count(mv.id) filter (where ma.status = 'present')::int as "submittedPresent"
+             from projexa.meeting_participants mp
+             join projexa.meeting_attendance ma on ma.meeting_id = mp.meeting_id and ma.student_id = mp.student_id
+             left join projexa.meeting_verifications mv on mv.meeting_id = mp.meeting_id and mv.student_id = mp.student_id
+             where mp.meeting_id = $1 and mp.removed_at is null`,
+            [mtg.id],
+          );
+          const { presentTotal, submittedPresent } = countsRes.rows[0];
+          const verified = submittedPresent >= presentTotal;
+
+          await recordMeetingEvent(db, actor, ctx, {
+            meetingId: mtg.id,
+            kind: 'MEETING_SUMMARY_SUBMITTED',
+            summary: `${actor.fullName} submitted meeting summary (${submittedPresent}/${presentTotal})`,
+          });
+          await recordAuditEvent(db, {
+            actorId: actor.id,
+            actorRole: actor.role,
+            teamId: ctx.id,
+            action: 'MEETING_SUMMARY_SUBMITTED',
+            reason: `Student submitted meeting summary for "${mtg.title}".`,
+            metadata: { meetingId: mtg.id, verificationId: insRes.rows[0].id, submittedPresent, presentTotal, verified },
+          });
+          await notifyMeetingUsers(db, [ctx.mentor_id], {
+            eventType: verified ? 'MEETING_VERIFIED' : 'MEETING_SUMMARY_SUBMITTED',
+            title: verified ? 'Meeting verified' : 'Meeting summary submitted',
+            message: verified
+              ? `All ${presentTotal} present student(s) have submitted summaries for "${mtg.title}".`
+              : `${actor.fullName} submitted their summary for "${mtg.title}" (${submittedPresent} of ${presentTotal}).`,
+            meetingId: mtg.id,
+            dedupKey: `mtg-sum:${mtg.id}:${actor.id}`,
+          });
+
+          return {
+            id: insRes.rows[0].id,
+            meetingId: mtg.id,
+            verificationStatus: verified ? 'verified' : 'awaiting_verification',
+            verificationProgress: { submitted: submittedPresent, total: presentTotal },
+          };
+        }
+
         if (action === 'markAttendance') {
           requireMentor('Only the assigned mentor can record official attendance.');
           if (mtg.state === 'cancelled') {
             throw conflict('Attendance cannot be recorded for a cancelled meeting.');
           }
-          if (new Date(mtg.starts_at).getTime() > Date.now()) {
+          if (mtg.state !== 'completed' && new Date(mtg.starts_at).getTime() > Date.now()) {
             throw conflict('Attendance cannot be finalized for a future meeting.');
+          }
+          const description = cleanText(input.description, 3000);
+          if (mtg.state === 'scheduled' && description.length < 5) {
+            throw invalid('Use Complete Meeting and provide a mandatory meeting description (minimum 5 characters).');
           }
           const entries = attendanceEntriesInput(input.entries);
           const rosterRes = await db.query(
@@ -1526,11 +1806,39 @@ export function createMeetingService(pool, storage = null) {
                  completed_at = coalesce(completed_at, now()),
                  attendance_finalized_by = $2,
                  attendance_finalized_at = now(),
+                 completion_description = coalesce(completion_description, nullif($3, '')),
                  revision = revision + 1,
                  updated_at = now()
              where id = $1`,
-            [mtg.id, actor.id],
+            [mtg.id, actor.id, description || null],
           );
+
+          const effectiveDesc = (mtg.completion_description ?? description ?? '').trim();
+          const newlyPresentIds = entries
+            .filter((e) => e.status === 'present' && prevMap.get(e.studentId) !== 'present')
+            .map((e) => e.studentId);
+          if (effectiveDesc && newlyPresentIds.length > 0) {
+            const unsubmittedRes = await db.query(
+              `select u.student_id
+               from unnest($2::uuid[]) as u(student_id)
+               where not exists (
+                 select 1 from projexa.meeting_verifications mv
+                 where mv.meeting_id = $1 and mv.student_id = u.student_id
+               )`,
+              [mtg.id, newlyPresentIds],
+            );
+            const notifyIds = unsubmittedRes.rows.map((r) => r.student_id);
+            if (notifyIds.length > 0) {
+              await notifyMeetingUsers(db, notifyIds, {
+                eventType: 'MEETING_VERIFICATION_REQUIRED',
+                title: 'Submit meeting summary',
+                message: `${actor.fullName} updated attendance for "${mtg.title}". Submit your individual meeting description to verify this meeting.`,
+                meetingId: mtg.id,
+                priority: 'important',
+                dedupKey: `mtg-verif-req:${mtg.id}:${mtg.revision + 1}`,
+              });
+            }
+          }
 
           await recordMeetingEvent(db, actor, ctx, {
             meetingId: mtg.id,
@@ -1685,6 +1993,22 @@ export function createMeetingService(pool, storage = null) {
             priority: 'important',
             dedupKey: `att-corr-dec:${corr.id}`,
           });
+          if (decision === 'approved' && corr.requested_status === 'present' && mtg.completion_description?.trim()) {
+            const hasSum = await db.query(
+              `select 1 from projexa.meeting_verifications where meeting_id = $1 and student_id = $2`,
+              [mtg.id, corr.student_id],
+            );
+            if (!hasSum.rows[0]) {
+              await notifyMeetingUsers(db, [corr.student_id], {
+                eventType: 'MEETING_VERIFICATION_REQUIRED',
+                title: 'Submit meeting summary',
+                message: `Your attendance for "${mtg.title}" was updated to Present. Submit your meeting summary to verify this meeting.`,
+                meetingId: mtg.id,
+                priority: 'important',
+                dedupKey: `mtg-verif-corr:${mtg.id}:${corr.student_id}:${Date.now()}`,
+              });
+            }
+          }
 
           return { id: corr.id, state: decision };
         }
@@ -1736,6 +2060,22 @@ export function createMeetingService(pool, storage = null) {
             priority: 'important',
             dedupKey: `att-dir:${mtg.id}:${studentId}:${Date.now()}`,
           });
+          if (newStatus === 'present' && prevStatus !== 'present' && mtg.completion_description?.trim()) {
+            const hasSum = await db.query(
+              `select 1 from projexa.meeting_verifications where meeting_id = $1 and student_id = $2`,
+              [mtg.id, studentId],
+            );
+            if (!hasSum.rows[0]) {
+              await notifyMeetingUsers(db, [studentId], {
+                eventType: 'MEETING_VERIFICATION_REQUIRED',
+                title: 'Submit meeting summary',
+                message: `Your attendance for "${mtg.title}" was updated to Present. Submit your meeting summary to verify this meeting.`,
+                meetingId: mtg.id,
+                priority: 'important',
+                dedupKey: `mtg-verif-dir:${mtg.id}:${studentId}:${Date.now()}`,
+              });
+            }
+          }
           return { id: mtg.id, studentId, status: newStatus };
         }
 
@@ -2063,7 +2403,7 @@ export function createMeetingService(pool, storage = null) {
                   m.project_id as "projectId", coalesce(pv.proposal->>'title', p.title) as "projectTitle",
                   mn.full_name as "mentorName", s.department, s.label as "sessionLabel",
                   m.starts_at::text as "startsAt", m.ends_at::text as "endsAt",
-                  m.mode, m.state,
+                  m.mode, m.state, m.completion_description as "completionDescription",
                   (select count(*)::int from projexa.meeting_participants mp where mp.meeting_id = m.id and mp.removed_at is null) as "expectedCount",
                   (select count(*)::int from projexa.meeting_participants mp join projexa.meeting_attendance ma on ma.meeting_id = mp.meeting_id and ma.student_id = mp.student_id where mp.meeting_id = m.id and mp.removed_at is null and m.state = 'completed' and ma.status = 'present') as "presentCount",
                   (select count(*)::int from projexa.meeting_participants mp join projexa.meeting_attendance ma on ma.meeting_id = mp.meeting_id and ma.student_id = mp.student_id where mp.meeting_id = m.id and mp.removed_at is null and m.state = 'completed' and ma.status = 'absent') as "absentCount"
@@ -2104,11 +2444,35 @@ export function createMeetingService(pool, storage = null) {
         pool.query(`select distinct department from projexa.academic_sessions order by department asc`),
       ]);
 
+      const mIds = mRes.rows.map((r) => r.id);
+      const adminVerifRes = mIds.length > 0
+        ? await pool.query(
+            `select mv.id, mv.meeting_id as "meetingId", mv.student_id as "studentId",
+                    mv.description, mv.submitted_at::text as "submittedAt",
+                    p.full_name as "studentName", ma.status as "attendanceStatus"
+             from projexa.meeting_verifications mv
+             join projexa.profiles p on p.id = mv.student_id
+             left join projexa.meeting_attendance ma on ma.meeting_id = mv.meeting_id and ma.student_id = mv.student_id
+             where mv.meeting_id = any($1::uuid[])
+             order by mv.submitted_at asc`,
+            [mIds],
+          )
+        : { rows: [] };
+
       const items = mRes.rows.map((r) => {
         const ist = formatIstParts(r.startsAt);
         const unrecordedCount = Math.max(0, r.expectedCount - r.presentCount - r.absentCount);
         const eligible = r.presentCount + r.absentCount;
         const attendancePending = r.state !== 'cancelled' && new Date(r.startsAt).getTime() <= Date.now() && unrecordedCount > 0;
+        const hasDesc = Boolean(r.completionDescription && r.completionDescription.trim());
+        const sums = adminVerifRes.rows.filter((v) => v.meetingId === r.id);
+        const submittedPresent = sums.filter((v) => v.attendanceStatus === 'present').length;
+        let verificationStatus = 'confirmed';
+        if (r.state === 'cancelled') verificationStatus = 'cancelled';
+        else if (r.state === 'scheduled') verificationStatus = 'confirmed';
+        else if (!hasDesc) verificationStatus = 'legacy';
+        else verificationStatus = submittedPresent >= r.presentCount ? 'verified' : 'awaiting_verification';
+
         return {
           ...r,
           dateIst: ist.dateIst,
@@ -2116,6 +2480,18 @@ export function createMeetingService(pool, storage = null) {
           unrecordedCount,
           attendancePending,
           teamAttendancePercent: calcPercent(r.presentCount, eligible),
+          verificationStatus,
+          verificationProgress: { submitted: submittedPresent, total: r.presentCount },
+          completionDescription: r.completionDescription ?? null,
+          studentSummaries: sums.map((v) => ({
+            id: v.id,
+            studentId: v.studentId,
+            studentName: v.studentName,
+            role: 'student',
+            description: v.description,
+            submittedAt: v.submittedAt,
+            attendanceStatus: v.attendanceStatus === 'present' || v.attendanceStatus === 'absent' ? v.attendanceStatus : null,
+          })),
         };
       });
 

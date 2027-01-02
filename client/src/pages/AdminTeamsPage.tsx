@@ -1409,11 +1409,32 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1.5">
                           <Badge tone="neutral">{m.mode}</Badge>
-                          <Badge tone={m.state === 'completed' ? 'success' : m.state === 'cancelled' ? 'danger' : 'accent'}>
-                            {m.state}
+                          <Badge
+                            tone={
+                              m.verificationStatus === 'verified' || m.state === 'completed'
+                                ? m.verificationStatus === 'awaiting_verification'
+                                  ? 'accent'
+                                  : 'success'
+                                : m.state === 'cancelled'
+                                  ? 'danger'
+                                  : 'accent'
+                            }
+                          >
+                            {m.verificationStatus === 'verified'
+                              ? 'Verified'
+                              : m.verificationStatus === 'awaiting_verification'
+                                ? 'Awaiting Verification'
+                                : m.state === 'scheduled'
+                                  ? 'Confirmed'
+                                  : m.state}
                           </Badge>
                           {m.attendancePending && <Badge tone="accent">Pending Attendance</Badge>}
                         </div>
+                        {m.completionDescription && (
+                          <div className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
+                            {m.verificationProgress.submitted} of {m.verificationProgress.total} summaries
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-xs tabular-nums text-[var(--text-ink)]">
                         {m.presentCount} Present · {m.absentCount} Absent / {m.expectedCount} Expected
