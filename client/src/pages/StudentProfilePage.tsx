@@ -39,6 +39,21 @@ function parseTagInput(raw: string): string[] {
   return out;
 }
 
+function parseLinkInput(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[\n,]+/)) {
+    const clean = part.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
 export function StudentProfilePage() {
   const { setAvatarState, setUser } = useSession();
   const navigate = useNavigate();
@@ -47,15 +62,13 @@ export function StudentProfilePage() {
   const [loadError, setLoadError] = useState('');
 
   // Form state
-  const [techInput, setTechInput] = useState('');
-  const [langInput, setLangInput] = useState('');
-  const [softInput, setSoftInput] = useState('');
+  const [mobileNumber, setMobileNumber] = useState('');
+  const [skillsInput, setSkillsInput] = useState('');
   const [experience, setExperience] = useState('');
   const [interests, setInterests] = useState('');
   const [leadershipPreference, setLeadershipPreference] = useState<LeadershipPreference | ''>('');
   const [preferredResponsibilities, setPreferredResponsibilities] = useState<string[]>([]);
-  const [githubUrl, setGithubUrl] = useState('');
-  const [portfolioUrl, setPortfolioUrl] = useState('');
+  const [linksInput, setLinksInput] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -68,15 +81,21 @@ export function StudentProfilePage() {
 
   const syncFormFromData = useCallback((res: MeProfileResponse) => {
     const sp = res.studentProfile;
-    setTechInput(sp?.technicalSkills.join(', ') ?? '');
-    setLangInput(sp?.programmingLanguages.join(', ') ?? '');
-    setSoftInput(sp?.softSkills.join(', ') ?? '');
+    setMobileNumber(sp?.mobileNumber ?? '');
+    const combinedSkills =
+      sp?.skills && sp.skills.length > 0
+        ? sp.skills
+        : [...new Set([...(sp?.technicalSkills ?? []), ...(sp?.programmingLanguages ?? [])])];
+    setSkillsInput(combinedSkills.join(', '));
     setExperience(sp?.experience ?? '');
     setInterests(sp?.interests ?? '');
     setLeadershipPreference(sp?.leadershipPreference ?? '');
     setPreferredResponsibilities(sp?.preferredResponsibilities ?? []);
-    setGithubUrl(sp?.githubUrl ?? '');
-    setPortfolioUrl(sp?.portfolioUrl ?? '');
+    const combinedLinks =
+      sp?.professionalLinks && sp.professionalLinks.length > 0
+        ? sp.professionalLinks
+        : [sp?.githubUrl, sp?.portfolioUrl].filter((u): u is string => Boolean(u));
+    setLinksInput(combinedLinks.join('\n'));
   }, []);
 
   const loadProfile = useCallback((signal?: AbortSignal) => {
@@ -112,15 +131,13 @@ export function StudentProfilePage() {
     setSaveSuccess('');
     try {
       const updated = await api.updateMyProfile({
-        technicalSkills: parseTagInput(techInput),
-        programmingLanguages: parseTagInput(langInput),
-        softSkills: parseTagInput(softInput),
+        mobileNumber,
+        skills: parseTagInput(skillsInput),
         experience,
         interests,
         leadershipPreference: leadershipPreference || null,
         preferredResponsibilities,
-        githubUrl,
-        portfolioUrl,
+        professionalLinks: parseLinkInput(linksInput),
       });
       setData(updated);
       syncFormFromData(updated);
@@ -193,8 +210,8 @@ export function StudentProfilePage() {
   }
 
   const { profile, studentProfile } = data;
-  const techPreview = parseTagInput(techInput);
-  const langPreview = parseTagInput(langInput);
+  const skillsPreview = parseTagInput(skillsInput);
+  const linksPreview = parseLinkInput(linksInput);
 
   return (
     <div className="space-y-6">
@@ -372,7 +389,11 @@ export function StudentProfilePage() {
             <dd className="font-medium text-[var(--text-ink)]">{profile.semester ?? 'Not assigned'}</dd>
           </div>
           <div>
-            <dt className="text-xs text-[var(--text-muted)]">Division / Batch</dt>
+            <dt className="text-xs text-[var(--text-muted)]">Division</dt>
+            <dd className="font-medium text-[var(--text-ink)]">{profile.division ?? 'Not assigned'}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">Batch</dt>
             <dd className="font-medium text-[var(--text-ink)]">{profile.batch ?? 'Not assigned'}</dd>
           </div>
         </dl>
@@ -381,70 +402,36 @@ export function StudentProfilePage() {
       {/* Editable Personal Profile */}
       <Card className="space-y-5">
         <div className="border-b border-[var(--border-warm)] pb-3">
-          <h2 className="text-base font-semibold text-[var(--text-ink)]">Personal & Technical Profile</h2>
+          <h2 className="text-base font-semibold text-[var(--text-ink)]">Personal &amp; Technical Profile</h2>
           <p className="text-xs text-[var(--text-muted)]">
-            Share your technical skills, programming languages, experience, and project interests.
+            Provide your mobile number, skills, experience, and project interests.
           </p>
         </div>
 
+        {!studentProfile?.mobileNumber && (
+          <Notice tone="info">
+            Please add your mobile number below and save your profile to complete your student record.
+          </Notice>
+        )}
         {saveError && <Notice tone="error">{saveError}</Notice>}
         {saveSuccess && <Notice tone="success">{saveSuccess}</Notice>}
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="grid gap-4 md:grid-cols-2">
             <Field
-              label="Technical skills"
-              htmlFor="sp-tech"
-              hint="Comma-separated (max 20 items, e.g. React, PostgreSQL, Docker)."
+              label="Mobile number"
+              htmlFor="sp-mobile"
+              required
+              hint="Mandatory (10–15 digits) · visible only to you, your mentor, and admin."
             >
               <Input
-                id="sp-tech"
-                value={techInput}
-                onChange={(e) => setTechInput(e.target.value)}
-                placeholder="React, Node.js, PostgreSQL"
-              />
-            </Field>
-
-            <Field
-              label="Programming languages"
-              htmlFor="sp-lang"
-              hint="Comma-separated (max 20 items, e.g. TypeScript, Python, Java)."
-            >
-              <Input
-                id="sp-lang"
-                value={langInput}
-                onChange={(e) => setLangInput(e.target.value)}
-                placeholder="TypeScript, Python, SQL"
-              />
-            </Field>
-          </div>
-
-          {(techPreview.length > 0 || langPreview.length > 0) && (
-            <div className="flex flex-wrap gap-1.5" aria-label="Skill preview">
-              {techPreview.map((s) => (
-                <Badge key={`t-${s}`} tone="accent">
-                  {s}
-                </Badge>
-              ))}
-              {langPreview.map((l) => (
-                <Badge key={`l-${l}`} tone="neutral">
-                  {l}
-                </Badge>
-              ))}
-            </div>
-          )}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field
-              label="Soft skills"
-              htmlFor="sp-soft"
-              hint="Comma-separated communication or collaboration strengths."
-            >
-              <Input
-                id="sp-soft"
-                value={softInput}
-                onChange={(e) => setSoftInput(e.target.value)}
-                placeholder="Documentation, Presentation, Coordination"
+                id="sp-mobile"
+                type="tel"
+                required
+                value={mobileNumber}
+                onChange={(e) => setMobileNumber(e.target.value)}
+                placeholder="+91 9876543210"
+                maxLength={20}
               />
             </Field>
 
@@ -463,7 +450,30 @@ export function StudentProfilePage() {
           </div>
 
           <Field
-            label="Project experience & coursework"
+            label="Skills (technical & programming languages)"
+            htmlFor="sp-skills"
+            hint="Comma-separated (max 20 items, e.g. React, TypeScript, Python, PostgreSQL)."
+          >
+            <Input
+              id="sp-skills"
+              value={skillsInput}
+              onChange={(e) => setSkillsInput(e.target.value)}
+              placeholder="React, TypeScript, Python, PostgreSQL"
+            />
+          </Field>
+
+          {skillsPreview.length > 0 && (
+            <div className="flex flex-wrap gap-1.5" aria-label="Skill preview">
+              {skillsPreview.map((s) => (
+                <Badge key={s} tone="accent">
+                  {s}
+                </Badge>
+              ))}
+            </div>
+          )}
+
+          <Field
+            label="Project experience & coursework (optional)"
             htmlFor="sp-exp"
             hint={`${experience.length}/1500 characters`}
           >
@@ -490,55 +500,35 @@ export function StudentProfilePage() {
             />
           </Field>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field label="GitHub link" htmlFor="sp-github" hint="Optional https://github.com/username">
-              <div className="flex items-center gap-2">
-                <Input
-                  id="sp-github"
-                  type="url"
-                  value={githubUrl}
-                  onChange={(e) => setGithubUrl(e.target.value)}
-                  placeholder="https://github.com/username"
-                  maxLength={300}
-                />
-                {studentProfile?.githubUrl && (
-                  <a
-                    href={studentProfile.githubUrl}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    aria-label="Open GitHub link"
-                    className="rounded-lg border border-[var(--border-warm)] p-2.5 text-[var(--text-muted)] hover:text-[var(--text-ink)]"
-                  >
-                    <ExternalLink size={16} />
-                  </a>
-                )}
-              </div>
-            </Field>
+          <Field
+            label="Professional links (optional)"
+            htmlFor="sp-links"
+            hint="GitHub, portfolio, or LinkedIn URLs (one per line or comma-separated)."
+          >
+            <Textarea
+              id="sp-links"
+              rows={2}
+              value={linksInput}
+              onChange={(e) => setLinksInput(e.target.value)}
+              placeholder="https://github.com/username&#10;https://portfolio.example.com"
+            />
+          </Field>
 
-            <Field label="Portfolio link" htmlFor="sp-portfolio" hint="Optional https:// link">
-              <div className="flex items-center gap-2">
-                <Input
-                  id="sp-portfolio"
-                  type="url"
-                  value={portfolioUrl}
-                  onChange={(e) => setPortfolioUrl(e.target.value)}
-                  placeholder="https://portfolio.example.com"
-                  maxLength={300}
-                />
-                {studentProfile?.portfolioUrl && (
-                  <a
-                    href={studentProfile.portfolioUrl}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    aria-label="Open portfolio link"
-                    className="rounded-lg border border-[var(--border-warm)] p-2.5 text-[var(--text-muted)] hover:text-[var(--text-ink)]"
-                  >
-                    <ExternalLink size={16} />
-                  </a>
-                )}
-              </div>
-            </Field>
-          </div>
+          {linksPreview.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {linksPreview.map((link) => (
+                <a
+                  key={link}
+                  href={link}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-warm)] px-2.5 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-ink)]"
+                >
+                  {link} <ExternalLink size={12} />
+                </a>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-2 pt-1">
             <div>

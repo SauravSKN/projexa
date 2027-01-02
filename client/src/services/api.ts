@@ -22,6 +22,10 @@ import type {
   AdminTeamsMonitoringResponse,
   AuditEvent,
   AuthoritativeProgressResult,
+  CommunicationCategory,
+  CommunicationTargetScope,
+  CommunicationUploadItem,
+  CommunicationWorkspaceResponse,
   DirectoryListResponse,
   DirectoryStudentItem,
   EvidenceItem,
@@ -177,6 +181,56 @@ export const api = {
     request<{ id: string; readAt: string }>(`/notifications/${id}/read`, { method: 'PATCH', body: {} }),
   markAllNotificationsRead: () =>
     request<{ updated: number }>('/notifications/read-all', { method: 'PATCH', body: {} }),
+  getCommunicationWorkspace: (signal?: AbortSignal) =>
+    request<CommunicationWorkspaceResponse>('/communications', { signal }),
+  createCommunicationBroadcast: (body: {
+    category: CommunicationCategory;
+    title: string;
+    message: string;
+    isImportant?: boolean;
+    externalLink?: string;
+    submissionInstructions?: string;
+    submissionDeadline?: string;
+    requiresAcknowledgement?: boolean;
+    requiresUpload?: boolean;
+    targetScope: CommunicationTargetScope;
+    targetFilters?: Record<string, unknown>;
+  }) => request<{ id: string; recipientCount: number; isImportant: boolean }>('/communications', { method: 'POST', body }),
+  markCommunicationRead: (broadcastId: string) =>
+    request<{ id: string; readAt: string }>(`/communications/${broadcastId}/read`, { method: 'POST', body: {} }),
+  acknowledgeCommunication: (broadcastId: string) =>
+    request<{ id: string; readAt: string; acknowledgedAt: string }>(`/communications/${broadcastId}/acknowledge`, {
+      method: 'POST',
+      body: {},
+    }),
+  uploadCommunicationDocument: async (broadcastId: string, file: File): Promise<CommunicationUploadItem> => {
+    const res = await fetch(`/api/v1/communications/${broadcastId}/uploads`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': file.type || 'application/octet-stream',
+        'X-Filename': encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    const json = (await res.json().catch(() => null)) as
+      | { success: true; data: CommunicationUploadItem }
+      | { success: false; error: { code: string; message: string } }
+      | null;
+    if (json && !json.success) {
+      throw new ApiError(res.status, json.error.code, json.error.message);
+    }
+    if (!res.ok || !json?.success) {
+      throw new ApiError(res.status, 'API_ERROR', 'Unable to upload document.');
+    }
+    return json.data;
+  },
+  downloadCommunicationUploadUrl: (uploadId: string) => `/api/v1/communications/uploads/${uploadId}`,
+  retryCommunicationEmails: (broadcastId: string) =>
+    request<{ sentCount: number; failedCount: number; unconfiguredCount: number }>(
+      `/communications/${broadcastId}/retry-emails`,
+      { method: 'POST', body: {} },
+    ),
   updateMyProfile: (body: UpdateStudentProfileInput) =>
     request<MeProfileResponse>('/me/profile', { method: 'PATCH', body }),
   removeProfileAvatar: () => request<MeProfileResponse>('/me/profile/avatar', { method: 'DELETE' }),

@@ -51,6 +51,7 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
   const [search, setSearch] = useState('');
   const [mentorId, setMentorId] = useState('');
   const [department, setDepartment] = useState('');
+  const [division, setDivision] = useState('');
   const [sessionId, setSessionId] = useState('');
   const [batch, setBatch] = useState('');
   const [stateFilter, setStateFilter] = useState('');
@@ -139,6 +140,7 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
         search,
         mentorId,
         department,
+        division,
         sessionId,
         batch,
         state: stateFilter,
@@ -155,7 +157,7 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
           if (!signal?.aborted) setLoading(false);
         });
     },
-    [search, mentorId, department, sessionId, batch, stateFilter],
+    [search, mentorId, department, division, sessionId, batch, stateFilter],
   );
 
   const loadAudit = useCallback(
@@ -542,9 +544,17 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
           </Select>
           <Select aria-label="Filter by department" value={department} onChange={(e) => setDepartment(e.target.value)}>
             <option value="">All departments</option>
-            {data?.facets.departments.map((d) => (
+            {Array.from(new Set(['CO', 'IT', 'EJ', ...(data?.facets.departments ?? [])])).map((d) => (
               <option key={d} value={d}>
                 {d}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="Filter by division" value={division} onChange={(e) => setDivision(e.target.value)}>
+            <option value="">All divisions</option>
+            {Array.from(new Set(['A', 'B', 'C', ...(data?.facets.divisions ?? [])])).map((dv) => (
+              <option key={dv} value={dv}>
+                Division {dv}
               </option>
             ))}
           </Select>
@@ -569,6 +579,7 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
               <option value="">All status</option>
               <option value="forming">Forming</option>
               <option value="approved">Finalized</option>
+              <option value="disbanded">Disbanded</option>
             </Select>
           </div>
         </Card>
@@ -606,14 +617,17 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
                     </td>
                     <td className="px-4 py-3 text-[var(--text-muted)]">{t.mentorName}</td>
                     <td className="px-4 py-3 text-xs text-[var(--text-muted)]">
-                      {t.department} · {t.sessionLabel}
+                      {t.department}
+                      {t.division ? ` · Div ${t.division}` : ''} · {t.sessionLabel}
                     </td>
                     <td className="px-4 py-3 text-[var(--text-ink)]">{t.leaderName ?? 'Unassigned'}</td>
                     <td className="px-4 py-3 tabular-nums">
                       {t.activeMemberCount} / {t.maxSize}
                     </td>
                     <td className="px-4 py-3">
-                      {t.isIncomplete ? (
+                      {t.state === 'disbanded' ? (
+                        <Badge tone="neutral">Disbanded</Badge>
+                      ) : t.isIncomplete ? (
                         <Badge tone="danger">Incomplete (&lt; 2)</Badge>
                       ) : t.state === 'approved' ? (
                         <Badge tone="success">Finalized</Badge>

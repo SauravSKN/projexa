@@ -27,6 +27,7 @@ export interface Profile {
   academicYear: string | null;
   semester: string | null;
   batch: string | null;
+  division?: string | null;
 }
 
 export interface NewAccountInput {
@@ -39,6 +40,7 @@ export interface NewAccountInput {
   academicSessionId?: string;
   semester?: string;
   batch?: string;
+  division?: string;
 }
 
 export interface UpdateStudentAcademicsInput {
@@ -48,6 +50,7 @@ export interface UpdateStudentAcademicsInput {
   academicSessionId?: string | null;
   semester?: string;
   batch?: string;
+  division?: string;
 }
 
 export interface ProvisionedAccount {
@@ -314,6 +317,8 @@ export interface ProfileCompletionSummary {
 }
 
 export interface StudentProfileDetails {
+  mobileNumber: string;
+  skills: string[];
   technicalSkills: string[];
   programmingLanguages: string[];
   softSkills: string[];
@@ -321,6 +326,7 @@ export interface StudentProfileDetails {
   interests: string;
   leadershipPreference: LeadershipPreference | null;
   preferredResponsibilities: string[];
+  professionalLinks: string[];
   githubUrl: string;
   portfolioUrl: string;
   hasAvatar: boolean;
@@ -330,6 +336,8 @@ export interface StudentProfileDetails {
 }
 
 export interface UpdateStudentProfileInput {
+  mobileNumber?: string;
+  skills?: string[];
   technicalSkills?: string[];
   programmingLanguages?: string[];
   softSkills?: string[];
@@ -337,6 +345,7 @@ export interface UpdateStudentProfileInput {
   interests?: string;
   leadershipPreference?: LeadershipPreference | null;
   preferredResponsibilities?: string[];
+  professionalLinks?: string[];
   githubUrl?: string;
   portfolioUrl?: string;
 }
@@ -370,17 +379,21 @@ export interface DirectoryStudentItem {
   rollNumber: string | null;
   department: string | null;
   batch: string | null;
+  division?: string | null;
   sessionId: string | null;
   sessionCode: string | null;
   sessionLabel: string | null;
   academicYear: string | null;
   semester: string | null;
+  mobileNumber?: string | null;
+  skills?: string[];
   technicalSkills: string[];
   programmingLanguages: string[];
   softSkills: string[];
   experience: string;
   interests: string;
   leadershipPreference: LeadershipPreference | null;
+  professionalLinks?: string[];
   githubUrl: string;
   portfolioUrl: string;
   hasAvatar: boolean;
@@ -419,6 +432,7 @@ export interface DirectoryListResponse {
     languages: string[];
     semesters: string[];
     batches: string[];
+    divisions?: string[];
   };
 }
 
@@ -523,8 +537,9 @@ export interface MentorTeamDetail {
   sessionId: string;
   sessionLabel: string;
   department: string;
+  division?: string | null;
   mentorName?: string;
-  state: 'forming' | 'approved' | 'rejected';
+  state: 'forming' | 'approved' | 'rejected' | 'disbanded';
   groupNumber: string | null;
   leaderId: string | null;
   createdAt: string;
@@ -649,6 +664,7 @@ export interface MentorTeamMonitoringDetail {
     enrollment: string | null;
     rollNumber: string | null;
     batch: string | null;
+    division?: string | null;
     isLeader: boolean;
     assignedResponsibilities: string[];
   }>;
@@ -863,7 +879,7 @@ export interface StudentTeamWorkspaceResponse {
   } | null;
 }
 
-export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence' | 'milestone' | 'meeting' | 'final_submission';
+export type NotificationCategory = 'team' | 'student_requests' | 'account' | 'academic_updates' | 'project' | 'task' | 'evidence' | 'milestone' | 'meeting' | 'final_submission' | 'announcement' | 'task_instruction' | 'document_request';
 export type NotificationPriority = 'normal' | 'important' | 'urgent';
 
 export interface NotificationItem {
@@ -884,8 +900,9 @@ export interface AdminTeamOverviewItem {
   id: string;
   name: string;
   groupNumber: string | null;
-  state: 'forming' | 'approved' | 'rejected';
+  state: 'forming' | 'approved' | 'rejected' | 'disbanded';
   department: string;
+  division?: string | null;
   sessionId: string;
   sessionLabel: string;
   mentorId: string;
@@ -902,6 +919,7 @@ export interface AdminTeamOverviewItem {
     enrollment: string | null;
     rollNumber: string | null;
     batch: string | null;
+    division?: string | null;
     isLeader: boolean;
     assignedResponsibilities: string[];
   }>;
@@ -916,6 +934,7 @@ export interface AdminUnassignedStudentItem {
   department: string | null;
   semester: string | null;
   batch: string | null;
+  division?: string | null;
   sessionId?: string | null;
   sessionLabel: string | null;
   allocationStatus: 'no_team' | 'pending_invite' | 'accepted_draft' | 'removed_previously' | 'on_team';
@@ -940,6 +959,7 @@ export interface AdminTeamsMonitoringResponse {
   facets: {
     mentors: Array<{ id: string; fullName: string }>;
     departments: string[];
+    divisions?: string[];
     sessions: AcademicSessionOption[];
     batches: string[];
   };
@@ -986,11 +1006,11 @@ export interface ProposalContent {
   domain: string;
   abstract: string;
   problem: string;
-  objectives: string;
+  objectives?: string;
   solution: string;
   technology: string;
   scope: string;
-  outcomes: string;
+  outcomes?: string;
 }
 
 export interface ProjectAttachmentItem {
@@ -1870,6 +1890,42 @@ export interface MeetingScheduleHistoryItem {
   createdAt: string;
 }
 
+export interface MeetingReportProposedTask {
+  clientKey: string;
+  title: string;
+  description: string;
+  assigneeIds: string[];
+  assigneeNames?: string[];
+  points?: number | null;
+}
+
+export interface MeetingReportVersionItem {
+  id: string;
+  version: number;
+  actorName: string;
+  action: 'submitted' | 'minor_edit' | 'changes_requested' | 'approved';
+  feedback: string | null;
+  createdAt: string;
+}
+
+export interface MeetingReportItem {
+  id: string;
+  meetingId: string;
+  authorId: string;
+  authorName: string;
+  state: 'draft' | 'submitted' | 'changes_requested' | 'approved';
+  revision: number;
+  accomplishedTaskIds: string[];
+  proposedTasks: MeetingReportProposedTask[];
+  meetingNotes: string;
+  mentorFeedback: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  approvedTaskIds: string[];
+  versions: MeetingReportVersionItem[];
+  updatedAt: string;
+}
+
 export interface OfficialMeeting {
   id: string;
   sessionId: string;
@@ -1923,6 +1979,12 @@ export interface OfficialMeeting {
     attendanceStatus: AttendanceStatus | null;
   }>;
   pendingSummaryStudentNames: string[];
+  outcome: 'held' | 'not_held' | null;
+  authorizedReporterId: string | null;
+  authorizedReporterName: string | null;
+  nextMeetingId: string | null;
+  canEditReport: boolean;
+  report: MeetingReportItem | null;
   revision: number;
   participants: MeetingParticipant[];
   presentCount: number;
@@ -1993,6 +2055,7 @@ export interface MeetingsWorkspace {
   teams: Array<{
     id: string;
     name: string;
+    leaderId?: string | null;
     mentorId: string;
     mentorName: string;
     sessionId: string;
@@ -2002,6 +2065,14 @@ export interface MeetingsWorkspace {
     projectApproved: boolean;
     members: Array<{ id: string; name: string; enrollment: string | null; rollNumber: string | null }>;
     milestones: Array<{ id: string; title: string; projectId: string; progressPercent: number | null }>;
+    projectTasks?: Array<{
+      id: string;
+      title: string;
+      state: string;
+      points: number;
+      dueOn: string | null;
+      assigneeNames: string[];
+    }>;
   }>;
   meetings: OfficialMeeting[];
   requests: MeetingRequest[];
@@ -2501,6 +2572,123 @@ export interface AdminFinalSubmissionsMonitoringResponse {
     approvedAt: string | null;
     requiredCount: number;
   }>;
+}
+
+export type CommunicationCategory =
+  | 'general_announcement'
+  | 'important_announcement'
+  | 'task_instruction'
+  | 'document_request'
+  | 'institutional_message';
+
+export type CommunicationTargetScope =
+  | 'all_students'
+  | 'all_mentors'
+  | 'selected_students'
+  | 'academic_session'
+  | 'department'
+  | 'division'
+  | 'teams'
+  | 'assigned_students'
+  | 'assigned_teams';
+
+export type CommunicationEmailStatus =
+  | 'not_required'
+  | 'pending'
+  | 'sent'
+  | 'failed'
+  | 'unconfigured';
+
+export interface CommunicationUploadItem {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  studentId: string;
+  studentName?: string;
+}
+
+export interface CommunicationInboxItem {
+  broadcastId: string;
+  deliveryId: string;
+  category: CommunicationCategory;
+  title: string;
+  message: string;
+  isImportant: boolean;
+  externalLink: string | null;
+  submissionInstructions: string | null;
+  submissionDeadline: string | null;
+  requiresAcknowledgement: boolean;
+  requiresUpload: boolean;
+  senderId: string;
+  senderName: string;
+  senderRole: 'admin' | 'mentor';
+  readAt: string | null;
+  acknowledgedAt: string | null;
+  emailStatus: CommunicationEmailStatus;
+  createdAt: string;
+  uploads: CommunicationUploadItem[];
+}
+
+export interface CommunicationRecipientStatus {
+  deliveryId: string;
+  recipientId: string;
+  recipientName: string;
+  recipientRole: Role;
+  department: string | null;
+  division: string | null;
+  readAt: string | null;
+  acknowledgedAt: string | null;
+  emailStatus: CommunicationEmailStatus;
+  emailError: string | null;
+  emailAttempts: number;
+  uploads: CommunicationUploadItem[];
+}
+
+export interface CommunicationSentItem {
+  id: string;
+  category: CommunicationCategory;
+  title: string;
+  message: string;
+  isImportant: boolean;
+  externalLink: string | null;
+  submissionInstructions: string | null;
+  submissionDeadline: string | null;
+  requiresAcknowledgement: boolean;
+  requiresUpload: boolean;
+  targetScope: CommunicationTargetScope;
+  targetFilters: Record<string, unknown>;
+  senderId: string;
+  senderName: string;
+  senderRole: 'admin' | 'mentor';
+  createdAt: string;
+  totalRecipients: number;
+  readCount: number;
+  acknowledgedCount: number;
+  uploadedRecipientCount: number;
+  emailSentCount: number;
+  emailFailedCount: number;
+  emailUnconfiguredCount: number;
+  recipients: CommunicationRecipientStatus[];
+}
+
+export interface CommunicationAudienceOptions {
+  sessions: Array<{ id: string; code: string; label: string; department: string }>;
+  departments: string[];
+  divisions: string[];
+  teams: Array<{ id: string; name: string; groupNumber: string | null; department: string | null; division: string | null; sessionLabel: string }>;
+  students: Array<{ id: string; fullName: string; enrollmentNumber: string | null; department: string | null; division: string | null; sessionId: string | null }>;
+}
+
+export interface CommunicationWorkspaceResponse {
+  emailService: {
+    configured: boolean;
+    importantOnly: boolean;
+  };
+  inbox: CommunicationInboxItem[];
+  sent: CommunicationSentItem[];
+  audienceOptions: CommunicationAudienceOptions | null;
 }
 
 export type ApiEnvelope<T> =

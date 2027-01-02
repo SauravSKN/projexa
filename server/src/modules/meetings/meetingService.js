@@ -259,7 +259,7 @@ export function createMeetingService(pool, storage = null) {
     if (!meetingRows.length) return [];
     const ids = meetingRows.map((m) => m.id);
 
-    const [partRes, attRes, corrRes, histRes, schedHistRes, journalRes, jVerRes, notesRes, actionRes, attachRes, verifRes] =
+    const [partRes, attRes, corrRes, histRes, schedHistRes, journalRes, jVerRes, notesRes, actionRes, attachRes, verifRes, reportRes, reportVerRes] =
       await Promise.all([
         db.query(
           `select mp.meeting_id, mp.student_id as "studentId", p.full_name as name,
@@ -373,13 +373,48 @@ export function createMeetingService(pool, storage = null) {
            order by mv.submitted_at asc`,
           [ids],
         ),
+        db.query(
+          `select mr.id, mr.meeting_id as "meetingId", mr.author_id as "authorId",
+                  au.full_name as "authorName", mr.state, mr.revision,
+                  mr.accomplished_task_ids as "accomplishedTaskIds",
+                  mr.proposed_tasks as "proposedTasks",
+                  mr.meeting_notes as "meetingNotes",
+                  mr.mentor_feedback as "mentorFeedback",
+                  rv.full_name as "reviewedByName",
+                  mr.reviewed_at::text as "reviewedAt",
+                  mr.approved_task_ids as "approvedTaskIds",
+                  mr.updated_at::text as "updatedAt"
+           from projexa.meeting_reports mr
+           join projexa.profiles au on au.id = mr.author_id
+           left join projexa.profiles rv on rv.id = mr.reviewed_by
+           where mr.meeting_id = any($1::uuid[])`,
+          [ids],
+        ),
+        db.query(
+          `select mrv.id, mrv.report_id as "reportId", mr.meeting_id as "meetingId",
+                  mrv.version, a.full_name as "actorName", mrv.action, mrv.feedback,
+                  mrv.created_at::text as "createdAt"
+           from projexa.meeting_report_versions mrv
+           join projexa.meeting_reports mr on mr.id = mrv.report_id
+           join projexa.profiles a on a.id = mrv.actor_id
+           where mr.meeting_id = any($1::uuid[])
+           order by mrv.version desc`,
+          [ids],
+        ),
       ]);
 
-    // Collect assignee names for action items
+    // Collect assignee names for action items & report proposed tasks
     const assigneeIds = new Set();
     for (const ai of actionRes.rows) {
       for (const uid of Array.isArray(ai.assignee_ids) ? ai.assignee_ids : []) {
         assigneeIds.add(uid);
+      }
+    }
+    for (const mr of reportRes.rows) {
+      for (const pt of Array.isArray(mr.proposedTasks) ? mr.proposedTasks : []) {
+        for (const uid of Array.isArray(pt.assigneeIds) ? pt.assigneeIds : []) {
+          assigneeIds.add(uid);
+        }
       }
     }
     const nameMap = new Map();
@@ -525,6 +560,7 @@ export function createMeetingService(pool, storage = null) {
       const canSubmitSummary =
         actor.role === 'student' &&
         m.state === 'completed' &&
+        !m.outcome &&
         hasCompletionDesc &&
         myParticipant?.attendanceStatus === 'present' &&
         !mySummarySubmitted;
@@ -548,6 +584,53 @@ export function createMeetingService(pool, storage = null) {
       const pendingSummaryStudentNames = canViewAllSummaries
         ? presentParticipants.filter((p) => !verifStudentSet.has(p.studentId)).map((p) => p.name)
         : [];
+
+      const reportVersByM = groupBy(reportVerRes.rows, 'meetingId');
+      const reportByM = new Map();
+      for (const mr of reportRes.rows) {
+        const proposedTasks = (Array.isArray(mr.proposedTasks) ? mr.proposedTasks : []).map((pt) => {
+          const aIds = Array.isArray(pt.assigneeIds) ? pt.assigneeIds : [];
+          return {
+            clientKey: pt.clientKey,
+            title: pt.title,
+            description: pt.description ?? '',
+            assigneeIds: aIds,
+            assigneeNames: aIds.map((id) => nameMap.get(id) ?? 'Team member'),
+            points: pt.points ?? null,
+          };
+        });
+        reportByM.set(mr.meetingId, {
+          id: mr.id,
+          meetingId: mr.meetingId,
+          authorId: mr.authorId,
+          authorName: mr.authorName,
+          state: mr.state,
+          revision: mr.revision,
+          accomplishedTaskIds: Array.isArray(mr.accomplishedTaskIds) ? mr.accomplishedTaskIds : [],
+          proposedTasks,
+          meetingNotes: mr.meetingNotes ?? '',
+          mentorFeedback: mr.mentorFeedback ?? null,
+          reviewedByName: mr.reviewedByName ?? null,
+          reviewedAt: mr.reviewedAt ?? null,
+          approvedTaskIds: Array.isArray(mr.approvedTaskIds) ? mr.approvedTaskIds : [],
+          versions: reportVersByM.get(mr.meetingId) ?? [],
+          updatedAt: mr.updatedAt,
+        });
+      }
+
+      const report = reportByM.get(m.id) ?? null;
+      const isLeaderPresent = Boolean(
+        m.teamLeaderId &&
+          activeParticipants.some((p) => p.studentId === m.teamLeaderId && p.attendanceStatus !== 'absent'),
+      );
+      const canEditReport = Boolean(
+        actor.role === 'student' &&
+          m.state === 'completed' &&
+          m.outcome === 'held' &&
+          report?.state !== 'approved' &&
+          ((m.authorized_reporter_id && actor.id === m.authorized_reporter_id) ||
+            (m.teamLeaderId && actor.id === m.teamLeaderId && isLeaderPresent)),
+      );
 
       return {
         id: m.id,
@@ -594,6 +677,12 @@ export function createMeetingService(pool, storage = null) {
         canSubmitSummary,
         studentSummaries,
         pendingSummaryStudentNames,
+        outcome: m.outcome ?? null,
+        authorizedReporterId: m.authorized_reporter_id ?? null,
+        authorizedReporterName: m.authorizedReporterName ?? null,
+        nextMeetingId: m.next_meeting_id ?? null,
+        canEditReport,
+        report,
         revision: m.revision,
         participants,
         presentCount,
@@ -624,7 +713,7 @@ export function createMeetingService(pool, storage = null) {
       let teamsParams;
       if (actor.role === 'mentor') {
         teamsQuery = `
-          select t.id, t.name, t.mentor_id as "mentorId", mn.full_name as "mentorName",
+          select t.id, t.name, t.leader_id as "leaderId", t.mentor_id as "mentorId", mn.full_name as "mentorName",
                  t.session_id as "sessionId", s.label as "sessionLabel",
                  p.id as "projectId", coalesce(pv.proposal->>'title', p.title) as "projectTitle",
                  (p.approved_version_id is not null) as "projectApproved"
@@ -638,7 +727,7 @@ export function createMeetingService(pool, storage = null) {
         teamsParams = [actor.id];
       } else if (actor.role === 'student') {
         teamsQuery = `
-          select distinct t.id, t.name, t.mentor_id as "mentorId", mn.full_name as "mentorName",
+          select distinct t.id, t.name, t.leader_id as "leaderId", t.mentor_id as "mentorId", mn.full_name as "mentorName",
                  t.session_id as "sessionId", s.label as "sessionLabel",
                  p.id as "projectId", coalesce(pv.proposal->>'title', p.title) as "projectTitle",
                  (p.approved_version_id is not null) as "projectApproved"
@@ -658,7 +747,7 @@ export function createMeetingService(pool, storage = null) {
       const teamRows = (await pool.query(teamsQuery, teamsParams)).rows;
       const teamIds = teamRows.map((t) => t.id);
 
-      const [membersRes, msRes, meetingsRes, reqRes, reqRevRes] = teamIds.length
+      const [membersRes, msRes, meetingsRes, reqRes, reqRevRes, projTasksRes] = teamIds.length
         ? await Promise.all([
             pool.query(
               `select tm.team_id, u.id, u.full_name as name, sa.enrollment, sa.roll_number as "rollNumber"
@@ -684,10 +773,11 @@ export function createMeetingService(pool, storage = null) {
                       m.cancelled_at::text as "cancelledAt",
                       m.completed_at::text as "completedAt",
                       m.attendance_finalized_at::text as "attendanceFinalizedAt",
-                      t.name as "teamName", t.mentor_id as "mentorId", mn.full_name as "mentorName",
+                      t.name as "teamName", t.leader_id as "teamLeaderId", t.mentor_id as "mentorId", mn.full_name as "mentorName",
                       org.full_name as "organizerName",
                       cb.full_name as "cancelledByName",
                       cmp.full_name as "completedByName",
+                      auth_rep.full_name as "authorizedReporterName",
                       coalesce(pv.proposal->>'title', p.title) as "projectTitle",
                       ms.title as "milestoneTitle",
                       (select case when sum(ot.points) > 0 then round((sum(case when ot.state = 'completed' then ot.points else 0 end)::numeric / sum(ot.points)) * 100)::int else null end
@@ -698,6 +788,7 @@ export function createMeetingService(pool, storage = null) {
                join projexa.profiles org on org.id = m.organizer_id
                left join projexa.profiles cb on cb.id = m.cancelled_by
                left join projexa.profiles cmp on cmp.id = m.completed_by
+               left join projexa.profiles auth_rep on auth_rep.id = m.authorized_reporter_id
                left join projexa.projects p on p.id = m.project_id
                left join projexa.project_versions pv on pv.id = p.approved_version_id
                left join projexa.milestones ms on ms.id = m.milestone_id
@@ -747,8 +838,17 @@ export function createMeetingService(pool, storage = null) {
                order by rv.revision desc`,
               [teamIds],
             ),
+            pool.query(
+              `select ot.id, ot.project_id as "projectId", ot.title, ot.state, ot.points,
+                      ot.due_on::text as "dueOn", ot.task_owners as "taskOwners"
+               from projexa.official_tasks ot
+               join projexa.projects p on p.id = ot.project_id
+               where p.team_id = any($1::uuid[]) and ot.state <> 'cancelled'
+               order by ot.due_on asc nulls last, ot.created_at asc`,
+              [teamIds],
+            ),
           ])
-        : [{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }];
+        : [{ rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }, { rows: [] }];
 
       const membersByTeam = new Map();
       for (const m of membersRes.rows) {
@@ -772,10 +872,25 @@ export function createMeetingService(pool, storage = null) {
         });
       }
 
+      const tasksByProj = new Map();
+      for (const pt of projTasksRes.rows) {
+        if (!tasksByProj.has(pt.projectId)) tasksByProj.set(pt.projectId, []);
+        const owners = Array.isArray(pt.taskOwners) ? pt.taskOwners : [];
+        tasksByProj.get(pt.projectId).push({
+          id: pt.id,
+          title: pt.title,
+          state: pt.state,
+          points: Number(pt.points),
+          dueOn: pt.dueOn ?? null,
+          assigneeNames: owners.map((o) => o.name).filter(Boolean),
+        });
+      }
+
       const teams = teamRows.map((t) => ({
         ...t,
         members: membersByTeam.get(t.id) ?? [],
         milestones: t.projectId ? (msByProj.get(t.projectId) ?? []) : [],
+        projectTasks: t.projectId ? (tasksByProj.get(t.projectId) ?? []) : [],
       }));
 
       const meetings = await hydrateMeetings(pool, actor, meetingsRes.rows);
@@ -1027,6 +1142,28 @@ export function createMeetingService(pool, storage = null) {
             meetingId,
             dedupKey: `mtg-new:${meetingId}`,
           });
+
+          if (input.previousMeetingId) {
+            const prevId = uuidParam(input.previousMeetingId, 'Previous meeting ID');
+            await db.query(
+              `update projexa.meetings set next_meeting_id = $2, updated_at = now() where id = $1 and team_id = $3`,
+              [prevId, meetingId, ctx.id],
+            );
+            const targetProjectId =
+              projectId ??
+              (await db.query(`select id from projexa.projects where team_id = $1`, [ctx.id])).rows[0]?.id ??
+              null;
+            if (targetProjectId) {
+              await db.query(
+                `update projexa.official_tasks
+                 set due_on = $2::date, updated_at = now()
+                 where project_id = $1
+                   and state in ('todo', 'in_progress', 'in_review')
+                   and (due_on is null or source_meeting_id = $3)`,
+                [targetProjectId, body.meetingDate, prevId],
+              );
+            }
+          }
 
           return { id: meetingId };
         }
@@ -1661,6 +1798,9 @@ export function createMeetingService(pool, storage = null) {
           if (actor.role !== 'student') {
             throw forbidden('Only present students can submit an individual meeting summary.');
           }
+          if (mtg.outcome === 'held') {
+            throw conflict('Individual student summaries are not required for Held meetings; use the shared team meeting report.');
+          }
           if (mtg.state !== 'completed' || !mtg.completion_description?.trim()) {
             throw conflict('Meeting summary verification is only open after the mentor completes the meeting.');
           }
@@ -1738,6 +1878,690 @@ export function createMeetingService(pool, storage = null) {
             verificationStatus: verified ? 'verified' : 'awaiting_verification',
             verificationProgress: { submitted: submittedPresent, total: presentTotal },
           };
+        }
+
+        if (action === 'markOutcome') {
+          requireMentor('Only the assigned mentor can record the meeting outcome.');
+          if (mtg.state === 'cancelled') throw conflict('A cancelled meeting cannot be updated.');
+          if (mtg.state === 'completed') throw conflict('This meeting outcome has already been recorded.');
+
+          const outcome = input.outcome;
+          if (!['held', 'not_held'].includes(outcome)) {
+            throw invalid('Outcome must be held or not_held.');
+          }
+
+          if (outcome === 'not_held') {
+            const reason = cleanText(input.reason, 1000);
+            if (reason.length < 3) throw invalid('Provide a reason (minimum 3 characters) when marking a meeting Not Held.');
+
+            if (input.reschedule && typeof input.reschedule === 'object') {
+              const body = meetingScheduleBody({
+                ...input.reschedule,
+                title: input.reschedule.title || mtg.title,
+                agenda: input.reschedule.agenda ?? mtg.agenda,
+                participantIds: input.reschedule.participantIds ?? [],
+              });
+              const activeMembers = await getActiveMemberIds(db, ctx.id);
+              const partRes = await db.query(
+                `select student_id from projexa.meeting_participants where meeting_id = $1 and removed_at is null`,
+                [mtg.id],
+              );
+              const curIds = partRes.rows.map((r) => r.student_id).filter((id) => activeMembers.includes(id));
+              await checkScheduleConflicts(db, {
+                mentorId: ctx.mentor_id,
+                studentIds: curIds,
+                startsAt: body.startsAt,
+                endsAt: body.endsAt,
+                excludeMeetingId: mtg.id,
+              });
+              await db.query(
+                `update projexa.meetings
+                 set title = $2, mode = $3, venue = $4, starts_at = $5::timestamptz, ends_at = $6::timestamptz,
+                     outcome = 'not_held', revision = revision + 1, updated_at = now()
+                 where id = $1`,
+                [mtg.id, body.title, body.mode, body.venue, body.startsAt.toISOString(), body.endsAt.toISOString()],
+              );
+              await db.query(
+                `insert into projexa.meeting_schedule_history(meeting_id, actor_id, change_type, before_value, after_value, reason)
+                 values($1, $2, 'not_held_rescheduled', $3::jsonb, $4::jsonb, $5)`,
+                [
+                  mtg.id,
+                  actor.id,
+                  JSON.stringify({ startsAt: mtg.starts_at, endsAt: mtg.ends_at }),
+                  JSON.stringify({ startsAt: body.startsAt.toISOString(), endsAt: body.endsAt.toISOString() }),
+                  reason,
+                ],
+              );
+              await notifyMeetingUsers(db, curIds, {
+                eventType: 'MEETING_RESCHEDULED',
+                title: 'Meeting not held — rescheduled',
+                message: `${actor.fullName} marked "${mtg.title}" not held and rescheduled it to ${body.meetingDate} at ${body.startTime} IST. Reason: ${reason}`,
+                meetingId: mtg.id,
+                priority: 'important',
+                dedupKey: `mtg-not-held-resched:${mtg.id}:${mtg.revision + 1}`,
+              });
+              return { id: mtg.id, state: 'scheduled', outcome: 'not_held' };
+            }
+
+            await db.query(
+              `update projexa.meetings
+               set state = 'cancelled', outcome = 'not_held', cancellation_reason = $2,
+                   cancelled_by = $3, cancelled_at = now(), revision = revision + 1, updated_at = now()
+               where id = $1`,
+              [mtg.id, reason, actor.id],
+            );
+            const pRes = await db.query(
+              `select student_id from projexa.meeting_participants where meeting_id = $1 and removed_at is null`,
+              [mtg.id],
+            );
+            await notifyMeetingUsers(
+              db,
+              pRes.rows.map((r) => r.student_id),
+              {
+                eventType: 'MEETING_NOT_HELD',
+                title: 'Meeting marked Not Held',
+                message: `${actor.fullName} marked "${mtg.title}" as Not Held. Reason: ${reason}`,
+                meetingId: mtg.id,
+                priority: 'important',
+                dedupKey: `mtg-not-held:${mtg.id}`,
+              },
+            );
+            return { id: mtg.id, state: 'cancelled', outcome: 'not_held' };
+          }
+
+          // outcome === 'held'
+          const entries = attendanceEntriesInput(input.entries);
+          const rosterRes = await db.query(
+            `select student_id from projexa.meeting_participants where meeting_id = $1 and removed_at is null`,
+            [mtg.id],
+          );
+          const expectedIds = rosterRes.rows.map((r) => r.student_id);
+          const expectedSet = new Set(expectedIds);
+          if (entries.some((e) => !expectedSet.has(e.studentId)) || entries.length !== expectedIds.length) {
+            throw invalid('Mark Present or Absent for every meeting participant.');
+          }
+          const presentIds = entries.filter((e) => e.status === 'present').map((e) => e.studentId);
+          const absentIds = entries.filter((e) => e.status === 'absent').map((e) => e.studentId);
+
+          let authorizedReporterId = input.authorizedReporterId ? uuidParam(input.authorizedReporterId, 'Authorized reporter') : null;
+          if (authorizedReporterId && !presentIds.includes(authorizedReporterId)) {
+            throw invalid('Authorized meeting reporter must be marked Present.');
+          }
+          const leaderPresent = ctx.leader_id ? presentIds.includes(ctx.leader_id) : false;
+          if (!authorizedReporterId && leaderPresent) {
+            authorizedReporterId = ctx.leader_id;
+          }
+
+          const curAttRes = await db.query(
+            `select student_id, status from projexa.meeting_attendance where meeting_id = $1`,
+            [mtg.id],
+          );
+          const prevMap = new Map(curAttRes.rows.map((r) => [r.student_id, r.status]));
+          for (const e of entries) {
+            const prevStatus = prevMap.get(e.studentId) ?? null;
+            await db.query(
+              `insert into projexa.meeting_attendance(meeting_id, student_id, status, remarks, recorded_by)
+               values($1, $2, $3, $4, $5)
+               on conflict (meeting_id, student_id) do update
+               set status = excluded.status, remarks = excluded.remarks, recorded_by = excluded.recorded_by,
+                   recorded_at = now(), revision = projexa.meeting_attendance.revision + 1`,
+              [mtg.id, e.studentId, e.status, e.remarks, actor.id],
+            );
+            if (prevStatus !== e.status) {
+              await db.query(
+                `insert into projexa.attendance_history(meeting_id, student_id, previous_status, new_status, actor_id, reason, remarks)
+                 values($1, $2, $3, $4, $5, $6, $7)`,
+                [mtg.id, e.studentId, prevStatus, e.status, actor.id, 'Meeting held attendance', e.remarks],
+              );
+            }
+          }
+
+          const shortNote = cleanText(input.description, 3000) || null;
+          await db.query(
+            `update projexa.meetings
+             set state = 'completed',
+                 outcome = 'held',
+                 completed_by = coalesce(completed_by, $2),
+                 completed_at = coalesce(completed_at, now()),
+                 attendance_finalized_by = $2,
+                 attendance_finalized_at = now(),
+                 authorized_reporter_id = $3,
+                 completion_description = coalesce(completion_description, $4),
+                 revision = revision + 1,
+                 updated_at = now()
+             where id = $1`,
+            [mtg.id, actor.id, authorizedReporterId, shortNote],
+          );
+
+          await recordMeetingEvent(db, actor, ctx, {
+            meetingId: mtg.id,
+            kind: 'MEETING_HELD',
+            summary: `Meeting held · ${mtg.title} (${presentIds.length}/${entries.length} present)`,
+          });
+          await recordAuditEvent(db, {
+            actorId: actor.id,
+            actorRole: actor.role,
+            teamId: ctx.id,
+            action: 'MEETING_HELD',
+            reason: `Marked meeting "${mtg.title}" as Held.`,
+            metadata: { meetingId: mtg.id, presentCount: presentIds.length, absentCount: absentIds.length, authorizedReporterId },
+          });
+          if (presentIds.length > 0) {
+            await notifyMeetingUsers(db, presentIds, {
+              eventType: 'MEETING_REPORT_REQUIRED',
+              title: 'Prepare shared meeting report',
+              message: `${actor.fullName} marked "${mtg.title}" as Held. Prepare the shared team meeting report.`,
+              meetingId: mtg.id,
+              priority: 'important',
+              dedupKey: `mtg-rep-req:${mtg.id}:${mtg.revision + 1}`,
+            });
+          }
+          teamIdForSnapshot = ctx.id;
+          return { id: mtg.id, state: 'completed', outcome: 'held', authorizedReporterId };
+        }
+
+        if (action === 'authorizeReporter') {
+          requireMentor('Only the assigned mentor can authorize a meeting reporter.');
+          if (mtg.state !== 'completed' || mtg.outcome !== 'held') {
+            throw conflict('Reporter authorization is only available for Held meetings.');
+          }
+          const studentId = uuidParam(input.studentId, 'Student ID');
+          const pRes = await db.query(
+            `select mp.student_id, ma.status
+             from projexa.meeting_participants mp
+             join projexa.meeting_attendance ma on ma.meeting_id = mp.meeting_id and ma.student_id = mp.student_id
+             where mp.meeting_id = $1 and mp.student_id = $2 and mp.removed_at is null`,
+            [mtg.id, studentId],
+          );
+          if (!pRes.rows[0] || pRes.rows[0].status !== 'present') {
+            throw invalid('Only a present participant can be authorized to prepare the meeting report.');
+          }
+          await db.query(
+            `update projexa.meetings set authorized_reporter_id = $2, updated_at = now() where id = $1`,
+            [mtg.id, studentId],
+          );
+          await notifyMeetingUsers(db, [studentId], {
+            eventType: 'MEETING_REPORT_AUTHORIZED',
+            title: 'Authorized to prepare meeting report',
+            message: `${actor.fullName} authorized you to prepare the shared report for "${mtg.title}".`,
+            meetingId: mtg.id,
+            priority: 'important',
+            dedupKey: `mtg-rep-auth:${mtg.id}:${studentId}`,
+          });
+          return { id: mtg.id, authorizedReporterId: studentId };
+        }
+
+        if (action === 'saveMeetingReport' || action === 'submitMeetingReport') {
+          requireStudent('Only the authorized team leader or substitute member can prepare the meeting report.');
+          if (mtg.state !== 'completed' || mtg.outcome !== 'held') {
+            throw conflict('Shared meeting reports are only available for Held meetings.');
+          }
+          const attCheck = await db.query(
+            `select ma.status
+             from projexa.meeting_participants mp
+             left join projexa.meeting_attendance ma on ma.meeting_id = mp.meeting_id and ma.student_id = mp.student_id
+             where mp.meeting_id = $1 and mp.student_id = $2 and mp.removed_at is null`,
+            [mtg.id, actor.id],
+          );
+          const myAtt = attCheck.rows[0]?.status;
+          const isAuthSubstitute = mtg.authorized_reporter_id === actor.id;
+          const isPresentLeader = ctx.leader_id === actor.id && Boolean(attCheck.rows[0]) && myAtt !== 'absent';
+          if (!isAuthSubstitute && !isPresentLeader) {
+            throw forbidden('Only the present Team Leader or mentor-authorized member can edit this meeting report.');
+          }
+
+          const isSubmit = action === 'submitMeetingReport';
+          const meetingNotes = cleanText(input.meetingNotes, 4000);
+          if (isSubmit && meetingNotes.length < 5) {
+            throw invalid('Enter meeting notes (minimum 5 characters) before submitting.');
+          }
+
+          const activeMembers = await getActiveMemberIds(db, ctx.id);
+          const activeSet = new Set(activeMembers);
+
+          const rawAccomplished = Array.isArray(input.accomplishedTaskIds) ? input.accomplishedTaskIds : [];
+          const accomplishedTaskIds = [...new Set(rawAccomplished.map((id) => uuidParam(id, 'Accomplished task ID')))];
+          if (accomplishedTaskIds.length > 0 && mtg.project_id) {
+            const tCheck = await db.query(
+              `select id from projexa.official_tasks where project_id = $1 and id = any($2::uuid[])`,
+              [mtg.project_id, accomplishedTaskIds],
+            );
+            if (tCheck.rows.length !== accomplishedTaskIds.length) {
+              throw invalid('Accomplished tasks must belong to this team project.');
+            }
+          }
+
+          const rawProposed = Array.isArray(input.proposedTasks) ? input.proposedTasks : [];
+          if (rawProposed.length > 20) throw invalid('Propose at most 20 tasks per meeting report.');
+          const proposedTasks = rawProposed.map((pt, idx) => {
+            const title = cleanText(pt?.title, 160);
+            if (title.length < 3) throw invalid(`Task #${idx + 1} title requires at least 3 characters.`);
+            const description = cleanText(pt?.description, 2000);
+            const rawAssignees = Array.isArray(pt?.assigneeIds) ? pt.assigneeIds : [];
+            const assigneeIds = [...new Set(rawAssignees.map((id) => uuidParam(id, 'Assignee ID')))];
+            if (assigneeIds.length === 0) throw invalid(`Assign at least one active team member to "${title}".`);
+            if (assigneeIds.some((id) => !activeSet.has(id))) {
+              throw forbidden('Tasks can only be assigned to active members of this team.');
+            }
+            const clientKey = cleanText(pt?.clientKey, 64) || `t-${idx + 1}`;
+            return { clientKey, title, description, assigneeIds, points: null };
+          });
+
+          const existingRes = await db.query(
+            `select * from projexa.meeting_reports where meeting_id = $1 for update`,
+            [mtg.id],
+          );
+          const existing = existingRes.rows[0];
+          if (existing?.state === 'approved') {
+            throw conflict('This meeting report has already been approved.');
+          }
+          if (existing && input.revision !== undefined && existing.revision !== Number(input.revision)) {
+            throw conflict('Meeting report changed since you loaded it. Reload and retry.');
+          }
+
+          const nextState = isSubmit
+            ? 'submitted'
+            : existing?.state === 'changes_requested'
+              ? 'changes_requested'
+              : 'draft';
+
+          let reportRow;
+          if (!existing) {
+            reportRow = (
+              await db.query(
+                `insert into projexa.meeting_reports(
+                   meeting_id, team_id, author_id, state, revision,
+                   accomplished_task_ids, proposed_tasks, meeting_notes
+                 ) values($1, $2, $3, $4, 1, $5::uuid[], $6::jsonb, $7)
+                 returning *`,
+                [mtg.id, ctx.id, actor.id, nextState, accomplishedTaskIds, JSON.stringify(proposedTasks), meetingNotes],
+              )
+            ).rows[0];
+          } else {
+            reportRow = (
+              await db.query(
+                `update projexa.meeting_reports
+                 set author_id = $2,
+                     state = $3,
+                     revision = revision + 1,
+                     accomplished_task_ids = $4::uuid[],
+                     proposed_tasks = $5::jsonb,
+                     meeting_notes = $6,
+                     updated_at = now()
+                 where id = $1
+                 returning *`,
+                [existing.id, actor.id, nextState, accomplishedTaskIds, JSON.stringify(proposedTasks), meetingNotes],
+              )
+            ).rows[0];
+          }
+
+          if (isSubmit) {
+            const vRes = await db.query(
+              `select coalesce(max(version), 0)::int + 1 as next_v from projexa.meeting_report_versions where report_id = $1`,
+              [reportRow.id],
+            );
+            await db.query(
+              `insert into projexa.meeting_report_versions(report_id, version, actor_id, action, payload)
+               values($1, $2, $3, 'submitted', $4::jsonb)`,
+              [
+                reportRow.id,
+                vRes.rows[0].next_v,
+                actor.id,
+                JSON.stringify({ accomplishedTaskIds, proposedTasks, meetingNotes }),
+              ],
+            );
+            await recordMeetingEvent(db, actor, ctx, {
+              meetingId: mtg.id,
+              kind: 'MEETING_REPORT_SUBMITTED',
+              summary: `${actor.fullName} submitted shared meeting report for "${mtg.title}"`,
+            });
+            await notifyMeetingUsers(db, [ctx.mentor_id], {
+              eventType: 'MEETING_REPORT_SUBMITTED',
+              title: 'Meeting report submitted for review',
+              message: `${actor.fullName} submitted the shared report for "${mtg.title}" (${proposedTasks.length} proposed task(s)).`,
+              meetingId: mtg.id,
+              priority: 'important',
+              dedupKey: `mtg-rep-sub:${mtg.id}:${reportRow.revision}`,
+            });
+          }
+
+          return { id: reportRow.id, state: reportRow.state, revision: reportRow.revision };
+        }
+
+        if (action === 'reviewMeetingReport') {
+          requireMentor('Only the assigned mentor can review the shared meeting report.');
+          const decision = input.decision;
+          if (!['changes_requested', 'minor_edit', 'approved'].includes(decision)) {
+            throw invalid('Decision must be changes_requested, minor_edit, or approved.');
+          }
+          const repRes = await db.query(
+            `select * from projexa.meeting_reports where meeting_id = $1 for update`,
+            [mtg.id],
+          );
+          const rep = repRes.rows[0];
+          if (!rep) throw notFound('Meeting report has not been created yet.');
+          if (rep.state === 'approved') throw conflict('This meeting report has already been approved.');
+          if (input.revision !== undefined && rep.revision !== Number(input.revision)) {
+            throw conflict('Meeting report changed since you loaded it. Reload and retry.');
+          }
+
+          const activeMembers = await getActiveMemberIds(db, ctx.id);
+          const activeSet = new Set(activeMembers);
+          const memInfoRes = await db.query(
+            `select id, full_name as name from projexa.profiles where id = any($1::uuid[])`,
+            [activeMembers],
+          );
+          const nameById = new Map(memInfoRes.rows.map((r) => [r.id, r.name]));
+
+          const feedback = cleanText(input.feedback, 2000);
+          if (decision === 'changes_requested') {
+            if (feedback.length < 3) throw invalid('Provide feedback (minimum 3 characters) when requesting changes.');
+            const upd = (
+              await db.query(
+                `update projexa.meeting_reports
+                 set state = 'changes_requested', mentor_feedback = $2, reviewed_by = $3, reviewed_at = now(),
+                     revision = revision + 1, updated_at = now()
+                 where id = $1
+                 returning *`,
+                [rep.id, feedback, actor.id],
+              )
+            ).rows[0];
+            const vRes = await db.query(
+              `select coalesce(max(version), 0)::int + 1 as next_v from projexa.meeting_report_versions where report_id = $1`,
+              [rep.id],
+            );
+            await db.query(
+              `insert into projexa.meeting_report_versions(report_id, version, actor_id, action, payload, feedback)
+               values($1, $2, $3, 'changes_requested', $4::jsonb, $5)`,
+              [
+                rep.id,
+                vRes.rows[0].next_v,
+                actor.id,
+                JSON.stringify({ accomplishedTaskIds: rep.accomplished_task_ids, proposedTasks: rep.proposed_tasks, meetingNotes: rep.meeting_notes }),
+                feedback,
+              ],
+            );
+            await notifyMeetingUsers(db, [rep.author_id], {
+              eventType: 'MEETING_REPORT_CHANGES_REQUESTED',
+              title: 'Meeting report changes requested',
+              message: `${actor.fullName} requested changes on the report for "${mtg.title}": ${feedback}`,
+              meetingId: mtg.id,
+              priority: 'important',
+              dedupKey: `mtg-rep-chg:${mtg.id}:${upd.revision}`,
+            });
+            return { id: rep.id, state: upd.state, revision: upd.revision };
+          }
+
+          const nextNotes = input.meetingNotes !== undefined ? cleanText(input.meetingNotes, 4000) : rep.meeting_notes;
+          const nextAccomplished =
+            input.accomplishedTaskIds !== undefined
+              ? [...new Set((Array.isArray(input.accomplishedTaskIds) ? input.accomplishedTaskIds : []).map((id) => uuidParam(id, 'Task ID')))]
+              : rep.accomplished_task_ids;
+
+          const sourceTasks = input.proposedTasks !== undefined ? input.proposedTasks : rep.proposed_tasks;
+          const normalizedTasks = (Array.isArray(sourceTasks) ? sourceTasks : []).map((pt, idx) => {
+            const title = cleanText(pt?.title, 160);
+            if (title.length < 3) throw invalid(`Task #${idx + 1} title requires at least 3 characters.`);
+            const description = cleanText(pt?.description, 2000);
+            const rawAssignees = Array.isArray(pt?.assigneeIds) ? pt.assigneeIds : [];
+            const assigneeIds = [...new Set(rawAssignees.map((id) => uuidParam(id, 'Assignee ID')))];
+            if (assigneeIds.length === 0) throw invalid(`Assign at least one active team member to "${title}".`);
+            if (assigneeIds.some((id) => !activeSet.has(id))) {
+              throw forbidden('Tasks can only be assigned to active members of this team.');
+            }
+            const ptsRaw = pt?.points;
+            const points = ptsRaw === null || ptsRaw === undefined || ptsRaw === '' ? null : Number(ptsRaw);
+            if (decision === 'approved') {
+              if (!Number.isSafeInteger(points) || points < 1 || points > 10000) {
+                throw invalid(`Assign whole-number points (1–10000) to "${title}" before approving.`);
+              }
+            } else if (points !== null && (!Number.isSafeInteger(points) || points < 1 || points > 10000)) {
+              throw invalid(`Points for "${title}" must be a whole number between 1 and 10000.`);
+            }
+            const clientKey = cleanText(pt?.clientKey, 64) || `t-${idx + 1}`;
+            return { clientKey, title, description, assigneeIds, points };
+          });
+
+          if (decision === 'minor_edit') {
+            const upd = (
+              await db.query(
+                `update projexa.meeting_reports
+                 set meeting_notes = $2, accomplished_task_ids = $3::uuid[], proposed_tasks = $4::jsonb,
+                     revision = revision + 1, updated_at = now()
+                 where id = $1
+                 returning *`,
+                [rep.id, nextNotes, nextAccomplished, JSON.stringify(normalizedTasks)],
+              )
+            ).rows[0];
+            const vRes = await db.query(
+              `select coalesce(max(version), 0)::int + 1 as next_v from projexa.meeting_report_versions where report_id = $1`,
+              [rep.id],
+            );
+            await db.query(
+              `insert into projexa.meeting_report_versions(report_id, version, actor_id, action, payload, feedback)
+               values($1, $2, $3, 'minor_edit', $4::jsonb, $5)`,
+              [
+                rep.id,
+                vRes.rows[0].next_v,
+                actor.id,
+                JSON.stringify({ accomplishedTaskIds: nextAccomplished, proposedTasks: normalizedTasks, meetingNotes: nextNotes }),
+                feedback || null,
+              ],
+            );
+            return { id: rep.id, state: upd.state, revision: upd.revision };
+          }
+
+          // decision === 'approved'
+          const projRes = await db.query(
+            `select id, state, approved_version_id from projexa.projects where team_id = $1`,
+            [ctx.id],
+          );
+          const proj = projRes.rows[0];
+          if (normalizedTasks.length > 0 && (!proj || proj.state !== 'approved' || !proj.approved_version_id)) {
+            throw conflict('Team must have an approved project before meeting report tasks can become official tasks.');
+          }
+
+          let nextMeetingId = mtg.next_meeting_id ?? null;
+          let nextDueDate = null;
+          if (input.nextMeeting && typeof input.nextMeeting === 'object') {
+            const nmBody = meetingScheduleBody({
+              ...input.nextMeeting,
+              title: input.nextMeeting.title || `Follow-up: ${mtg.title}`,
+              agenda: input.nextMeeting.agenda || `Review tasks assigned in ${mtg.title}`,
+              participantIds: activeMembers,
+            });
+            await checkScheduleConflicts(db, {
+              mentorId: ctx.mentor_id,
+              studentIds: activeMembers,
+              startsAt: nmBody.startsAt,
+              endsAt: nmBody.endsAt,
+            });
+            const nmIns = await db.query(
+              `insert into projexa.meetings(
+                 session_id, team_id, project_id, milestone_id, origin, organizer_id,
+                 title, agenda, instructions, mode, venue, starts_at, ends_at, state
+               )
+               values($1, $2, $3, null, 'mentor_created', $4, $5, $6, $7, $8, $9, $10::timestamptz, $11::timestamptz, 'scheduled')
+               returning id`,
+              [
+                ctx.session_id,
+                ctx.id,
+                proj?.id ?? mtg.project_id ?? null,
+                actor.id,
+                nmBody.title,
+                nmBody.agenda,
+                nmBody.instructions,
+                nmBody.mode,
+                nmBody.venue,
+                nmBody.startsAt.toISOString(),
+                nmBody.endsAt.toISOString(),
+              ],
+            );
+            nextMeetingId = nmIns.rows[0].id;
+            nextDueDate = nmBody.meetingDate;
+            for (const sid of activeMembers) {
+              await db.query(
+                `insert into projexa.meeting_participants(meeting_id, student_id, added_by) values($1, $2, $3)`,
+                [nextMeetingId, sid, actor.id],
+              );
+            }
+            await db.query(
+              `update projexa.meetings set next_meeting_id = $2, updated_at = now() where id = $1`,
+              [mtg.id, nextMeetingId],
+            );
+            await notifyMeetingUsers(db, activeMembers, {
+              eventType: 'MEETING_SCHEDULED',
+              title: 'Next meeting scheduled',
+              message: `${actor.fullName} scheduled "${nmBody.title}" on ${nmBody.meetingDate} at ${nmBody.startTime} IST.`,
+              meetingId: nextMeetingId,
+              dedupKey: `mtg-new:${nextMeetingId}`,
+            });
+          } else if (nextMeetingId) {
+            const nmRow = (
+              await db.query(`select (starts_at at time zone 'Asia/Kolkata')::date::text as d from projexa.meetings where id = $1`, [nextMeetingId])
+            ).rows[0];
+            nextDueDate = nmRow?.d ?? null;
+          }
+
+          const createdTaskIds = [];
+          for (const pt of normalizedTasks) {
+            const existingTaskRes = await db.query(
+              `select id from projexa.official_tasks where source_meeting_id = $1 and source_report_task_key = $2`,
+              [mtg.id, pt.clientKey],
+            );
+            if (existingTaskRes.rows[0]) {
+              createdTaskIds.push(existingTaskRes.rows[0].id);
+              continue;
+            }
+            const n = pt.assigneeIds.length;
+            const baseShare = Math.floor(100 / n);
+            const remShare = 100 - baseShare * n;
+            const owners = pt.assigneeIds.map((id, i) => ({
+              id,
+              name: nameById.get(id) ?? 'Team member',
+              share: i === 0 ? baseShare + remShare : baseShare,
+            }));
+            const taskBodyPayload = {
+              title: pt.title,
+              description: pt.description || pt.title,
+              due: nextDueDate,
+              points: pt.points,
+              evidence: 'Upload development evidence for mentor verification.',
+              owners,
+              dependencies: [],
+            };
+            const qRes = await db.query(
+              `insert into projexa.task_proposals(project_id, draft, state, revision, author)
+               values($1, $2::jsonb, 'certified', 1, $3)
+               returning id`,
+              [proj.id, JSON.stringify(taskBodyPayload), actor.id],
+            );
+            const taskId = qRes.rows[0].id;
+            const vRes = await db.query(
+              `insert into projexa.task_versions(proposal_id, revision, body, actor)
+               values($1, 1, $2::jsonb, $3)
+               returning id`,
+              [taskId, JSON.stringify(taskBodyPayload), actor.id],
+            );
+            const versionId = vRes.rows[0].id;
+            await db.query(
+              `insert into projexa.task_decisions(version_id, actor, decision, reason, certified)
+               values($1, $2, 'certified', $3, $4::jsonb)`,
+              [versionId, actor.id, `Approved from meeting "${mtg.title}"`, JSON.stringify(taskBodyPayload)],
+            );
+            await db.query(
+              `insert into projexa.official_tasks(
+                 id, project_id, certification, position, title, due_on, points,
+                 requires_evidence, task_owners, evidence_owners, origin, originator_id,
+                 source_meeting_id, source_report_task_key
+               )
+               select
+                 $1, $2, $3, coalesce(max(position), 0) + 1, $4, $5::date, $6,
+                 true, $7::jsonb, $7::jsonb, 'mentor_assigned', $8, $9, $10
+               from projexa.official_tasks
+               where project_id = $2 and state = 'todo'`,
+              [taskId, proj.id, versionId, pt.title, nextDueDate, pt.points, JSON.stringify(owners), actor.id, mtg.id, pt.clientKey],
+            );
+            createdTaskIds.push(taskId);
+
+            await notifyMeetingUsers(db, pt.assigneeIds, {
+              eventType: 'OFFICIAL_TASK_ASSIGNED',
+              title: 'Task assigned from meeting report',
+              message: `${actor.fullName} approved "${pt.title}" (${pt.points} pts${nextDueDate ? `, due ${nextDueDate}` : ''}).`,
+              meetingId: mtg.id,
+              priority: 'important',
+              dedupKey: `mtg-task:${mtg.id}:${pt.clientKey}`,
+            });
+          }
+
+          // Carry forward incomplete tasks by updating their deadline to nextDueDate (never duplicating rows)
+          if (proj?.id && nextDueDate) {
+            await db.query(
+              `update projexa.official_tasks
+               set due_on = $2::date, updated_at = now()
+               where project_id = $1
+                 and state in ('todo', 'in_progress', 'in_review')
+                 and (due_on is null or source_meeting_id = $3)`,
+              [proj.id, nextDueDate, mtg.id],
+            );
+          }
+
+          const upd = (
+            await db.query(
+              `update projexa.meeting_reports
+               set state = 'approved',
+                   meeting_notes = $2,
+                   accomplished_task_ids = $3::uuid[],
+                   proposed_tasks = $4::jsonb,
+                   mentor_feedback = $5,
+                   reviewed_by = $6,
+                   reviewed_at = now(),
+                   approved_task_ids = $7::uuid[],
+                   revision = revision + 1,
+                   updated_at = now()
+               where id = $1
+               returning *`,
+              [rep.id, nextNotes, nextAccomplished, JSON.stringify(normalizedTasks), feedback || null, actor.id, createdTaskIds],
+            )
+          ).rows[0];
+          const rvRes = await db.query(
+            `select coalesce(max(version), 0)::int + 1 as next_v from projexa.meeting_report_versions where report_id = $1`,
+            [rep.id],
+          );
+          await db.query(
+            `insert into projexa.meeting_report_versions(report_id, version, actor_id, action, payload, feedback)
+             values($1, $2, $3, 'approved', $4::jsonb, $5)`,
+            [
+              rep.id,
+              rvRes.rows[0].next_v,
+              actor.id,
+              JSON.stringify({ accomplishedTaskIds: nextAccomplished, proposedTasks: normalizedTasks, meetingNotes: nextNotes, approvedTaskIds: createdTaskIds }),
+              feedback || null,
+            ],
+          );
+          await recordMeetingEvent(db, actor, ctx, {
+            meetingId: mtg.id,
+            kind: 'MEETING_REPORT_APPROVED',
+            summary: `Meeting report approved · ${mtg.title} (${createdTaskIds.length} official task(s) created)`,
+          });
+          await recordAuditEvent(db, {
+            actorId: actor.id,
+            actorRole: actor.role,
+            teamId: ctx.id,
+            action: 'MEETING_REPORT_APPROVED',
+            reason: `Approved meeting report for "${mtg.title}".`,
+            metadata: { meetingId: mtg.id, reportId: rep.id, createdTaskIds, nextMeetingId },
+          });
+          await notifyMeetingUsers(db, activeMembers, {
+            eventType: 'MEETING_REPORT_APPROVED',
+            title: 'Meeting report approved',
+            message: `${actor.fullName} approved the meeting report for "${mtg.title}" (${createdTaskIds.length} official task(s) added).`,
+            meetingId: mtg.id,
+            priority: 'important',
+            dedupKey: `mtg-rep-app:${mtg.id}`,
+          });
+          teamIdForSnapshot = ctx.id;
+          return { id: rep.id, state: 'approved', approvedTaskIds: createdTaskIds, nextMeetingId, revision: upd.revision };
         }
 
         if (action === 'markAttendance') {

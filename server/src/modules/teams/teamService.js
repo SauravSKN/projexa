@@ -63,9 +63,24 @@ async function lockSession(db, sessionId) {
   return session;
 }
 
+export function normalizeDeptCode(raw) {
+  const clean = String(raw ?? '').trim().toUpperCase();
+  if (clean === 'CO' || clean === 'COMPUTER ENGINEERING') return 'CO';
+  if (clean === 'IT' || clean === 'INFORMATION TECHNOLOGY') return 'IT';
+  if (clean === 'EJ' || clean === 'ELECTRONICS ENGINEERING') return 'EJ';
+  if (clean === 'COMPUTER SCIENCE') return 'CS';
+  const alpha = clean.replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  return alpha || 'TM';
+}
+
+export function normalizeDivisionCode(raw) {
+  const clean = String(raw ?? '').trim().toUpperCase();
+  return clean || null;
+}
+
 async function verifyStudentEligible(db, session, studentId) {
   const res = await db.query(
-    `select p.id, p.full_name as "fullName"
+    `select p.id, p.full_name as "fullName", sa.department, sa.division
      from projexa.profiles p
      join projexa.student_academics sa on sa.profile_id = p.id
      join projexa.academic_sessions s on s.id = sa.academic_session_id
@@ -114,22 +129,50 @@ async function nextAvailableSlot(db, teamId) {
   throw conflict('This team has already reached its maximum capacity of 4 active members.');
 }
 
-async function nextGroupNumber(db, sessionId) {
+async function nextGroupNumber(db, sessionId, deptCode, divisionCode) {
+  const normDept = normalizeDeptCode(deptCode);
+  const normDiv = normalizeDivisionCode(divisionCode);
+  const prefix = normDiv ? `${normDept}${normDiv}` : normDept;
   const res = await db.query(
-    `select count(*)::int as n from projexa.teams where session_id = $1 and group_number is not null`,
+    `select group_number
+     from projexa.teams
+     where session_id = $1
+       and state <> 'disbanded'
+       and group_number is not null`,
     [sessionId],
   );
-  let seq = (res.rows[0]?.n ?? 0) + 1;
-  while (seq < 1000) {
-    const candidate = `G-${String(seq).padStart(2, '0')}`;
-    const clash = await db.query(
-      `select 1 from projexa.teams where session_id = $1 and group_number = $2`,
-      [sessionId, candidate],
-    );
-    if (clash.rows.length === 0) return candidate;
+  const usedNumbers = new Set();
+  const usedCodes = new Set();
+  const rx = new RegExp(`^${prefix}(\\d+)$`);
+  for (const row of res.rows) {
+    usedCodes.add(row.group_number);
+    const m = rx.exec(row.group_number);
+    if (m) usedNumbers.add(Number(m[1]));
+  }
+  let seq = 1;
+  while (seq < 10000) {
+    const candidate = `${prefix}${seq}`;
+    if (!usedNumbers.has(seq) && !usedCodes.has(candidate)) {
+      return candidate;
+    }
     seq += 1;
   }
-  throw conflict('Unable to allocate a unique group number.');
+  throw conflict('Unable to allocate a unique team code.');
+}
+
+function assertConsistentCohort(students) {
+  if (!students.length) return { department: null, division: null };
+  const firstDept = normalizeDeptCode(students[0].department);
+  const firstDiv = normalizeDivisionCode(students[0].division);
+  for (const st of students) {
+    if (normalizeDeptCode(st.department) !== firstDept) {
+      throw conflict('All selected students must belong to the same department.');
+    }
+    if (normalizeDivisionCode(st.division) !== firstDiv) {
+      throw conflict('All selected students must belong to the same division.');
+    }
+  }
+  return { department: firstDept, division: firstDiv };
 }
 
 async function buildMentorTeamView(db, teamRow) {
@@ -342,7 +385,8 @@ export function createTeamService(pool) {
            t.name,
            t.session_id as "sessionId",
            s.label as "sessionLabel",
-           s.department,
+           coalesce(t.department, s.department) as department,
+           t.division,
            t.state,
            t.group_number as "groupNumber",
            t.leader_id as "leaderId",
@@ -382,12 +426,15 @@ export function createTeamService(pool) {
           students.push(await verifyStudentEligible(db, session, sid));
           await verifyStudentAvailable(db, session.id, sid);
         }
+        const cohort = assertConsistentCohort(students);
+        const teamDept = cohort.department ?? normalizeDeptCode(session.department);
+        const teamDiv = cohort.division;
 
         const teamRes = await db.query(
-          `insert into projexa.teams(session_id, name, state, mentor_id)
-           values($1, $2, 'forming', $3)
-           returning id, name, session_id as "sessionId", state, group_number as "groupNumber", leader_id as "leaderId", created_at::text as "createdAt", finalized_at::text as "finalizedAt"`,
-          [session.id, name, actor.id],
+          `insert into projexa.teams(session_id, name, state, mentor_id, department, division)
+           values($1, $2, 'forming', $3, $4, $5)
+           returning id, name, session_id as "sessionId", state, group_number as "groupNumber", department, division, leader_id as "leaderId", created_at::text as "createdAt", finalized_at::text as "finalizedAt"`,
+          [session.id, name, actor.id, teamDept, teamDiv],
         );
         const team = teamRes.rows[0];
 
@@ -443,6 +490,22 @@ export function createTeamService(pool) {
         const session = await lockSession(db, team.session_id);
         const student = await verifyStudentEligible(db, session, sId);
         await verifyStudentAvailable(db, session.id, sId, team.id);
+
+        const existingRosterRes = await db.query(
+          `select sa.department, sa.division
+           from projexa.student_academics sa
+           where sa.profile_id in (
+             select student_id from projexa.team_memberships where team_id = $1 and ended_at is null
+             union
+             select student_id from projexa.team_invitations where team_id = $1 and state in ('pending', 'accepted') and consumed_at is null
+           )`,
+          [team.id],
+        );
+        if (existingRosterRes.rows.length > 0) {
+          assertConsistentCohort([...existingRosterRes.rows, student]);
+        } else if (team.division) {
+          assertConsistentCohort([{ department: team.department, division: team.division }, student]);
+        }
 
         if (team.state === 'approved') {
           const memCountRes = await db.query(
@@ -990,23 +1053,29 @@ export function createTeamService(pool) {
           throw conflict('Appoint one accepted student as Team Leader before finalization.');
         }
 
+        const acceptedStudents = [];
         for (const item of accepted) {
-          await verifyStudentEligible(db, session, item.studentId);
+          acceptedStudents.push(await verifyStudentEligible(db, session, item.studentId));
           await verifyStudentAvailable(db, session.id, item.studentId, team.id);
         }
+        const cohort = assertConsistentCohort(acceptedStudents);
+        const teamDept = cohort.department ?? normalizeDeptCode(team.department || session.department);
+        const teamDiv = cohort.division ?? normalizeDivisionCode(team.division);
 
-        const groupNumber = await nextGroupNumber(db, session.id);
-        const finalName = team.name === 'Draft Project Team' ? `Group ${groupNumber}` : team.name;
+        const groupNumber = await nextGroupNumber(db, session.id, teamDept, teamDiv);
+        const finalName = team.name === 'Draft Project Team' ? `Team ${groupNumber}` : team.name;
 
         await db.query(
           `update projexa.teams
            set state = 'approved',
                group_number = $2,
                name = $3,
+               department = $4,
+               division = $5,
                finalized_at = now(),
                updated_at = now()
            where id = $1`,
-          [team.id, groupNumber, finalName],
+          [team.id, groupNumber, finalName, teamDept, teamDiv],
         );
 
         let slot = 1;
@@ -1768,6 +1837,91 @@ export function createTeamService(pool) {
         });
 
         return { id: reqRow.id, status: decision };
+      });
+    },
+
+    async disbandTeam(actor, teamId, body = {}) {
+      if (actor.role !== 'mentor' && actor.role !== 'admin') {
+        throw forbidden('Only the assigned mentor or an administrator can disband a team.');
+      }
+      const tId = uuidParam(teamId, 'Team ID');
+      const reason = field(body?.reason, 'Disband reason', 3, 500);
+
+      return withTx(async (db) => {
+        const tRes = await db.query(`select * from projexa.teams where id = $1 for update`, [tId]);
+        const team = tRes.rows[0];
+        if (!team) throw notFound('Team not found.');
+        await assertTeamSessionMutable(db, team.id);
+        if (actor.role === 'mentor' && team.mentor_id !== actor.id) {
+          throw forbidden('You do not supervise this team.');
+        }
+        if (team.state === 'disbanded') {
+          throw conflict('This team has already been disbanded.');
+        }
+
+        const activeMemRes = await db.query(
+          `select student_id from projexa.team_memberships where team_id = $1 and ended_at is null`,
+          [team.id],
+        );
+        const affectedIds = activeMemRes.rows.map((r) => r.student_id);
+
+        await db.query(
+          `update projexa.team_memberships
+           set ended_at = now(), ended_reason = $2, removed_by = $3
+           where team_id = $1 and ended_at is null`,
+          [team.id, reason, actor.id],
+        );
+        await db.query(
+          `update projexa.team_invitations
+           set state = 'cancelled', decided_at = now()
+           where team_id = $1 and state in ('pending', 'accepted') and consumed_at is null`,
+          [team.id],
+        );
+        await db.query(
+          `update projexa.teams
+           set state = 'disbanded',
+               disbanded_at = now(),
+               disbanded_by = $2,
+               disband_reason = $3,
+               updated_at = now()
+           where id = $1`,
+          [team.id, actor.id, reason],
+        );
+
+        await db.query(
+          `insert into projexa.workflow_events(team_id, actor_id, kind, summary)
+           values($1, $2, 'TEAM_DISBANDED', $3)`,
+          [
+            team.id,
+            actor.id,
+            `${actor.fullName} disbanded team ${team.name}${team.group_number ? ` (${team.group_number})` : ''}: ${reason}`,
+          ],
+        );
+
+        await recordAuditEvent(db, {
+          actorId: actor.id,
+          actorRole: actor.role,
+          teamId: team.id,
+          action: 'TEAM_DISBANDED',
+          reason,
+          metadata: { teamId: team.id, historicalGroupNumber: team.group_number ?? null },
+        });
+
+        await notifyMany(db, affectedIds, {
+          eventType: 'TEAM_DISBANDED',
+          title: 'Team disbanded',
+          message: `${team.name}${team.group_number ? ` (${team.group_number})` : ''} was disbanded. Reason: ${reason}`,
+          entityType: 'team',
+          entityId: team.id,
+          href: '/student/team',
+          dedupKey: `team-disband:${team.id}`,
+        });
+
+        return {
+          id: team.id,
+          state: 'disbanded',
+          groupNumber: team.group_number ?? null,
+        };
       });
     },
 

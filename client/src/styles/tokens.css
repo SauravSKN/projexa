@@ -179,6 +179,7 @@
   --muted: var(--text-muted);
   --accent: var(--accent-text);
   --border: var(--border-warm);
+  --border-subtle: var(--border-warm);
   --surface: var(--bg-surface);
   --surface-muted: var(--bg-subtle);
   --danger: var(--color-danger-text);

@@ -95,8 +95,8 @@ export async function ensureDevSeed(pool, credentialsFilePath = null) {
     if (account.role === 'student') {
       const roll = `26CS${account.enrollment.slice(-3)}`;
       await pool.query(
-        `insert into projexa.student_academics(profile_id, enrollment, roll_number, department, academic_session_id, semester, batch)
-         values($1, $2, $3, $4, $5, '7', $6)`,
+        `insert into projexa.student_academics(profile_id, enrollment, roll_number, department, academic_session_id, semester, batch, division)
+         values($1, $2, $3, $4, $5, '7', $6, 'A')`,
         [id, account.enrollment, roll, account.department, sessionId, account.batch],
       );
     }

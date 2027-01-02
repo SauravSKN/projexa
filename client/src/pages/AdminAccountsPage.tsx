@@ -180,6 +180,7 @@ export function AdminAccountsPage() {
               academicSessionId: val('academicSessionId') || undefined,
               semester: val('semester') || undefined,
               batch: val('batch') || undefined,
+              division: val('division') || undefined,
             }
           : {}),
       });
@@ -208,6 +209,7 @@ export function AdminAccountsPage() {
         academicSessionId: val('academicSessionId') || null,
         semester: val('semester') || undefined,
         batch: val('batch') || undefined,
+        division: val('division') || undefined,
       });
       setFlash('Official academic record updated.');
       loadData();
@@ -545,7 +547,7 @@ export function AdminAccountsPage() {
                   <Field label="Semester" htmlFor="c-sem">
                     <Input id="c-sem" name="semester" defaultValue="7" maxLength={24} />
                   </Field>
-                  <Field label="Division / Batch" htmlFor="c-batch">
+                  <Field label="Batch" htmlFor="c-batch">
                     {batches.length > 0 ? (
                       <Select id="c-batch" name="batch" defaultValue={batches[0].code}>
                         {batches.map((b) => (
@@ -559,6 +561,9 @@ export function AdminAccountsPage() {
                     )}
                   </Field>
                 </div>
+                <Field label="Division" htmlFor="c-div" hint="Optional (e.g. A, B, C)">
+                  <Input id="c-div" name="division" placeholder="e.g. A" maxLength={3} />
+                </Field>
               </>
             )}
 
@@ -889,7 +894,7 @@ export function AdminAccountsPage() {
               <Field label="Semester" htmlFor="a-sem">
                 <Input id="a-sem" name="semester" defaultValue={modal.user.semester ?? ''} />
               </Field>
-              <Field label="Division / Batch" htmlFor="a-batch">
+              <Field label="Batch" htmlFor="a-batch">
                 {batches.length > 0 ? (
                   <Select id="a-batch" name="batch" defaultValue={modal.user.batch ?? batches[0].code}>
                     {modal.user.batch && !batches.some((b) => b.code.toUpperCase() === modal.user.batch?.toUpperCase()) && (
@@ -906,6 +911,9 @@ export function AdminAccountsPage() {
                 )}
               </Field>
             </div>
+            <Field label="Division" htmlFor="a-div" hint="Official student division (e.g. A, B, C)">
+              <Input id="a-div" name="division" defaultValue={modal.user.division ?? ''} placeholder="e.g. A" maxLength={3} />
+            </Field>
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="secondary" disabled={busy} onClick={() => openModal({ type: 'details', user: modal.user })}>
                 Cancel

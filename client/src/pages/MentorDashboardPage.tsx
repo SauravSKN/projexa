@@ -264,7 +264,7 @@ export function MentorDashboardPage() {
                   <div
                     className={`card-interactive flex items-center justify-between rounded-2xl border p-3.5 ${
                       item.count > 0
-                        ? 'border-[var(--accent-border)] bg-[var(--accent-soft)]/85'
+                        ? 'border-[var(--accent-border)] border-l-4 border-l-[var(--accent-primary)] bg-[var(--accent-soft)]/85'
                         : 'border-[var(--border-warm)] bg-[var(--bg-canvas)]/70 opacity-85'
                     }`}
                   >

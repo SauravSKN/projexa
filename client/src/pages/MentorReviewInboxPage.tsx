@@ -508,10 +508,14 @@ export function MentorReviewInboxPage() {
                 ['Technology Stack', fullProposalView.version.proposal.technology],
                 ['Abstract', fullProposalView.version.proposal.abstract],
                 ['Problem Statement', fullProposalView.version.proposal.problem],
-                ['Objectives', fullProposalView.version.proposal.objectives],
-                ['Proposed Solution', fullProposalView.version.proposal.solution],
-                ['Project Scope', fullProposalView.version.proposal.scope],
-                ['Expected Outcomes', fullProposalView.version.proposal.outcomes],
+                ['Proposed Solution & Objectives', fullProposalView.version.proposal.solution],
+                ['Project Scope & Expected Outcomes', fullProposalView.version.proposal.scope],
+                ...(fullProposalView.version.proposal.objectives
+                  ? [['Objectives (Historical)', fullProposalView.version.proposal.objectives] as const]
+                  : []),
+                ...(fullProposalView.version.proposal.outcomes
+                  ? [['Expected Outcomes (Historical)', fullProposalView.version.proposal.outcomes] as const]
+                  : []),
               ] as const
             ).map(([label, value]) => (
               <div key={label} className="rounded-lg bg-[var(--bg-canvas)] p-3">

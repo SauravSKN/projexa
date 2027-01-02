@@ -146,6 +146,7 @@ export function createAccountService(store, identity, vault = createTempCredenti
             department: input.department,
             semester: input.semester,
             batch: input.batch,
+            division: input.division,
             academicSessionId: input.academicSessionId,
             temporaryUntil,
           });

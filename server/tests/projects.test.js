@@ -243,6 +243,84 @@ test('complete proposal lifecycle: drafts, concurrency, similarity, attachments,
 
     const audit = await admin.get('/api/v1/admin/audit/history?action=PROPOSAL_APPROVED').expect(200);
     assert.equal(audit.body.data.items.length, 1);
+
+    // Historical 9-field proposal JSON preserved intact
+    assert.equal(adminProj.body.data.items[0].versions[0].proposal.objectives, COMPLETE_PROPOSAL.objectives);
+    assert.equal(adminProj.body.data.items[0].versions[0].proposal.outcomes, COMPLETE_PROPOSAL.outcomes);
+  } finally {
+    await pool.end();
+    await fs.rm(storageDir, { recursive: true, force: true });
+  }
+});
+
+test('simplified 6-required + optional technology proposal validation and resubmission', async () => {
+  const { pool, app, storageDir } = await setup();
+  try {
+    const m1 = await loginAgent(app, 'mentor1@projexa.local', 'MentorDev!2026#Change');
+    const s1 = await loginAgent(app, 'student1@projexa.local', 'StudentDev!2026#Change');
+    const s2 = await loginAgent(app, 'student2@projexa.local', 'StudentDev!2026#Change');
+
+    const dir = await m1.get('/api/v1/mentor/directory').expect(200);
+    const sessionId = dir.body.data.sessions[0].id;
+    const byEmail = (email) => dir.body.data.items.find((i) => i.email === email).id;
+    const s1Id = byEmail('student1@projexa.local');
+    const s2Id = byEmail('student2@projexa.local');
+
+    const teamId = (
+      await m1.post('/api/v1/mentor/teams').send({ sessionId, name: 'Simplified Beta', studentIds: [s1Id, s2Id] }).expect(201)
+    ).body.data.id;
+    for (const ag of [s1, s2]) {
+      const t = await ag.get('/api/v1/student/team').expect(200);
+      await ag
+        .post(`/api/v1/student/invitations/${t.body.data.invitations[0].id}/respond`)
+        .send({ decision: 'accepted', leadershipWillingness: 'yes', preferredResponsibilities: ['Frontend Development'] })
+        .expect(200);
+    }
+    await m1.post(`/api/v1/mentor/teams/${teamId}/leader`).send({ studentId: s1Id }).expect(200);
+    await m1.post(`/api/v1/mentor/teams/${teamId}/finalize`).expect(200);
+
+    // 6 required fields without optional technology succeeds
+    const sixFieldProposal = {
+      title: 'Offline First Attendance Ledger',
+      domain: 'Campus Automation',
+      abstract: 'Deterministic attendance ledger with zero external AI dependencies.',
+      problem: 'Manual attendance registers are slow and error-prone for faculty.',
+      solution: 'Build a structured REST workflow with immutable audit trails and clear review steps.',
+      scope: 'Covers student teams, mentor approvals, and institutional reporting for one semester.',
+      technology: '',
+    };
+    const draft = await s1.put('/api/v1/student/project/draft').send({ proposal: sixFieldProposal }).expect(200);
+    const projectId = draft.body.data.id;
+
+    // Submitting with missing required scope fails 400
+    await s1
+      .put('/api/v1/student/project/draft')
+      .send({ revision: 1, proposal: { ...sixFieldProposal, scope: '' } })
+      .expect(200);
+    await s1.post(`/api/v1/student/project/${projectId}/submit`).send({ revision: 2 }).expect(400);
+
+    // Restore scope without technology -> submit succeeds
+    await s1
+      .put('/api/v1/student/project/draft')
+      .send({ revision: 2, proposal: sixFieldProposal })
+      .expect(200);
+    const sub = await s1.post(`/api/v1/student/project/${projectId}/submit`).send({ revision: 3 }).expect(200);
+    assert.ok(sub.body.data.versionId);
+
+    // Mentor requests corrections, student resubmits, mentor approves
+    await m1
+      .post(`/api/v1/mentor/projects/${projectId}/review`)
+      .send({ versionId: sub.body.data.versionId, decision: 'corrections', feedback: 'Add deployment target in scope.' })
+      .expect(200);
+    await s1
+      .put('/api/v1/student/project/draft')
+      .send({ revision: 4, proposal: { ...sixFieldProposal, scope: `${sixFieldProposal.scope} Includes web deployment.` } })
+      .expect(200);
+    const resub = await s1.post(`/api/v1/student/project/${projectId}/submit`).send({ revision: 5 }).expect(200);
+    await m1
+      .post(`/api/v1/mentor/projects/${projectId}/review`)
+      .send({ versionId: resub.body.data.versionId, decision: 'approved', feedback: 'Approved.' })
+      .expect(200);
   } finally {
     await pool.end();
     await fs.rm(storageDir, { recursive: true, force: true });
