@@ -396,6 +396,7 @@ test('Integrated 18-step academic workflow across tasks, evidence, milestones, m
       .send({
         action: 'markAttendance',
         id: mtgId,
+        description: 'Sprint review completed with attendance recorded.',
         entries: [{ studentId: s1Id, status: 'present' }, { studentId: s2Id, status: 'absent' }],
       })
       .expect(200);

@@ -62,6 +62,10 @@ export function accountInput(body) {
   const rollRaw = role === 'student' ? optionalText(body.rollNumber, 'Roll number', 40) : '';
   const semRaw = role === 'student' ? optionalText(body.semester, 'Semester', 24) : '';
   const batchRaw = role === 'student' ? optionalText(body.batch, 'Batch', 32) : '';
+  const divRaw = role === 'student' ? optionalText(body.division, 'Division', 8) : '';
+  if (divRaw && !/^[A-Za-z0-9]{1,3}$/.test(divRaw)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Division must be 1 to 3 letters or digits (e.g. A, B, C).');
+  }
 
   return {
     role,
@@ -72,6 +76,7 @@ export function accountInput(body) {
     department,
     semester: semRaw || null,
     batch: batchRaw ? batchRaw.toUpperCase() : null,
+    division: divRaw ? divRaw.toUpperCase() : null,
     academicSessionId:
       role === 'student' && body.academicSessionId ? uuidParam(body.academicSessionId, 'Academic session') : null,
   };
@@ -81,12 +86,17 @@ export function studentAcademicsInput(body) {
   const rollRaw = optionalText(body?.rollNumber, 'Roll number', 40);
   const semRaw = optionalText(body?.semester, 'Semester', 24);
   const batchRaw = optionalText(body?.batch, 'Batch', 32);
+  const divRaw = optionalText(body?.division, 'Division', 8);
+  if (divRaw && !/^[A-Za-z0-9]{1,3}$/.test(divRaw)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Division must be 1 to 3 letters or digits (e.g. A, B, C).');
+  }
   return {
     enrollment: field(body?.enrollment, 'Enrollment number', 2, 40).toUpperCase(),
     rollNumber: rollRaw ? rollRaw.toUpperCase() : null,
     department: field(body?.department, 'Department', 2, 100),
     semester: semRaw || null,
     batch: batchRaw ? batchRaw.toUpperCase() : null,
+    division: divRaw ? divRaw.toUpperCase() : null,
     academicSessionId: body?.academicSessionId ? uuidParam(body.academicSessionId, 'Academic session') : null,
   };
 }

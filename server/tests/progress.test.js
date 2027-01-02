@@ -298,6 +298,7 @@ test('Progress lifecycle, evidence reopen regression, snapshots, dashboards & cr
       .send({
         action: 'markAttendance',
         id: mtgId,
+        description: 'Sprint review completed with attendance recorded.',
         entries: [{ studentId: ctx.s1Id, status: 'present' }, { studentId: ctx.s2Id, status: 'absent' }],
       })
       .expect(200);

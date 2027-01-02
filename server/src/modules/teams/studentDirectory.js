@@ -12,20 +12,26 @@ const BASE_DIRECTORY_SQL = `
     sa.roll_number as "rollNumber",
     sa.department,
     sa.batch,
+    sa.division,
     coalesce(sa.semester, s.semester) as semester,
     s.id as "sessionId",
     s.code as "sessionCode",
     s.label as "sessionLabel",
     s.academic_year as "academicYear",
     s.department as "sessionDepartment",
+    s.eligible_departments as "sessionEligibleDepartments",
     s.eligible_batches as "sessionEligibleBatches",
+    s.eligible_semesters as "sessionEligibleSemesters",
+    s.semester as "sessionSemester",
     s.state::text as "sessionState",
+    coalesce(sp.mobile_number, '') as "mobileNumber",
     coalesce(sp.technical_skills, '{}'::text[]) as "technicalSkills",
     coalesce(sp.programming_languages, '{}'::text[]) as "programmingLanguages",
     coalesce(sp.soft_skills, '{}'::text[]) as "softSkills",
     coalesce(sp.experience, '') as experience,
     coalesce(sp.interests, '') as interests,
     sp.leadership_preference as "leadershipPreference",
+    coalesce(sp.professional_links, '{}'::text[]) as "professionalLinks",
     coalesce(sp.github_url, '') as "githubUrl",
     coalesce(sp.portfolio_url, '') as "portfolioUrl",
     (sp.avatar_object_key is not null) as "hasAvatar",
@@ -50,7 +56,7 @@ const BASE_DIRECTORY_SQL = `
         where ti.student_id = p.id and ti.session_id = s.id and ti.state = 'pending' and ti.expires_at > now()
       ) then 'pending_invite'
       when s.id is not null
-        and projexa.student_matches_session(s, sa.department, sa.batch)
+        and projexa.student_matches_session(s, sa.department, sa.batch, sa.semester)
       then 'available'
       else 'ineligible'
     end as availability,
@@ -86,7 +92,14 @@ const BASE_DIRECTORY_SQL = `
         order by ti.decided_at desc
         limit 1
       )
-    ) as "currentTeam"
+    ) as "currentTeam",
+    (
+      select t.mentor_id
+      from projexa.team_memberships tm
+      join projexa.teams t on t.id = tm.team_id
+      where tm.student_id = p.id and tm.session_id = s.id and tm.ended_at is null
+      limit 1
+    ) as "activeTeamMentorId"
   from projexa.profiles p
   left join projexa.student_academics sa on sa.profile_id = p.id
   left join projexa.academic_sessions s on s.id = sa.academic_session_id
@@ -97,7 +110,7 @@ const BASE_DIRECTORY_SQL = `
 const PAGE_SIZE = 24;
 
 export function createStudentDirectory(pool, storage = null) {
-  function withAvatarUrl(row) {
+  function withAvatarUrl(row, actorId = null) {
     const reasons = [];
     let eligibilityLabel = 'Eligible';
     if (row.availability === 'on_team') {
@@ -119,8 +132,10 @@ export function createStudentDirectory(pool, storage = null) {
           reasons.push('Academic session is not active');
         }
         const stuDept = (row.department ?? '').trim().toLowerCase();
-        const sesDept = (row.sessionDepartment ?? '').trim().toLowerCase();
-        if (stuDept !== sesDept) {
+        const eligibleDepts = Array.isArray(row.sessionEligibleDepartments) && row.sessionEligibleDepartments.length > 0
+          ? row.sessionEligibleDepartments
+          : [row.sessionDepartment ?? ''];
+        if (!eligibleDepts.some((d) => (d ?? '').trim().toLowerCase() === stuDept)) {
           reasons.push('Department not eligible for this session');
         }
         const stuBatch = (row.batch ?? '').trim().toUpperCase();
@@ -128,19 +143,32 @@ export function createStudentDirectory(pool, storage = null) {
         if (stuBatch && !eligibleBatches.includes(stuBatch)) {
           reasons.push('Batch not eligible for this session');
         }
+        const stuSem = (row.semester ?? '').trim().toLowerCase();
+        const eligibleSems = Array.isArray(row.sessionEligibleSemesters) && row.sessionEligibleSemesters.length > 0
+          ? row.sessionEligibleSemesters
+          : (row.sessionSemester ? [row.sessionSemester] : []);
+        if (stuSem && eligibleSems.length > 0 && !eligibleSems.some((sVal) => (sVal ?? '').trim().toLowerCase() === stuSem)) {
+          reasons.push('Semester not eligible for this session');
+        }
       }
       if (reasons.length === 0) reasons.push('Not eligible for this session');
       eligibilityLabel = reasons[0];
     }
 
+    const isAssignedMentor = Boolean(actorId && row.activeTeamMentorId && row.activeTeamMentorId === actorId);
     const clean = { ...row };
     delete clean.accountStatus;
     delete clean.sessionDepartment;
+    delete clean.sessionEligibleDepartments;
     delete clean.sessionEligibleBatches;
+    delete clean.sessionEligibleSemesters;
+    delete clean.sessionSemester;
     delete clean.sessionState;
+    delete clean.activeTeamMentorId;
 
     return {
       ...clean,
+      mobileNumber: isAssignedMentor ? (row.mobileNumber || '') : null,
       avatarUrl: row.hasAvatar ? `/api/v1/mentor/directory/${row.id}/avatar` : null,
       eligibilityLabel,
       ineligibilityReason: reasons[0] ?? null,
@@ -157,6 +185,7 @@ export function createStudentDirectory(pool, storage = null) {
       const language = optionalText(query.language, 'Programming language', 50).toLowerCase();
       const semester = optionalText(query.semester, 'Semester', 30);
       const batch = optionalText(query.batch, 'Batch', 30);
+      const division = optionalText(query.division, 'Division', 12).toUpperCase();
       const rawLeadership = optionalText(query.leadership, 'Leadership preference', 30).toLowerCase();
       const leadershipMap = {
         yes: 'prefer_leader',
@@ -181,7 +210,27 @@ export function createStudentDirectory(pool, storage = null) {
             select 1 from unnest("technicalSkills" || "programmingLanguages" || "softSkills") t
             where strpos(lower(t), $1) > 0
           ))
-          and ($2 = '' or lower(btrim(coalesce(department, ''))) = lower(btrim($2)))
+          and ($2 = '' or (
+            case upper(btrim(coalesce(department, '')))
+              when 'CO' then 'CO'
+              when 'COMPUTER ENGINEERING' then 'CO'
+              when 'IT' then 'IT'
+              when 'INFORMATION TECHNOLOGY' then 'IT'
+              when 'EJ' then 'EJ'
+              when 'ELECTRONICS ENGINEERING' then 'EJ'
+              else upper(btrim(coalesce(department, '')))
+            end
+          ) = (
+            case upper(btrim($2))
+              when 'CO' then 'CO'
+              when 'COMPUTER ENGINEERING' then 'CO'
+              when 'IT' then 'IT'
+              when 'INFORMATION TECHNOLOGY' then 'IT'
+              when 'EJ' then 'EJ'
+              when 'ELECTRONICS ENGINEERING' then 'EJ'
+              else upper(btrim($2))
+            end
+          ))
           and ($3 = '' or exists (
             select 1 from unnest("technicalSkills" || "programmingLanguages") sk
             where strpos(lower(sk), $3) > 0
@@ -195,17 +244,18 @@ export function createStudentDirectory(pool, storage = null) {
             where strpos(lower(lg), $8) > 0
           ))
           and ($9 = '' or "leadershipPreference" = $9)
+          and ($10 = '' or upper(btrim(coalesce(division, ''))) = $10)
       `;
-      const params = [search, department, skill, availability, sessionId, semester, batch, language, leadership];
+      const params = [search, department, skill, availability, sessionId, semester, batch, language, leadership, division];
 
-      const [rowsRes, countRes, statsRes, sessionsRes, deptRes, skillsRes, langsRes, semRes, batchRes] =
+      const [rowsRes, countRes, statsRes, sessionsRes, deptRes, skillsRes, langsRes, semRes, batchRes, divRes] =
         await Promise.all([
           pool.query(
             `select * from (${BASE_DIRECTORY_SQL}) d ${where}
              order by
                case availability when 'available' then 0 when 'pending_invite' then 1 when 'accepted_invite' then 2 when 'on_team' then 3 else 4 end asc,
                lower("fullName") asc, id asc
-             limit $10 offset $11`,
+             limit $11 offset $12`,
             [...params, PAGE_SIZE + 1, offset],
           ),
           pool.query(`select count(*)::int as total from (${BASE_DIRECTORY_SQL}) d ${where}`, params),
@@ -254,10 +304,14 @@ export function createStudentDirectory(pool, storage = null) {
             `select distinct btrim(batch) as value from (${BASE_DIRECTORY_SQL}) d
              where batch is not null and btrim(batch) <> '' order by value`,
           ),
+          pool.query(
+            `select distinct upper(btrim(division)) as value from (${BASE_DIRECTORY_SQL}) d
+             where division is not null and btrim(division) <> '' order by value`,
+          ),
         ]);
 
       return {
-        items: rowsRes.rows.slice(0, PAGE_SIZE).map(withAvatarUrl),
+        items: rowsRes.rows.slice(0, PAGE_SIZE).map((r) => withAvatarUrl(r, actor.id)),
         total: countRes.rows[0]?.total ?? 0,
         page,
         hasNext: rowsRes.rows.length > PAGE_SIZE,
@@ -275,6 +329,7 @@ export function createStudentDirectory(pool, storage = null) {
           languages: langsRes.rows.map((r) => r.value),
           semesters: semRes.rows.map((r) => r.value),
           batches: batchRes.rows.map((r) => r.value),
+          divisions: divRes.rows.map((r) => r.value),
         },
       };
     },
@@ -284,7 +339,7 @@ export function createStudentDirectory(pool, storage = null) {
       const id = uuidParam(studentId, 'Student ID');
       const res = await pool.query(`select * from (${BASE_DIRECTORY_SQL}) d where id = $1`, [id]);
       if (!res.rows[0]) throw new ApiError(404, 'NOT_FOUND', 'Student not found.');
-      return withAvatarUrl(res.rows[0]);
+      return withAvatarUrl(res.rows[0], actor.id);
     },
 
     async getStudentAvatar(actor, studentId) {

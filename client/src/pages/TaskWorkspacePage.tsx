@@ -157,7 +157,7 @@ function TaskProjectsIndex({ role }: { role: Role }) {
   const basePath = role === 'student' ? '/student/work' : role === 'mentor' ? '/mentor/tasks' : '/admin/tasks';
 
   if (role === 'student' && projects && projects.length === 1) {
-    return <Navigate to={`${basePath}/${projects[0].id}`} replace />;
+    return <Navigate to={`${basePath}/${projects[0].id}${window.location.search}`} replace />;
   }
 
   return (

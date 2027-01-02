@@ -55,34 +55,41 @@ test('personal profile update persists, deduplicates skills, preserves unrelated
     const s1 = request.agent(app);
     await s1.post('/api/v1/auth/login').send({ email: 'student1@projexa.local', password: 'StudentDev!2026#Change' }).expect(200);
 
+    // Mandatory mobile number rejected if missing or invalid
+    await s1.patch('/api/v1/me/profile').send({ skills: ['React'] }).expect(400);
+    await s1.patch('/api/v1/me/profile').send({ mobileNumber: '12345' }).expect(400);
+
     const updated = await s1
       .patch('/api/v1/me/profile')
       .send({
-        technicalSkills: ['React', 'react', 'PostgreSQL'],
-        programmingLanguages: ['TypeScript', 'typescript', 'Python'],
-        softSkills: ['Teamwork'],
+        mobileNumber: '+91 9876543210',
+        skills: ['React', 'react', 'TypeScript', 'typescript', 'PostgreSQL', 'Python'],
         experience: 'Built REST APIs and SQL schemas.',
         interests: 'Distributed systems',
         leadershipPreference: 'either',
-        githubUrl: 'https://github.com/aarav-dev',
-        portfolioUrl: 'https://aarav.example.com',
+        professionalLinks: ['https://github.com/aarav-dev', 'https://aarav.example.com', 'https://github.com/aarav-dev'],
       })
       .expect(200);
 
-    assert.deepEqual(updated.body.data.studentProfile.technicalSkills, ['React', 'PostgreSQL']);
-    assert.deepEqual(updated.body.data.studentProfile.programmingLanguages, ['TypeScript', 'Python']);
-    assert.equal(updated.body.data.studentProfile.githubUrl, 'https://github.com/aarav-dev');
+    assert.equal(updated.body.data.studentProfile.mobileNumber, '+91 9876543210');
+    assert.deepEqual(updated.body.data.studentProfile.skills, ['React', 'TypeScript', 'PostgreSQL', 'Python']);
+    assert.deepEqual(updated.body.data.studentProfile.professionalLinks, [
+      'https://github.com/aarav-dev',
+      'https://aarav.example.com/',
+    ]);
 
-    // Partial update preserves unrelated fields
+    // Partial update preserves unrelated fields including mobileNumber
     const partial = await s1.patch('/api/v1/me/profile').send({ interests: 'Cloud infrastructure' }).expect(200);
-    assert.deepEqual(partial.body.data.studentProfile.technicalSkills, ['React', 'PostgreSQL']);
+    assert.equal(partial.body.data.studentProfile.mobileNumber, '+91 9876543210');
+    assert.deepEqual(partial.body.data.studentProfile.skills, ['React', 'TypeScript', 'PostgreSQL', 'Python']);
     assert.equal(partial.body.data.studentProfile.interests, 'Cloud infrastructure');
 
-    // Student 2 remains isolated
+    // Student 2 without mobile number can still read profile without losing access
     const s2 = request.agent(app);
     await s2.post('/api/v1/auth/login').send({ email: 'student2@projexa.local', password: 'StudentDev!2026#Change' }).expect(200);
     const s2Profile = await s2.get('/api/v1/me/profile').expect(200);
-    assert.deepEqual(s2Profile.body.data.studentProfile.technicalSkills, []);
+    assert.equal(s2Profile.body.data.studentProfile.mobileNumber, '');
+    assert.deepEqual(s2Profile.body.data.studentProfile.skills, []);
     assert.equal(s2Profile.body.data.studentProfile.interests, '');
   } finally {
     await pool.end();
@@ -98,9 +105,9 @@ test('validation rejects HTML, unsafe links, and official academic/role modifica
     const studentId = login.body.data.id;
 
     // Unsafe URLs & HTML rejected
-    await s1.patch('/api/v1/me/profile').send({ githubUrl: 'javascript:alert(1)' }).expect(400);
-    await s1.patch('/api/v1/me/profile').send({ portfolioUrl: 'not-a-url' }).expect(400);
-    await s1.patch('/api/v1/me/profile').send({ experience: '<script>alert(1)</script>' }).expect(400);
+    await s1.patch('/api/v1/me/profile').send({ mobileNumber: '+91 9876543210', professionalLinks: ['javascript:alert(1)'] }).expect(400);
+    await s1.patch('/api/v1/me/profile').send({ mobileNumber: '+91 9876543210', professionalLinks: ['not-a-url'] }).expect(400);
+    await s1.patch('/api/v1/me/profile').send({ mobileNumber: '+91 9876543210', experience: '<script>alert(1)</script>' }).expect(400);
 
     // Protected academic/account fields rejected
     await s1.patch('/api/v1/me/profile').send({ enrollment: 'HACKED' }).expect(403);
@@ -166,6 +173,79 @@ test('avatar upload validates magic bytes, stores privately, and supports remova
     const removed = await s1.delete('/api/v1/me/profile/avatar').expect(200);
     assert.equal(removed.body.data.studentProfile.hasAvatar, false);
     await s1.get('/api/v1/me/profile/avatar').expect(404);
+  } finally {
+    await pool.end();
+    await fs.rm(storageDir, { recursive: true, force: true });
+  }
+});
+
+test('mobile number privacy: visible to self, mentor, and admin; hidden from teammates and unrelated students', async () => {
+  const { pool, app, storageDir } = await setup();
+  try {
+    const admin = request.agent(app);
+    await admin.post('/api/v1/auth/login').send({ email: 'admin@projexa.local', password: 'AdminDev!2026#Change' }).expect(200);
+    const m1 = request.agent(app);
+    await m1.post('/api/v1/auth/login').send({ email: 'mentor1@projexa.local', password: 'MentorDev!2026#Change' }).expect(200);
+    const m2 = request.agent(app);
+    await m2.post('/api/v1/auth/login').send({ email: 'mentor2@projexa.local', password: 'MentorDev!2026#Change' }).expect(200);
+    const s1 = request.agent(app);
+    const s1Login = await s1.post('/api/v1/auth/login').send({ email: 'student1@projexa.local', password: 'StudentDev!2026#Change' }).expect(200);
+    const s1Id = s1Login.body.data.id;
+    const s2 = request.agent(app);
+    const s2Login = await s2.post('/api/v1/auth/login').send({ email: 'student2@projexa.local', password: 'StudentDev!2026#Change' }).expect(200);
+    const s2Id = s2Login.body.data.id;
+    const s3 = request.agent(app);
+    await s3.post('/api/v1/auth/login').send({ email: 'student3@projexa.local', password: 'StudentDev!2026#Change' }).expect(200);
+
+    await s1.patch('/api/v1/me/profile').send({ mobileNumber: '+91 9812345678', skills: ['Node.js'] }).expect(200);
+
+    // Before student is on an active team, neither mentor1 nor mentor2 sees mobileNumber in general directory
+    const dirBefore = await m1.get('/api/v1/mentor/directory').expect(200);
+    const s1DirBefore = dirBefore.body.data.items.find((i) => i.id === s1Id);
+    assert.equal(s1DirBefore.mobileNumber, null);
+
+    // Admin sees mobileNumber in users list
+    const users = await admin.get('/api/v1/admin/users?role=student').expect(200);
+    const s1Admin = users.body.data.users.find((u) => u.id === s1Id);
+    assert.equal(s1Admin.mobileNumber, '+91 9812345678');
+
+    // Form finalized team with s1 & s2 under mentor1; teammate s2 must NOT see s1's mobileNumber
+    const sessionId = dirBefore.body.data.sessions[0].id;
+    const teamId = (
+      await m1.post('/api/v1/mentor/teams').send({ sessionId, name: 'Privacy Alpha', studentIds: [s1Id, s2Id] }).expect(201)
+    ).body.data.id;
+    for (const ag of [s1, s2]) {
+      const t = await ag.get('/api/v1/student/team').expect(200);
+      await ag
+        .post(`/api/v1/student/invitations/${t.body.data.invitations[0].id}/respond`)
+        .send({ decision: 'accepted', leadershipWillingness: 'yes', preferredResponsibilities: ['Backend Development'] })
+        .expect(200);
+    }
+    await m1.post(`/api/v1/mentor/teams/${teamId}/leader`).send({ studentId: s1Id }).expect(200);
+    await m1.post(`/api/v1/mentor/teams/${teamId}/finalize`).expect(200);
+
+    // Assigned mentor m1 now sees mobileNumber; unassigned mentor m2 still sees null
+    const dirM1After = await m1.get('/api/v1/mentor/directory').expect(200);
+    assert.equal(dirM1After.body.data.items.find((i) => i.id === s1Id).mobileNumber, '+91 9812345678');
+    const detailM1 = await m1.get(`/api/v1/mentor/directory/${s1Id}`).expect(200);
+    assert.equal(detailM1.body.data.mobileNumber, '+91 9812345678');
+
+    const dirM2After = await m2.get('/api/v1/mentor/directory').expect(200);
+    assert.equal(dirM2After.body.data.items.find((i) => i.id === s1Id).mobileNumber, null);
+    const detailM2 = await m2.get(`/api/v1/mentor/directory/${s1Id}`).expect(200);
+    assert.equal(detailM2.body.data.mobileNumber, null);
+
+    const s2Team = await s2.get('/api/v1/student/team').expect(200);
+    const s1InTeam = s2Team.body.data.activeTeam.members.find((m) => m.studentId === s1Id);
+    assert.equal(s1InTeam.mobileNumber, undefined);
+
+    const s1TeammateProf = await s2.get(`/api/v1/student/team/members/${s1Id}/profile`).expect(200);
+    assert.equal(s1TeammateProf.body.data.mobileNumber, undefined);
+
+    // Unrelated student s3 is blocked from mentor/admin endpoints & teammate profile
+    await s3.get('/api/v1/mentor/directory').expect(403);
+    await s3.get('/api/v1/admin/users?role=student').expect(403);
+    await s3.get(`/api/v1/student/team/members/${s1Id}/profile`).expect(403);
   } finally {
     await pool.end();
     await fs.rm(storageDir, { recursive: true, force: true });

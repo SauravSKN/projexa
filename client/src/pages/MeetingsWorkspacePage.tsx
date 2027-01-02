@@ -53,10 +53,17 @@ function modeBadge(mode: MeetingMode) {
 }
 
 function stateBadge(m: OfficialMeeting) {
+  if (m.state === 'cancelled') return <Badge tone="danger">{m.outcome === 'not_held' ? 'Not Held' : 'Cancelled'}</Badge>;
+  if (m.outcome === 'held') {
+    if (m.report?.state === 'approved') return <Badge tone="success">Report Approved</Badge>;
+    if (m.report?.state === 'submitted') return <Badge tone="accent">Report Submitted</Badge>;
+    if (m.report?.state === 'changes_requested') return <Badge tone="danger">Changes Requested</Badge>;
+    return <Badge tone="accent">Held · Awaiting Report</Badge>;
+  }
+  if (m.verificationStatus === 'verified') return <Badge tone="success">Verified</Badge>;
+  if (m.verificationStatus === 'awaiting_verification') return <Badge tone="accent">Awaiting Verification</Badge>;
   if (m.state === 'completed') return <Badge tone="success">Completed</Badge>;
-  if (m.state === 'cancelled') return <Badge tone="danger">Cancelled</Badge>;
-  if (m.pastDue) return <Badge tone="danger">Past Scheduled Time</Badge>;
-  return <Badge tone="accent">Scheduled</Badge>;
+  return <Badge className="border-[var(--color-info-border)] bg-[var(--color-info-bg)] text-[var(--color-info)]">Confirmed</Badge>;
 }
 
 function requestBadge(state: MeetingRequest['state']) {
@@ -122,6 +129,39 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
   const [cancelTarget, setCancelTarget] = useState<OfficialMeeting | null>(null);
   const [cancelReason, setCancelReason] = useState('');
 
+  const [completeTarget, setCompleteTarget] = useState<OfficialMeeting | null>(null);
+  const [completeEntries, setCompleteEntries] = useState<Record<string, AttendanceStatus | ''>>({});
+  const [completeDescription, setCompleteDescription] = useState('');
+
+  const [summaryTarget, setSummaryTarget] = useState<OfficialMeeting | null>(null);
+  const [summaryDescription, setSummaryDescription] = useState('');
+
+  // Checkpoint 4: Outcome + Shared Report + Mentor Review modals
+  const [outcomeTarget, setOutcomeTarget] = useState<OfficialMeeting | null>(null);
+  const [outcomeChoice, setOutcomeChoice] = useState<'held' | 'not_held'>('held');
+  const [outcomeEntries, setOutcomeEntries] = useState<Record<string, AttendanceStatus | ''>>({});
+  const [outcomeAuthRepId, setOutcomeAuthRepId] = useState('');
+  const [outcomeReason, setOutcomeReason] = useState('');
+  const [outcomeReschedule, setOutcomeReschedule] = useState(false);
+  const [outcomeNextDate, setOutcomeNextDate] = useState('');
+  const [outcomeNextTime, setOutcomeNextTime] = useState('10:00');
+  const [outcomeNextVenue, setOutcomeNextVenue] = useState('Room 301');
+
+  const [reportTarget, setReportTarget] = useState<OfficialMeeting | null>(null);
+  const [repNotes, setRepNotes] = useState('');
+  const [repAccomplished, setRepAccomplished] = useState<string[]>([]);
+  const [repTasks, setRepTasks] = useState<Array<{ clientKey: string; title: string; description: string; assigneeIds: string[] }>>([]);
+
+  const [reviewReportTarget, setReviewReportTarget] = useState<OfficialMeeting | null>(null);
+  const [revNotes, setRevNotes] = useState('');
+  const [revTasks, setRevTasks] = useState<Array<{ clientKey: string; title: string; description: string; assigneeIds: string[]; points: string }>>([]);
+  const [revFeedback, setRevFeedback] = useState('');
+  const [revScheduleNext, setRevScheduleNext] = useState(false);
+  const [revNextDate, setRevNextDate] = useState('');
+  const [revNextTime, setRevNextTime] = useState('10:00');
+  const [revNextMode, setRevNextMode] = useState<MeetingMode>('offline');
+  const [revNextVenue, setRevNextVenue] = useState('Room 301');
+
   const [rejectTarget, setRejectTarget] = useState<{ req: MeetingRequest; decision: 'corrections' | 'rejected' } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -146,7 +186,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
   useEffect(() => {
     setModalError(null);
     setFieldErrors({});
-  }, [scheduleOpen, cancelTarget, rejectTarget, corrModal, actionItemOpen]);
+  }, [scheduleOpen, cancelTarget, completeTarget, summaryTarget, outcomeTarget, reportTarget, reviewReportTarget, rejectTarget, corrModal, actionItemOpen]);
   const [aiTitle, setAiTitle] = useState('');
   const [aiDesc, setAiDesc] = useState('');
   const [aiDue, setAiDue] = useState('');
@@ -596,7 +636,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
             />
           ) : (
             <div className="grid gap-4 lg:grid-cols-12">
-              <div className="space-y-3 lg:col-span-5">
+              <div className="space-y-3 lg:col-span-4">
                 {filteredMeetings.map((m) => (
                   <button
                     key={m.id}
@@ -630,7 +670,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
               </div>
 
               {selectedMeeting && (
-                <div className="space-y-4 lg:col-span-7">
+                <div className="space-y-4 lg:col-span-8">
                   <Card className="space-y-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -661,6 +701,27 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                         {role === 'mentor' && selectedMeeting.state === 'scheduled' && (
                           <>
                             <Button
+                              size="sm"
+                              onClick={() => {
+                                const initial: Record<string, AttendanceStatus | ''> = {};
+                                for (const p of selectedMeeting.participants.filter((pt) => !pt.removedAt)) {
+                                  initial[p.studentId] =
+                                    p.attendanceStatus === 'present' || p.attendanceStatus === 'absent' ? p.attendanceStatus : '';
+                                }
+                                setOutcomeChoice('held');
+                                setOutcomeEntries(initial);
+                                setOutcomeAuthRepId(selectedMeeting.authorizedReporterId ?? '');
+                                setOutcomeReason('');
+                                setOutcomeReschedule(false);
+                                setOutcomeNextDate(selectedMeeting.dateIst);
+                                setOutcomeNextTime(selectedMeeting.startTimeIst);
+                                setOutcomeNextVenue(selectedMeeting.venue || 'Room 301');
+                                setOutcomeTarget(selectedMeeting);
+                              }}
+                            >
+                              <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Mark Outcome
+                            </Button>
+                            <Button
                               variant="secondary"
                               size="sm"
                               onClick={() => openScheduleModal({ kind: 'reschedule', meeting: selectedMeeting })}
@@ -679,6 +740,69 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                             </Button>
                           </>
                         )}
+                        {role === 'student' && selectedMeeting.canEditReport && (
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              const existing = selectedMeeting.report;
+                              setRepNotes(existing?.meetingNotes ?? '');
+                              setRepAccomplished(existing?.accomplishedTaskIds ?? []);
+                              setRepTasks(
+                                existing?.proposedTasks.map((pt, i) => ({
+                                  clientKey: pt.clientKey || `t-${i + 1}`,
+                                  title: pt.title,
+                                  description: pt.description,
+                                  assigneeIds: pt.assigneeIds,
+                                })) ?? [],
+                              );
+                              setReportTarget(selectedMeeting);
+                            }}
+                          >
+                            <CheckCircle2 className="mr-1 h-3.5 w-3.5" />{' '}
+                            {selectedMeeting.report ? 'Edit Shared Report' : 'Prepare Shared Report'}
+                          </Button>
+                        )}
+                        {role === 'mentor' &&
+                          selectedMeeting.outcome === 'held' &&
+                          selectedMeeting.report &&
+                          selectedMeeting.report.state !== 'approved' && (
+                            <Button
+                              size="sm"
+                              onClick={() => {
+                                const existing = selectedMeeting.report!;
+                                setRevNotes(existing.meetingNotes);
+                                setRevTasks(
+                                  existing.proposedTasks.map((pt, i) => ({
+                                    clientKey: pt.clientKey || `t-${i + 1}`,
+                                    title: pt.title,
+                                    description: pt.description,
+                                    assigneeIds: pt.assigneeIds,
+                                    points: pt.points != null ? String(pt.points) : '',
+                                  })),
+                                );
+                                setRevFeedback('');
+                                setRevScheduleNext(false);
+                                setRevNextDate('');
+                                setRevNextTime('10:00');
+                                setRevNextMode('offline');
+                                setRevNextVenue('Room 301');
+                                setReviewReportTarget(selectedMeeting);
+                              }}
+                            >
+                              <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Review Shared Report
+                            </Button>
+                          )}
+                        {role === 'student' && selectedMeeting.canSubmitSummary && (
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setSummaryDescription('');
+                              setSummaryTarget(selectedMeeting);
+                            }}
+                          >
+                            <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Submit Meeting Summary
+                          </Button>
+                        )}
                       </div>
                     </div>
 
@@ -695,7 +819,9 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
 
                     <div>
                       <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Agenda</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-ink)]">{selectedMeeting.agenda}</p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-ink)]">
+                        {selectedMeeting.agenda?.trim() || 'No agenda provided'}
+                      </p>
                       {selectedMeeting.instructions && (
                         <p className="mt-2 text-xs text-[var(--text-muted)]">
                           <span className="font-medium">Instructions:</span> {selectedMeeting.instructions}
@@ -706,7 +832,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                     {(selectedMeeting.projectTitle || selectedMeeting.milestoneTitle) && (
                       <div className="flex flex-wrap gap-2 text-xs">
                         {selectedMeeting.projectTitle && (
-                          <Badge tone="neutral">Project: {selectedMeeting.projectTitle}</Badge>
+                          <Badge tone="neutral">Related Project: {selectedMeeting.projectTitle}</Badge>
                         )}
                         {selectedMeeting.milestoneTitle && (
                           <Badge tone="accent">
@@ -719,13 +845,182 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                       </div>
                     )}
 
+                    {selectedMeeting.outcome === 'held' && (
+                      <div className="space-y-3 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-subtle)] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                            Shared Team Meeting Report
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            {selectedMeeting.authorizedReporterName && (
+                              <span className="text-[var(--text-muted)]">
+                                Reporter: <strong className="text-[var(--text-ink)]">{selectedMeeting.authorizedReporterName}</strong>
+                              </span>
+                            )}
+                            <Badge
+                              tone={
+                                selectedMeeting.report?.state === 'approved'
+                                  ? 'success'
+                                  : selectedMeeting.report?.state === 'changes_requested'
+                                    ? 'danger'
+                                    : 'accent'
+                              }
+                            >
+                              {selectedMeeting.report?.state === 'approved'
+                                ? 'Approved'
+                                : selectedMeeting.report?.state === 'submitted'
+                                  ? 'Submitted'
+                                  : selectedMeeting.report?.state === 'changes_requested'
+                                    ? 'Changes Requested'
+                                    : selectedMeeting.report?.state === 'draft'
+                                      ? 'Draft'
+                                      : 'Awaiting Report'}
+                            </Badge>
+                          </div>
+                        </div>
+
+                        {role === 'mentor' && selectedMeeting.report?.state !== 'approved' && (
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="text-[var(--text-muted)]">Authorize substitute reporter (if leader absent):</span>
+                            <Select
+                              aria-label="Authorize substitute reporter"
+                              value={selectedMeeting.authorizedReporterId ?? ''}
+                              onChange={(e) => {
+                                if (!e.target.value) return;
+                                void runAction(
+                                  { action: 'authorizeReporter', id: selectedMeeting.id, studentId: e.target.value },
+                                  'Authorized student to prepare the shared meeting report.',
+                                );
+                              }}
+                              className="max-w-xs"
+                            >
+                              <option value="">Select present member...</option>
+                              {selectedMeeting.participants
+                                .filter((p) => !p.removedAt && p.attendanceStatus === 'present')
+                                .map((p) => (
+                                  <option key={p.studentId} value={p.studentId}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                            </Select>
+                          </div>
+                        )}
+
+                        {selectedMeeting.report ? (
+                          <div className="space-y-3">
+                            {selectedMeeting.report.mentorFeedback && (
+                              <Notice tone={selectedMeeting.report.state === 'approved' ? 'info' : 'error'}>
+                                <strong>Mentor Feedback:</strong> {selectedMeeting.report.mentorFeedback}
+                              </Notice>
+                            )}
+                            <div className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3">
+                              <p className="text-xs font-semibold text-[var(--text-muted)]">Meeting Notes</p>
+                              <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-ink)]">
+                                {selectedMeeting.report.meetingNotes || '—'}
+                              </p>
+                            </div>
+                            {selectedMeeting.report.proposedTasks.length > 0 && (
+                              <div className="space-y-2">
+                                <p className="text-xs font-semibold text-[var(--text-muted)]">
+                                  Meeting Tasks ({selectedMeeting.report.proposedTasks.length})
+                                </p>
+                                {selectedMeeting.report.proposedTasks.map((pt, idx) => (
+                                  <div
+                                    key={pt.clientKey || idx}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] p-2.5 text-xs"
+                                  >
+                                    <div>
+                                      <p className="font-semibold text-[var(--text-ink)]">{pt.title}</p>
+                                      {pt.description && <p className="text-[var(--text-muted)]">{pt.description}</p>}
+                                      <p className="mt-0.5 text-[var(--text-muted)]">
+                                        Assignees: {(pt.assigneeNames ?? []).join(', ') || 'Team'}
+                                      </p>
+                                    </div>
+                                    <Badge tone={pt.points ? 'success' : 'neutral'}>
+                                      {pt.points ? `${pt.points} pts` : 'Points pending'}
+                                    </Badge>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            <p className="text-xs text-[var(--text-muted)]">
+                              Revision v{selectedMeeting.report.revision} · {selectedMeeting.report.versions.length} recorded version(s)
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-[var(--text-muted)]">
+                            Waiting for the Team Leader (or mentor-authorized present member) to prepare and submit the shared meeting report.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {selectedMeeting.state === 'completed' && !selectedMeeting.outcome && selectedMeeting.verificationStatus !== 'legacy' && (
+                      <div className="space-y-3 rounded-xl border border-[var(--border-warm)] bg-[var(--bg-subtle)] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                            Meeting Verification &amp; Summaries
+                          </p>
+                          <span className="text-xs font-medium text-[var(--text-ink)] tabular-nums">
+                            {selectedMeeting.verificationProgress.submitted} of {selectedMeeting.verificationProgress.total} student summaries submitted
+                          </span>
+                        </div>
+
+                        {selectedMeeting.completionDescription && (
+                          <div className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                              <span className="font-medium text-[var(--text-ink)]">
+                                {selectedMeeting.completedByName ?? selectedMeeting.mentorName} · Mentor
+                              </span>
+                              {selectedMeeting.completedAt && (
+                                <span>{new Date(selectedMeeting.completedAt).toLocaleDateString()}</span>
+                              )}
+                            </div>
+                            <p className="mt-1.5 whitespace-pre-wrap text-sm text-[var(--text-ink)]">
+                              {selectedMeeting.completionDescription}
+                            </p>
+                          </div>
+                        )}
+
+                        {selectedMeeting.pendingSummaryStudentNames.length > 0 && (
+                          <p className="text-xs text-[var(--text-muted)]">
+                            Pending confirmation: {selectedMeeting.pendingSummaryStudentNames.join(', ')}
+                          </p>
+                        )}
+
+                        {role === 'student' && !selectedMeeting.mySummarySubmitted && (
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {selectedMeeting.canSubmitSummary
+                              ? 'Submit your meeting summary to view the mentor description, teammate summaries, and complete verification.'
+                              : 'Only students marked Present can view or submit meeting verification summaries.'}
+                          </p>
+                        )}
+
+                        {selectedMeeting.studentSummaries.length > 0 && (
+                          <div className="space-y-2">
+                            {selectedMeeting.studentSummaries.map((s) => (
+                              <div key={s.id} className="rounded-lg border border-[var(--border-warm)] bg-[var(--bg-surface)] p-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                                  <span className="font-medium text-[var(--text-ink)]">
+                                    {s.studentName} · Student
+                                  </span>
+                                  <span>{new Date(s.submittedAt).toLocaleDateString()}</span>
+                                </div>
+                                <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-ink)]">{s.description}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* Participants & Attendance Marking */}
                     <div className="space-y-2 border-t border-[var(--border-warm)] pt-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h4 className="text-sm font-semibold text-[var(--text-ink)]">
                           Participants ({selectedMeeting.participants.filter((p) => !p.removedAt).length})
                         </h4>
-                        {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
+                        {role === 'mentor' && selectedMeeting.state === 'completed' && (
                           <div className="flex flex-wrap gap-2">
                             <Button
                               variant="secondary"
@@ -773,7 +1068,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               {p.removedAt && <Badge tone="neutral">Removed before meeting</Badge>}
                             </div>
 
-                            {role === 'mentor' && !p.removedAt && selectedMeeting.state !== 'cancelled' ? (
+                            {role === 'mentor' && !p.removedAt && selectedMeeting.state === 'completed' ? (
                               <div className="flex flex-wrap items-center gap-2">
                                 {(['present', 'absent'] as const).map((st) => (
                                   <button
@@ -845,7 +1140,7 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                         ))}
                       </div>
 
-                      {role === 'mentor' && selectedMeeting.state !== 'cancelled' && (
+                      {role === 'mentor' && selectedMeeting.state === 'completed' && (
                         <div className="flex justify-end pt-2">
                           <Button
                             disabled={busy}
@@ -863,11 +1158,11 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
                               }
                               void runAction(
                                 { action: 'markAttendance', id: selectedMeeting.id, entries },
-                                'Attendance finalized and meeting marked completed.',
+                                'Attendance updated.',
                               );
                             }}
                           >
-                            <CheckCircle2 className="mr-1.5 h-4 w-4" /> Save Attendance &amp; Complete
+                            <CheckCircle2 className="mr-1.5 h-4 w-4" /> Update Attendance
                           </Button>
                         </div>
                       )}
@@ -1598,6 +1893,684 @@ export function MeetingsWorkspacePage({ role }: { role: 'student' | 'mentor' }) 
             </>
           )}
         </div>
+      </Modal>
+
+      {/* COMPLETE MEETING MODAL (Mentor) */}
+      <Modal
+        open={Boolean(completeTarget)}
+        onClose={() => setCompleteTarget(null)}
+        size="md"
+        title="Complete Meeting"
+        description="Record Present/Absent attendance for each participant and enter a short meeting description."
+      >
+        {completeTarget && (
+          <div className="space-y-4">
+            {modalError && <Notice tone="error">{modalError}</Notice>}
+
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                Participant Attendance
+              </p>
+              <div className="divide-y divide-[var(--border-warm)] rounded-lg border border-[var(--border-warm)]">
+                {completeTarget.participants
+                  .filter((p) => !p.removedAt)
+                  .map((p) => {
+                    const currentVal = completeEntries[p.studentId] ?? '';
+                    return (
+                      <div key={p.studentId} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                        <span className="text-sm font-medium text-[var(--text-ink)]">{p.name}</span>
+                        <div className="flex gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={currentVal === 'present' ? 'primary' : 'secondary'}
+                            onClick={() => {
+                              setCompleteEntries((prev) => ({ ...prev, [p.studentId]: 'present' }));
+                              setFieldErrors((prev) => ({ ...prev, entries: '' }));
+                            }}
+                          >
+                            Present
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={currentVal === 'absent' ? 'danger' : 'secondary'}
+                            onClick={() => {
+                              setCompleteEntries((prev) => ({ ...prev, [p.studentId]: 'absent' }));
+                              setFieldErrors((prev) => ({ ...prev, entries: '' }));
+                            }}
+                          >
+                            Absent
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+              {fieldErrors.entries && (
+                <p role="alert" className="text-xs font-medium text-[var(--color-danger-text)]">
+                  {fieldErrors.entries}
+                </p>
+              )}
+            </div>
+
+            <Field label="Meeting Description" htmlFor="complete-meeting-desc" required error={fieldErrors.completeDescription}>
+              <Textarea
+                id="complete-meeting-desc"
+                rows={3}
+                placeholder="Summarize key outcomes, progress reviewed, and next steps..."
+                value={completeDescription}
+                invalid={Boolean(fieldErrors.completeDescription)}
+                onChange={(e) => {
+                  setCompleteDescription(e.target.value);
+                  if (fieldErrors.completeDescription && e.target.value.trim().length >= 5) {
+                    setFieldErrors((prev) => ({ ...prev, completeDescription: '' }));
+                  }
+                }}
+              />
+            </Field>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setCompleteTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  const active = completeTarget.participants.filter((p) => !p.removedAt);
+                  const missing = active.some((p) => !['present', 'absent'].includes(completeEntries[p.studentId] ?? ''));
+                  const errs: Record<string, string> = {};
+                  if (missing) errs.entries = 'Mark Present or Absent for every participant.';
+                  if (completeDescription.trim().length < 5) {
+                    errs.completeDescription = 'Enter a meeting description (at least 5 characters).';
+                  }
+                  if (Object.keys(errs).length > 0) {
+                    setFieldErrors(errs);
+                    return;
+                  }
+                  const entries = active.map((p) => ({
+                    studentId: p.studentId,
+                    status: completeEntries[p.studentId] as AttendanceStatus,
+                    remarks: '',
+                  }));
+                  const ok = await runAction(
+                    { action: 'completeMeeting', id: completeTarget.id, entries, description: completeDescription.trim() },
+                    'Meeting completed and present students notified.',
+                    'modal',
+                  );
+                  if (ok) setCompleteTarget(null);
+                }}
+              >
+                {busy ? 'Completing...' : 'Complete Meeting'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* MARK MEETING OUTCOME MODAL (Mentor: Held vs Not Held/Rescheduled) */}
+      <Modal
+        open={Boolean(outcomeTarget)}
+        onClose={() => setOutcomeTarget(null)}
+        size="md"
+        title="Record Meeting Outcome"
+        description="Mark whether the meeting was Held (with attendance) or Not Held / Rescheduled."
+      >
+        {outcomeTarget && (
+          <div className="space-y-4">
+            {modalError && <Notice tone="error">{modalError}</Notice>}
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant={outcomeChoice === 'held' ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => setOutcomeChoice('held')}
+              >
+                Held / Completed
+              </Button>
+              <Button
+                type="button"
+                variant={outcomeChoice === 'not_held' ? 'danger' : 'secondary'}
+                size="sm"
+                onClick={() => setOutcomeChoice('not_held')}
+              >
+                Not Held / Rescheduled
+              </Button>
+            </div>
+
+            {outcomeChoice === 'held' ? (
+              <>
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+                    Explicit Participant Attendance
+                  </p>
+                  <div className="divide-y divide-[var(--border-warm)] rounded-lg border border-[var(--border-warm)]">
+                    {outcomeTarget.participants
+                      .filter((p) => !p.removedAt)
+                      .map((p) => {
+                        const val = outcomeEntries[p.studentId] ?? '';
+                        return (
+                          <div key={p.studentId} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                            <span className="font-medium text-[var(--text-ink)]">{p.name}</span>
+                            <div className="flex gap-1.5">
+                              {(['present', 'absent'] as const).map((st) => (
+                                <button
+                                  key={st}
+                                  type="button"
+                                  onClick={() => setOutcomeEntries((prev) => ({ ...prev, [p.studentId]: st }))}
+                                  className={`rounded-lg px-2.5 py-1 text-xs font-medium capitalize ${
+                                    val === st
+                                      ? st === 'present'
+                                        ? 'bg-[var(--color-success-solid)] text-white'
+                                        : 'bg-[var(--color-danger)] text-white'
+                                      : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-ink)]'
+                                  }`}
+                                >
+                                  {st}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+                <Field label="Authorized Report Editor (optional if leader is Present)" htmlFor="out-auth-rep">
+                  <Select id="out-auth-rep" value={outcomeAuthRepId} onChange={(e) => setOutcomeAuthRepId(e.target.value)}>
+                    <option value="">Default: Team Leader (if Present)</option>
+                    {outcomeTarget.participants
+                      .filter((p) => !p.removedAt && outcomeEntries[p.studentId] === 'present')
+                      .map((p) => (
+                        <option key={p.studentId} value={p.studentId}>
+                          {p.name} (Present)
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+              </>
+            ) : (
+              <>
+                <Field label="Reason for Not Held" htmlFor="out-reason" required>
+                  <Textarea
+                    id="out-reason"
+                    rows={2}
+                    value={outcomeReason}
+                    onChange={(e) => setOutcomeReason(e.target.value)}
+                    placeholder="Explain why the meeting was not held..."
+                  />
+                </Field>
+                <label className="flex items-center gap-2 text-xs text-[var(--text-ink)]">
+                  <input
+                    type="checkbox"
+                    checked={outcomeReschedule}
+                    onChange={(e) => setOutcomeReschedule(e.target.checked)}
+                  />
+                  Reschedule this meeting now
+                </label>
+                {outcomeReschedule && (
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <Field label="New Date (IST)" required>
+                      <Input type="date" value={outcomeNextDate} onChange={(e) => setOutcomeNextDate(e.target.value)} />
+                    </Field>
+                    <Field label="Start Time" required>
+                      <Input type="time" value={outcomeNextTime} onChange={(e) => setOutcomeNextTime(e.target.value)} />
+                    </Field>
+                    <Field label="Venue / Link" required>
+                      <Input value={outcomeNextVenue} onChange={(e) => setOutcomeNextVenue(e.target.value)} />
+                    </Field>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setOutcomeTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  if (outcomeChoice === 'not_held') {
+                    if (outcomeReason.trim().length < 3) {
+                      setModalError('Provide a reason (minimum 3 characters).');
+                      return;
+                    }
+                    const payload: Record<string, unknown> = {
+                      action: 'markOutcome',
+                      id: outcomeTarget.id,
+                      outcome: 'not_held',
+                      reason: outcomeReason.trim(),
+                    };
+                    if (outcomeReschedule) {
+                      payload.reschedule = {
+                        meetingDate: outcomeNextDate,
+                        startTime: outcomeNextTime,
+                        durationMinutes: outcomeTarget.durationMinutes,
+                        mode: outcomeTarget.mode,
+                        venue: outcomeNextVenue,
+                      };
+                    }
+                    const ok = await runAction(payload, outcomeReschedule ? 'Meeting marked Not Held and rescheduled.' : 'Meeting marked Not Held.', 'modal');
+                    if (ok) setOutcomeTarget(null);
+                    return;
+                  }
+                  const active = outcomeTarget.participants.filter((p) => !p.removedAt);
+                  if (active.some((p) => !outcomeEntries[p.studentId])) {
+                    setModalError('Mark Present or Absent for every participant.');
+                    return;
+                  }
+                  const entries = active.map((p) => ({
+                    studentId: p.studentId,
+                    status: outcomeEntries[p.studentId] as AttendanceStatus,
+                    remarks: '',
+                  }));
+                  const ok = await runAction(
+                    {
+                      action: 'markOutcome',
+                      id: outcomeTarget.id,
+                      outcome: 'held',
+                      entries,
+                      ...(outcomeAuthRepId ? { authorizedReporterId: outcomeAuthRepId } : {}),
+                    },
+                    'Meeting marked Held. Authorized reporter notified to prepare the shared report.',
+                    'modal',
+                  );
+                  if (ok) setOutcomeTarget(null);
+                }}
+              >
+                {busy ? 'Saving...' : 'Confirm Outcome'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* SHARED MEETING REPORT MODAL (Leader / Authorized Present Member) */}
+      <Modal
+        open={Boolean(reportTarget)}
+        onClose={() => setReportTarget(null)}
+        size="lg"
+        title="Shared Team Meeting Report"
+        description="Record tasks accomplished, new tasks to assign, and meeting notes for mentor review."
+      >
+        {reportTarget && (() => {
+          const teamCtx = ws.teams.find((t) => t.id === reportTarget.teamId);
+          const projTasks = teamCtx?.projectTasks ?? [];
+          const members = teamCtx?.members ?? [];
+          return (
+            <div className="space-y-4">
+              {modalError && <Notice tone="error">{modalError}</Notice>}
+              {projTasks.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-[var(--text-muted)]">Tasks Accomplished / Discussed</p>
+                  <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-[var(--border-warm)] p-2">
+                    {projTasks.map((pt) => (
+                      <label key={pt.id} className="flex items-center gap-2 text-xs text-[var(--text-ink)]">
+                        <input
+                          type="checkbox"
+                          checked={repAccomplished.includes(pt.id)}
+                          onChange={(e) =>
+                            setRepAccomplished((prev) =>
+                              e.target.checked ? [...prev, pt.id] : prev.filter((id) => id !== pt.id),
+                            )
+                          }
+                        />
+                        <span>{pt.title}</span>
+                        <Badge tone="neutral">{pt.state}</Badge>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-[var(--text-muted)]">New Tasks Proposed</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      setRepTasks((prev) => [
+                        ...prev,
+                        {
+                          clientKey: `t-${Date.now()}-${prev.length + 1}`,
+                          title: '',
+                          description: '',
+                          assigneeIds: members[0] ? [members[0].id] : [],
+                        },
+                      ])
+                    }
+                  >
+                    + Add Task
+                  </Button>
+                </div>
+                {repTasks.map((t, idx) => (
+                  <div key={t.clientKey} className="space-y-2 rounded-lg border border-[var(--border-warm)] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <Input
+                        placeholder={`Task #${idx + 1} title`}
+                        value={t.title}
+                        onChange={(e) =>
+                          setRepTasks((prev) => prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setRepTasks((prev) => prev.filter((_, i) => i !== idx))}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                    <Input
+                      placeholder="Short task description"
+                      value={t.description}
+                      onChange={(e) =>
+                        setRepTasks((prev) => prev.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)))
+                      }
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      {members.map((m) => (
+                        <label key={m.id} className="flex items-center gap-1 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={t.assigneeIds.includes(m.id)}
+                            onChange={(e) =>
+                              setRepTasks((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx
+                                    ? {
+                                        ...x,
+                                        assigneeIds: e.target.checked
+                                          ? [...x.assigneeIds, m.id]
+                                          : x.assigneeIds.filter((id) => id !== m.id),
+                                      }
+                                    : x,
+                                ),
+                              )
+                            }
+                          />
+                          {m.name}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <Field label="Meeting Notes" htmlFor="rep-notes" required>
+                <Textarea
+                  id="rep-notes"
+                  rows={3}
+                  value={repNotes}
+                  onChange={(e) => setRepNotes(e.target.value)}
+                  placeholder="Summarize key decisions, blockers, and next steps..."
+                />
+              </Field>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => setReportTarget(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={async () => {
+                    const ok = await runAction(
+                      {
+                        action: 'saveMeetingReport',
+                        id: reportTarget.id,
+                        revision: reportTarget.report?.revision,
+                        accomplishedTaskIds: repAccomplished,
+                        proposedTasks: repTasks,
+                        meetingNotes: repNotes,
+                      },
+                      'Shared meeting report draft saved.',
+                      'modal',
+                    );
+                    if (ok) setReportTarget(null);
+                  }}
+                >
+                  Save Draft
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    const ok = await runAction(
+                      {
+                        action: 'submitMeetingReport',
+                        id: reportTarget.id,
+                        revision: reportTarget.report?.revision,
+                        accomplishedTaskIds: repAccomplished,
+                        proposedTasks: repTasks,
+                        meetingNotes: repNotes,
+                      },
+                      'Shared meeting report submitted for mentor review.',
+                      'modal',
+                    );
+                    if (ok) setReportTarget(null);
+                  }}
+                >
+                  {busy ? 'Submitting...' : 'Submit Report'}
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+
+      {/* MENTOR REVIEW SHARED REPORT MODAL */}
+      <Modal
+        open={Boolean(reviewReportTarget)}
+        onClose={() => setReviewReportTarget(null)}
+        size="lg"
+        title="Review Shared Meeting Report"
+        description="Assign points to proposed tasks, optionally schedule the next meeting to set deadlines, or request changes."
+      >
+        {reviewReportTarget && reviewReportTarget.report && (
+          <div className="space-y-4">
+            {modalError && <Notice tone="error">{modalError}</Notice>}
+            <Field label="Meeting Notes (editable)" htmlFor="rev-notes">
+              <Textarea id="rev-notes" rows={3} value={revNotes} onChange={(e) => setRevNotes(e.target.value)} />
+            </Field>
+            {revTasks.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[var(--text-muted)]">Proposed Tasks &amp; Mentor Point Allocation</p>
+                {revTasks.map((t, idx) => (
+                  <div key={t.clientKey} className="grid gap-2 rounded-lg border border-[var(--border-warm)] p-3 sm:grid-cols-12">
+                    <div className="sm:col-span-8 space-y-1">
+                      <Input
+                        value={t.title}
+                        onChange={(e) =>
+                          setRevTasks((prev) => prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
+                        }
+                      />
+                      <Input
+                        value={t.description}
+                        placeholder="Description"
+                        onChange={(e) =>
+                          setRevTasks((prev) => prev.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)))
+                        }
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <Field label="Points (1–10000)" required>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={10000}
+                          value={t.points}
+                          placeholder="e.g. 20"
+                          onChange={(e) =>
+                            setRevTasks((prev) => prev.map((x, i) => (i === idx ? { ...x, points: e.target.value } : x)))
+                          }
+                        />
+                      </Field>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2 rounded-lg border border-[var(--border-warm)] p-3">
+              <label className="flex items-center gap-2 text-xs font-medium text-[var(--text-ink)]">
+                <input
+                  type="checkbox"
+                  checked={revScheduleNext}
+                  onChange={(e) => setRevScheduleNext(e.target.checked)}
+                />
+                Schedule Next Meeting Now (sets deadline for pending tasks)
+              </label>
+              {revScheduleNext && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Next Meeting Date (IST)" required>
+                    <Input type="date" value={revNextDate} onChange={(e) => setRevNextDate(e.target.value)} />
+                  </Field>
+                  <Field label="Start Time (IST)" required>
+                    <Input type="time" value={revNextTime} onChange={(e) => setRevNextTime(e.target.value)} />
+                  </Field>
+                  <Field label="Mode">
+                    <Select value={revNextMode} onChange={(e) => setRevNextMode(e.target.value as MeetingMode)}>
+                      <option value="offline">Offline</option>
+                      <option value="online">Online (https://)</option>
+                    </Select>
+                  </Field>
+                  <Field label={revNextMode === 'online' ? 'Meeting URL' : 'Venue'} required>
+                    <Input value={revNextVenue} onChange={(e) => setRevNextVenue(e.target.value)} />
+                  </Field>
+                </div>
+              )}
+            </div>
+
+            <Field label="Review Feedback (required for Request Changes)" htmlFor="rev-feedback">
+              <Input
+                id="rev-feedback"
+                value={revFeedback}
+                onChange={(e) => setRevFeedback(e.target.value)}
+                placeholder="Optional approval comment or required change notes..."
+              />
+            </Field>
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setReviewReportTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={busy}
+                onClick={async () => {
+                  const ok = await runAction(
+                    {
+                      action: 'reviewMeetingReport',
+                      id: reviewReportTarget.id,
+                      revision: reviewReportTarget.report!.revision,
+                      decision: 'changes_requested',
+                      feedback: revFeedback,
+                    },
+                    'Changes requested on meeting report.',
+                    'modal',
+                  );
+                  if (ok) setReviewReportTarget(null);
+                }}
+              >
+                Request Changes
+              </Button>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  const payload: Record<string, unknown> = {
+                    action: 'reviewMeetingReport',
+                    id: reviewReportTarget.id,
+                    revision: reviewReportTarget.report!.revision,
+                    decision: 'approved',
+                    meetingNotes: revNotes,
+                    proposedTasks: revTasks.map((t) => ({
+                      clientKey: t.clientKey,
+                      title: t.title,
+                      description: t.description,
+                      assigneeIds: t.assigneeIds,
+                      points: Number(t.points),
+                    })),
+                    feedback: revFeedback,
+                  };
+                  if (revScheduleNext) {
+                    payload.nextMeeting = {
+                      meetingDate: revNextDate,
+                      startTime: revNextTime,
+                      durationMinutes: 45,
+                      mode: revNextMode,
+                      venue: revNextVenue,
+                    };
+                  }
+                  const ok = await runAction(payload, 'Meeting report approved and official tasks created.', 'modal');
+                  if (ok) setReviewReportTarget(null);
+                }}
+              >
+                {busy ? 'Approving...' : 'Approve & Create Tasks'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* SUBMIT MEETING SUMMARY MODAL (Present Student - Legacy 0020) */}
+      <Modal
+        open={Boolean(summaryTarget)}
+        onClose={() => setSummaryTarget(null)}
+        size="sm"
+        title="Submit Meeting Summary"
+      >
+        {summaryTarget && (
+          <div className="space-y-4">
+            {modalError && <Notice tone="error">{modalError}</Notice>}
+            <Field label="Meeting Description" htmlFor="student-meeting-summary" required error={fieldErrors.summaryDescription}>
+              <Textarea
+                id="student-meeting-summary"
+                rows={4}
+                placeholder="Describe what was discussed and your key takeaways..."
+                value={summaryDescription}
+                invalid={Boolean(fieldErrors.summaryDescription)}
+                onChange={(e) => {
+                  setSummaryDescription(e.target.value);
+                  if (fieldErrors.summaryDescription && e.target.value.trim().length >= 5) {
+                    setFieldErrors((prev) => ({ ...prev, summaryDescription: '' }));
+                  }
+                }}
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setSummaryTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  if (summaryDescription.trim().length < 5) {
+                    setFieldErrors({ summaryDescription: 'Enter a meeting description (at least 5 characters).' });
+                    return;
+                  }
+                  const ok = await runAction(
+                    { action: 'submitMeetingSummary', id: summaryTarget.id, description: summaryDescription.trim() },
+                    'Meeting summary submitted.',
+                    'modal',
+                  );
+                  if (ok) setSummaryTarget(null);
+                }}
+              >
+                {busy ? 'Submitting...' : 'Submit Summary'}
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* CANCEL MEETING MODAL */}

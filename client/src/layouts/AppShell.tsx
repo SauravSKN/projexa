@@ -55,6 +55,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Meetings & Attendance', to: '/student/meetings', icon: CalendarDays },
     { label: 'Progress & Reports', to: '/student/progress', icon: ChartNoAxesCombined },
     { label: 'Final Submission', to: '/student/final-submission', icon: FileCheck2 },
+    { label: 'Notifications', to: '/student/notifications', icon: Bell },
     { label: 'Profile', to: '/student/profile', icon: UserRound },
   ],
   mentor: [
@@ -66,6 +67,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Meetings & Attendance', to: '/mentor/meetings', icon: CalendarDays },
     { label: 'Progress & Evaluation', to: '/mentor/progress', icon: ChartNoAxesCombined },
     { label: 'Final Submissions', to: '/mentor/final-submissions', icon: FileCheck2 },
+    { label: 'Notifications', to: '/mentor/notifications', icon: Bell },
   ],
   admin: [
     { label: 'Overview', to: '/admin/home', icon: Home },
@@ -73,6 +75,7 @@ const ROLE_NAV: Record<Role, NavItem[]> = {
     { label: 'Academic Sessions', to: '/admin/sessions', icon: CalendarDays },
     { label: 'Teams & Projects', to: '/admin/projects', icon: FolderOpen },
     { label: 'Policies & Reports', to: '/admin/reports', icon: FileText },
+    { label: 'Notifications', to: '/admin/notifications', icon: Bell },
     { label: 'Audit & Settings', to: '/admin/settings', icon: Settings },
   ],
 };
@@ -88,11 +91,13 @@ function SidebarNav({
   roleLabel,
   isCompact,
   pathname,
+  unreadCount,
 }: {
   items: NavItem[];
   roleLabel: string;
   isCompact: boolean;
   pathname: string;
+  unreadCount: number;
 }) {
   const navRef = useRef<HTMLElement>(null);
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
@@ -167,6 +172,10 @@ function SidebarNav({
 
         {items.map((item) => {
           const Icon = item.icon;
+          const isNotifications = item.to.endsWith('/notifications');
+          const navBadge = unreadCount > 99 ? '99+' : String(unreadCount);
+          const tooltipLabel =
+            isNotifications && unreadCount > 0 ? `${item.label} (${navBadge} unread)` : item.label;
           return (
             <NavLink
               key={item.to}
@@ -174,10 +183,10 @@ function SidebarNav({
               ref={(el) => {
                 linkRefs.current[item.to] = el;
               }}
-              aria-label={isCompact ? item.label : undefined}
-              onMouseEnter={(e) => showTooltip(item.label, e.currentTarget)}
+              aria-label={isCompact ? tooltipLabel : undefined}
+              onMouseEnter={(e) => showTooltip(tooltipLabel, e.currentTarget)}
               onMouseLeave={() => setTooltip(null)}
-              onFocus={(e) => showTooltip(item.label, e.currentTarget)}
+              onFocus={(e) => showTooltip(tooltipLabel, e.currentTarget)}
               onBlur={() => setTooltip(null)}
               className={({ isActive }) =>
                 cn(
@@ -189,15 +198,40 @@ function SidebarNav({
                 )
               }
             >
-              <Icon
-                size={19}
-                aria-hidden
-                className={cn(
-                  'shrink-0 transition-transform duration-150 ease-out',
-                  isCompact ? 'group-hover:scale-110' : 'group-hover:translate-x-0.5 group-hover:scale-105',
-                )}
-              />
-              {!isCompact && <span className="truncate">{item.label}</span>}
+              {({ isActive }) => (
+                <>
+                  <span className="relative inline-flex shrink-0">
+                    <Icon
+                      size={19}
+                      aria-hidden
+                      className={cn(
+                        'shrink-0 transition-transform duration-150 ease-out',
+                        isCompact ? 'group-hover:scale-110' : 'group-hover:translate-x-0.5 group-hover:scale-105',
+                      )}
+                    />
+                    {isCompact && isNotifications && unreadCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-[var(--sidebar-active-indicator)] ring-2 ring-[var(--sidebar-bg)]"
+                      />
+                    )}
+                  </span>
+                  {!isCompact && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+                  {!isCompact && isNotifications && unreadCount > 0 && (
+                    <span
+                      data-testid="sidebar-notifications-badge"
+                      className={cn(
+                        'shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums',
+                        isActive
+                          ? 'bg-white/25 text-white'
+                          : 'bg-white/20 text-white ring-1 ring-white/25',
+                      )}
+                    >
+                      {navBadge}
+                    </span>
+                  )}
+                </>
+              )}
             </NavLink>
           );
         })}
@@ -505,6 +539,7 @@ export function AppShell() {
         roleLabel={roleLabels[user.role]}
         isCompact={isCompact}
         pathname={location.pathname}
+        unreadCount={unreadCount}
       />
 
       {/* Bottom frosted user card */}

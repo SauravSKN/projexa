@@ -267,3 +267,101 @@ test('Phase 05: Admin-assisted team formation, mentor reassignment, workload, da
     await fs.rm(storageDir, { recursive: true, force: true });
   }
 });
+
+test('Academic eligibility consistency: Admin sessions, Mentor directory, team invitations, and duplicate batch labels', async () => {
+  const { pool, storageDir, admin, m1: mentor } = await setupAdminScenario();
+  try {
+
+    // Prevent duplicate batch labels across distinct codes
+    await admin.post('/api/v1/admin/classifications/batches').send({ code: '2026-27', label: '2026-C' }).expect(201);
+    await admin.post('/api/v1/admin/classifications/batches').send({ code: '2026', label: '2026-C' }).expect(409);
+
+    const dipSession = (await admin.post('/api/v1/admin/academic-sessions').send({
+      code: 'DIP-TY-2026-27',
+      label: 'Diploma Third Year 2026-27',
+      academicYear: '2026-C',
+      eligibleDepartments: ['Computer Science'],
+      eligibleBatches: ['2026-27'],
+      eligibleSemesters: ['6'],
+      startsOn: '2026-07-01',
+      endsOn: '2027-06-30',
+      state: 'active',
+    }).expect(201)).body.data;
+
+    // Create 3 students with mismatched batch '2026-2027' (production mismatch case) + wrong sem/dept/inactive
+    const mkStudent = async (email, fullName, enrollment, rollNumber, { dept = 'Computer Science', sem = '6', batch = '2026-2027', sessionId = dipSession.id } = {}) => {
+      const res = (await admin.post('/api/v1/admin/users').send({
+        email,
+        fullName,
+        role: 'student',
+        enrollment,
+        rollNumber,
+        department: dept,
+        semester: sem,
+        batch,
+        academicSessionId: sessionId,
+      }).expect(201)).body.data;
+      return res.user.id;
+    };
+
+    const s1 = await mkStudent('amith.elig@projexa.local', 'Amith Test', 'EN101', 'R101');
+    const s2 = await mkStudent('rohit.elig@projexa.local', 'Rohit Test', 'EN102', 'R102');
+    const s3 = await mkStudent('ronak.elig@projexa.local', 'Ronak Test', 'EN103', 'R103');
+    const wrongSem = await mkStudent('sem5@projexa.local', 'Wrong Sem', 'EN104', 'R104', { sem: '5', batch: '2026-27' });
+    const wrongDept = await mkStudent('mech@projexa.local', 'Wrong Dept', 'EN105', 'R105', { dept: 'Mechanical', batch: '2026-27' });
+    const disabledStu = await mkStudent('off@projexa.local', 'Disabled Stu', 'EN106', 'R106', { batch: '2026-27' });
+    await admin.patch(`/api/v1/admin/users/${disabledStu}/status`).send({ status: 'disabled', reason: 'Inactive test' }).expect(200);
+
+    // Before batch correction: Admin session count and Mentor directory MUST agree (0 eligible)
+    const sessionsBefore = (await admin.get('/api/v1/admin/academic-sessions').expect(200)).body.data;
+    const dipBefore = sessionsBefore.find((x) => x.id === dipSession.id);
+    assert.equal(dipBefore.eligibleStudents, 0);
+    assert.equal(dipBefore.unassignedStudents, 0);
+
+    const dirBefore = (await mentor.get(`/api/v1/mentor/directory?sessionId=${dipSession.id}`).expect(200)).body.data.items;
+    const amithBefore = dirBefore.find((x) => x.id === s1);
+    assert.equal(amithBefore.availability, 'ineligible');
+    assert.equal(amithBefore.ineligibilityReason, 'Batch not eligible for this session');
+
+    const team = (await mentor.post('/api/v1/mentor/teams').send({ sessionId: dipSession.id, name: 'DIP Team Alpha' }).expect(201)).body.data;
+    await mentor.post(`/api/v1/mentor/teams/${team.id}/invitations`).send({ studentId: s1 }).expect(409);
+
+    // Correct batch code to '2026-27' for Amith, Rohit, Ronak
+    for (const [idx, sid] of [s1, s2, s3].entries()) {
+      await admin.patch(`/api/v1/admin/users/${sid}/academics`).send({
+        enrollment: `EN10${idx + 1}`,
+        rollNumber: `R10${idx + 1}`,
+        department: 'Computer Science',
+        semester: '6',
+        batch: '2026-27',
+        academicSessionId: dipSession.id,
+      }).expect(200);
+    }
+
+    // After correction: Admin and Mentor agree (3 eligible), invitations succeed, ineligible remain blocked
+    const sessionsAfter = (await admin.get('/api/v1/admin/academic-sessions').expect(200)).body.data;
+    const dipAfter = sessionsAfter.find((x) => x.id === dipSession.id);
+    assert.equal(dipAfter.eligibleStudents, 3);
+    assert.equal(dipAfter.unassignedStudents, 3);
+
+    const dirAfter = (await mentor.get(`/api/v1/mentor/directory?sessionId=${dipSession.id}`).expect(200)).body.data.items;
+    for (const sid of [s1, s2, s3]) {
+      const item = dirAfter.find((x) => x.id === sid);
+      assert.equal(item.availability, 'available');
+      assert.equal(item.eligibilityLabel, 'Eligible');
+    }
+    assert.equal(dirAfter.find((x) => x.id === wrongSem).ineligibilityReason, 'Semester not eligible for this session');
+    assert.equal(dirAfter.find((x) => x.id === wrongDept).ineligibilityReason, 'Department not eligible for this session');
+    assert.equal(dirAfter.find((x) => x.id === disabledStu), undefined);
+
+    for (const sid of [s1, s2, s3]) {
+      await mentor.post(`/api/v1/mentor/teams/${team.id}/invitations`).send({ studentId: sid }).expect(201);
+    }
+    await mentor.post(`/api/v1/mentor/teams/${team.id}/invitations`).send({ studentId: wrongSem }).expect(409);
+    await mentor.post(`/api/v1/mentor/teams/${team.id}/invitations`).send({ studentId: wrongDept }).expect(409);
+    await mentor.post(`/api/v1/mentor/teams/${team.id}/invitations`).send({ studentId: disabledStu }).expect(409);
+  } finally {
+    await pool.end();
+    await fs.rm(storageDir, { recursive: true, force: true });
+  }
+});
