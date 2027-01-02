@@ -462,11 +462,13 @@ export function MentorStudentDirectoryPage() {
                     )}
 
                     <div className="flex flex-wrap gap-1.5">
-                      {[...student.technicalSkills, ...student.programmingLanguages].slice(0, 5).map((tag) => (
-                        <Badge key={tag} tone="neutral">
-                          {tag}
-                        </Badge>
-                      ))}
+                      {Array.from(new Set([...student.technicalSkills, ...student.programmingLanguages]))
+                        .slice(0, 5)
+                        .map((tag) => (
+                          <Badge key={tag} tone="neutral">
+                            {tag}
+                          </Badge>
+                        ))}
                       {!student.profileCompleted && (
                         <Badge tone="neutral">Profile incomplete</Badge>
                       )}

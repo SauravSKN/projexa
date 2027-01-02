@@ -525,8 +525,8 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
 
       {/* Filters for Teams / Unassigned / Incomplete */}
       {tab !== 'audit' && (
-        <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <div className="lg:col-span-2">
+        <Card className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="sm:col-span-2 lg:col-span-2">
             <SearchField
               aria-label="Search teams by identifier or name"
               placeholder="Search team ID or name..."
@@ -566,22 +566,20 @@ export function AdminTeamsPage({ defaultTab = 'teams' }: { defaultTab?: AdminTab
               </option>
             ))}
           </Select>
-          <div className="flex gap-2">
-            <Select aria-label="Filter by batch" value={batch} onChange={(e) => setBatch(e.target.value)}>
-              <option value="">All batches</option>
-              {data?.facets.batches.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </Select>
-            <Select aria-label="Filter by status" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
-              <option value="">All status</option>
-              <option value="forming">Forming</option>
-              <option value="approved">Finalized</option>
-              <option value="disbanded">Disbanded</option>
-            </Select>
-          </div>
+          <Select aria-label="Filter by batch" value={batch} onChange={(e) => setBatch(e.target.value)}>
+            <option value="">All batches</option>
+            {data?.facets.batches.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </Select>
+          <Select aria-label="Filter by status" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
+            <option value="">All status</option>
+            <option value="forming">Forming</option>
+            <option value="approved">Finalized</option>
+            <option value="disbanded">Disbanded</option>
+          </Select>
         </Card>
       )}
 
